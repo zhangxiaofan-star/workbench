@@ -1,6 +1,6 @@
 # 研发工作台 R&D Workbench
 
-一个面向内网研发团队的轻量工作台：Gogs 账号登录、项目工单、模板字段、多人指派、验收流程、图片与说明、共享文件柜、审计日志、Excel 全量导出和数据库自动备份。
+一个面向内网研发团队的轻量工作台：Gogs 账号登录、项目工单、模板字段、多人指派、验收流程、图片与说明、共享文件柜、审计日志、Excel 全量导出和全系统自动备份。
 
 ## 技术栈
 
@@ -33,8 +33,9 @@ npm start
 | `HTTPS_PORT` | `8443` | HTTPS 端口，证书存在时启用 |
 | `GOGS_URL` | `http://localhost:3000` | Gogs 地址 |
 | `ADMIN_USER` | `admin` | 工作台初始管理员（Gogs 用户名） |
-| `DATA_DIR` | `./data` | SQLite、工单文件、文件柜、备份根目录 |
+| `DATA_DIR` | `./data` | SQLite、工单文件、文件柜、数据库备份根目录 |
 | `CERT_DIR` | `./certs` | 可选 HTTPS 证书目录 |
+| `SYSTEM_BACKUP_DIR` | `DATA_DIR` 的同级目录 `system-backups` | 全系统快照目录 |
 
 HTTPS 证书文件名为 `server.key` 和 `server.crt`。也支持通过 `/workbench-ca.crt` 提供内网根证书下载，具体按部署环境配置。
 
@@ -44,15 +45,35 @@ HTTPS 证书文件名为 `server.key` 和 `server.crt`。也支持通过 `/workb
 - `data/tickets/`：工单测试资料包文件
 - `data/cabinet/shared/`：共享文件柜
 - `data/backups/`：SQLite 一致性快照，每天 02:00 / 14:00 各一次，保留最近 7 天
+- `system-backups/`：全系统快照，每天 02:00 / 14:00 各一次，启动时若最近快照超过 12 小时会补一次，保留最近 7 天
 
-恢复数据库：
+全系统快照包含：
+
+- 工作台数据库（含从 Gogs 同步来的项目、成员和权限数据）
+- 工单测试资料包
+- 共享文件柜
+- HTTPS 证书
+- systemd 服务配置和 `package.json`
+
+Gogs 自身的数据目录、外部文件源目录、临时目录和备份目录本身不在快照内。后续快照使用硬链接复用未变化的文件，不会重复占用整份磁盘空间。
+
+恢复整个系统（会停服务，恢复数据库、工单资料、文件柜、证书/服务配置后重启）：
+
+```bash
+sudo WORKBENCH_DATA_DIR=/var/lib/workbench WORKBENCH_CERT_DIR=/etc/workbench/certs \
+  bash scripts/restore-workbench.sh /var/lib/workbench/system-backups/system-YYYYMMDD-HHMMSS
+```
+
+只恢复数据库：
 
 ```bash
 sudo WORKBENCH_DATA_DIR=/var/lib/workbench WORKBENCH_SERVICE=workbench \
   bash scripts/restore-workbench.sh /var/lib/workbench/backups/workbench-YYYYMMDDHHMMSS.sqlite
 ```
 
-脚本会停止服务、保留当前数据库为 `.before-restore`、替换数据库、清理 WAL/SHM，然后重新启动服务。
+脚本会停止服务、保留当前数据库为 `.before-restore`、替换数据库，系统快照还会恢复工单文件、文件柜和证书/服务配置，最后重新启动服务。
+
+> 上面的 `/var/lib/workbench` 是部署示例。`SYSTEM_BACKUP_DIR` 默认是 `DATA_DIR` 的同级 `system-backups` 目录，请按实际部署路径替换。
 
 ## Excel 导出
 

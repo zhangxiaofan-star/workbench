@@ -5,6 +5,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 const https = require('https');
 const { pipeline } = require('stream/promises');
 const yauzl = require('yauzl');
@@ -18,10 +19,12 @@ const CERT_DIR = path.resolve(process.env.CERT_DIR || path.join(__dirname, '..',
 const GOGS_URL = (process.env.GOGS_URL || 'http://localhost:3000').replace(/\/$/, '');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const SYSTEM_BACKUP_DIR = path.resolve(process.env.SYSTEM_BACKUP_DIR || path.join(path.dirname(DATA_DIR), 'system-backups'));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
+fs.mkdirSync(SYSTEM_BACKUP_DIR, { recursive: true });
 for (const d of ['tickets', 'cabinet', 'tmp']) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'workbench.sqlite'));
@@ -263,6 +266,101 @@ function createDbBackup(reason = 'manual') {
     backupRunning = false;
   }
 }
+function systemStamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+function listSystemBackups() {
+  const items = [];
+  try {
+    for (const name of fs.readdirSync(SYSTEM_BACKUP_DIR)) {
+      if (!/^system-\d{8}-\d{6}$/.test(name)) continue;
+      const dir = path.join(SYSTEM_BACKUP_DIR, name);
+      let manifest = null;
+      try { manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')); } catch { continue; }
+      let dbSize = 0;
+      try { dbSize = fs.statSync(path.join(dir, 'database', 'workbench.sqlite')).size; } catch {}
+      let mtime = 0;
+      try { mtime = fs.statSync(dir).mtimeMs; } catch {}
+      items.push({ name, dir, created_at: manifest.created_at || new Date(mtime).toISOString(), reason: manifest.reason || '', db_size: dbSize, mtime, manifest });
+    }
+  } catch {}
+  return items.sort((a, b) => b.mtime - a.mtime);
+}
+function readSystemBackupStatus() {
+  try { return JSON.parse(fs.readFileSync(path.join(SYSTEM_BACKUP_DIR, 'last-status.json'), 'utf8')); }
+  catch { return null; }
+}
+function writeSystemBackupStatus(info) {
+  try { fs.writeFileSync(path.join(SYSTEM_BACKUP_DIR, 'last-status.json'), JSON.stringify(info, null, 2)); } catch {}
+}
+function runRsync(src, dest, linkDest) {
+  return new Promise((resolve, reject) => {
+    if (!fs.existsSync(src)) return resolve({ skipped: true });
+    fs.mkdirSync(dest, { recursive: true });
+    const args = ['-a', '--numeric-ids'];
+    if (linkDest && fs.existsSync(linkDest)) args.push('--link-dest=' + linkDest);
+    args.push(src.replace(/\/?$/, '/'), dest.replace(/\/?$/, '/'));
+    const child = spawn('rsync', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', (d) => { err += d.toString(); });
+    child.on('error', reject);
+    child.on('close', (code) => code === 0 ? resolve({ ok: true }) : reject(new Error('rsync ' + code + ': ' + err.slice(-400))));
+  });
+}
+let systemBackupRunning = false;
+async function createSystemBackup(reason = 'manual') {
+  if (systemBackupRunning) return { busy: true };
+  systemBackupRunning = true;
+  const started = new Date();
+  const name = 'system-' + systemStamp(started);
+  const dir = path.join(SYSTEM_BACKUP_DIR, name);
+  writeSystemBackupStatus({ status: 'running', name, reason, started_at: started.toISOString(), schedule: '02:00 / 14:00' });
+  try {
+    fs.mkdirSync(path.join(dir, 'database'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'config'), { recursive: true });
+    const dbFile = path.join(dir, 'database', 'workbench.sqlite');
+    db.exec("VACUUM INTO '" + dbFile.replace(/'/g, "''") + "'");
+    const prev = listSystemBackups()[0] || null;
+    await runRsync(path.join(DATA_DIR, 'tickets'), path.join(dir, 'files', 'tickets'), prev ? path.join(prev.dir, 'files', 'tickets') : '');
+    await runRsync(path.join(DATA_DIR, 'cabinet', 'shared'), path.join(dir, 'files', 'cabinet', 'shared'), prev ? path.join(prev.dir, 'files', 'cabinet', 'shared') : '');
+    try { if (fs.existsSync(CERT_DIR)) fs.cpSync(CERT_DIR, path.join(dir, 'config', 'certs'), { recursive: true }); } catch (e) { console.error('[backup] certs', e.message); }
+    try { if (fs.existsSync('/etc/systemd/system/workbench.service')) fs.copyFileSync('/etc/systemd/system/workbench.service', path.join(dir, 'config', 'workbench.service')); } catch {}
+    try { const pkg = path.join(__dirname, '..', 'package.json'); if (fs.existsSync(pkg)) fs.copyFileSync(pkg, path.join(dir, 'config', 'package.json')); } catch {}
+    const manifest = {
+      name, reason, created_at: started.toISOString(), finished_at: new Date().toISOString(),
+      data_dir: DATA_DIR, database: 'database/workbench.sqlite',
+      files: { tickets: 'files/tickets', cabinet: 'files/cabinet/shared' },
+      config: { certs: 'config/certs', systemd: 'config/workbench.service', package: 'config/package.json' },
+      excluded: ['Gogs 自身数据', '外部文件源目录', '临时目录', '备份目录自身'],
+      db_size: fs.statSync(dbFile).size,
+    };
+    fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+    for (const old of listSystemBackups()) {
+      if (old.mtime >= cutoff || old.name === name) continue;
+      try { fs.rmSync(old.dir, { recursive: true, force: true }); console.log('[system-backup] expired', old.name); } catch {}
+    }
+    const info = { status: 'ok', name, reason, started_at: started.toISOString(), finished_at: new Date().toISOString(), db_size: manifest.db_size, schedule: '02:00 / 14:00' };
+    writeSystemBackupStatus(info);
+    console.log('[system-backup]', name, 'db', manifest.db_size, reason);
+    return info;
+  } catch (e) {
+    const info = { status: 'error', name, reason, started_at: started.toISOString(), finished_at: new Date().toISOString(), error: e.message };
+    writeSystemBackupStatus(info);
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+    console.error('[system-backup]', e);
+    return info;
+  } finally {
+    systemBackupRunning = false;
+  }
+}
+function startSystemBackup(reason = 'manual') {
+  if (systemBackupRunning) return { started: false, busy: true };
+  createSystemBackup(reason);
+  return { started: true, name: 'system-' + systemStamp(), reason };
+}
 let lastScheduledBackupSlot = '';
 function maybeScheduledBackup() {
   const d = new Date();
@@ -272,12 +370,15 @@ function maybeScheduledBackup() {
   if (slot === lastScheduledBackupSlot) return;
   lastScheduledBackupSlot = slot;
   try { createDbBackup('scheduled'); } catch (e) { console.error('[backup]', e.message); }
+  startSystemBackup('scheduled');
 }
 setInterval(maybeScheduledBackup, 60000);
 setTimeout(() => {
   try {
     const items = listBackups();
     if (!items.length || Date.now() - items[0].mtime > 12 * 3600 * 1000) createDbBackup('startup');
+    const sys = listSystemBackups();
+    if (!sys.length || Date.now() - sys[0].mtime > 12 * 3600 * 1000) startSystemBackup('startup');
   } catch (e) { console.error('[backup]', e.message); }
 }, 8000);
 
@@ -409,9 +510,9 @@ function seed() {
   const projectCount = db.prepare('SELECT COUNT(*) AS c FROM projects').get().c;
   if (!projectCount) {
     const ins = db.prepare('INSERT INTO projects (name, gogs_repo, created_at) VALUES (?, ?, ?)');
-    ins.run('Demo_Project_A', 'demo/AIFix_3C', nowIso());
-    ins.run('Demo_Project_B', 'demo/AIfix_beiqi', nowIso());
-    ins.run('Demo_Project_C', 'demo/AIFix_Contouring', nowIso());
+    ins.run('AIFix_3C', 'demo/AIFix_3C', nowIso());
+    ins.run('AIFix_beiqi', 'demo/AIfix_beiqi', nowIso());
+    ins.run('AIFix_Contouring', 'demo/AIFix_Contouring', nowIso());
   }
   const memberCount = db.prepare('SELECT COUNT(*) AS c FROM project_members').get().c;
   if (!memberCount) {
@@ -1297,6 +1398,33 @@ app.get('/api/admin/export.xlsx', async (req, res) => {
     try { fs.unlinkSync(tmp); } catch {}
     if (!res.headersSent) res.status(500).json({ error: '导出 Excel 失败：' + e.message });
   }
+});
+
+app.get('/api/admin/system-backups', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    items: listSystemBackups().map((x) => ({ name: x.name, created_at: x.created_at, reason: x.reason, db_size: x.db_size, mtime: x.mtime })),
+    status: readSystemBackupStatus(),
+    schedule: '每天 02:00 / 14:00；启动时最近超过 12 小时补一次；只保留最近 7 天',
+    dir: SYSTEM_BACKUP_DIR,
+  });
+});
+
+app.post('/api/admin/system-backups', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const r = startSystemBackup('manual');
+  auditLog(req, 'system.backup', { detail: JSON.stringify(r) });
+  res.status(202).json({ ok: true, ...r });
+});
+
+app.get('/api/admin/system-backups/:name/database', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const name = String(req.params.name || '');
+  if (!/^system-\d{8}-\d{6}$/.test(name)) return res.status(400).json({ error: '备份名称不合法' });
+  const file = path.join(SYSTEM_BACKUP_DIR, name, 'database', 'workbench.sqlite');
+  if (!fs.existsSync(file)) return res.status(404).json({ error: '数据库快照不存在' });
+  res.download(file, name + '-workbench.sqlite');
 });
 
 app.get('/api/admin/backups', (req, res) => {

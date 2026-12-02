@@ -542,3 +542,9 @@ html.light .tc-project-sub{color:#5f7b91}
 html.light .tc-project-sub .mono{color:#34536a}
 @media(max-width:1000px){.tc-project-sub{display:none}.tc-project-line b{font-size:14px;max-width:220px}.topactions .btn{padding:0 8px}}
 @media(max-width:760px){.topactions{display:none}}
+
+.backupstatus{margin-top:8px;padding:7px 9px;border-radius:8px;font-size:9px;line-height:1.5}
+.backupstatus.running{color:#bdf3ff;background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.16)}
+.backupstatus.error{color:#fecdd3;background:rgba(251,113,133,.07);border:1px solid rgba(251,113,133,.20)}
+html.light .backupstatus.running{color:#0369a1;background:#f0faff;border-color:#bae6fd}
+html.light .backupstatus.error{color:#be123c;background:#fff1f2;border-color:#fecdd3}

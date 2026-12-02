@@ -605,7 +605,7 @@
               <div class="admin-side">
                 <div class="panel glass"><div class="block">
                   <h3>添加 Gogs 仓库</h3><div class="desc">填 owner/repo，系统会去 Gogs 校验仓库存在</div>
-                  <div class="repoform"><label class="repofield"><span>项目名称</span><div class="repoinput"><span class="repoico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><input v-model="newProject.name" placeholder="例如 AIFix_4D"></div></label><label class="repofield"><span>Gogs 仓库</span><div class="repoinput"><span class="repoico gogs">G</span><input v-model="newProject.gogs_repo" placeholder="owner/repo，例如 yourname/AIFix_4D"></div></label><div class="repofoot"><button class="btn small primary" @click="addProject">添加仓库</button><span class="repohint">系统会校验仓库是否存在</span></div></div>
+                  <div class="repoform"><label class="repofield"><span>项目名称</span><div class="repoinput"><span class="repoico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><input v-model="newProject.name" placeholder="例如 AIFix_4D"></div></label><label class="repofield"><span>Gogs 仓库</span><div class="repoinput"><span class="repoico gogs">G</span><input v-model="newProject.gogs_repo" placeholder="owner/repo，例如 owner/AIFix_4D"></div></label><div class="repofoot"><button class="btn small primary" @click="addProject">添加仓库</button><span class="repohint">系统会校验仓库是否存在</span></div></div>
                   <div v-if="addRepoMsg" class="mini-note">{{ addRepoMsg }}</div>
                 </div></div>
               </div>
@@ -726,18 +726,20 @@
             <div v-show="adminTab==='storage'" class="admin-section admin-grid">
               <div class="panel glass" style="grid-column:1/-1"><div class="block">
                 <div class="permheadline">
-                  <div><h3>数据库备份</h3><div class="desc">每天 02:00 / 14:00 自动备份；启动时最近备份超过 12 小时也会补一次。备份为完整 SQLite 事务快照，只保留最近 7 天，可下载和恢复。</div></div>
+                  <div><h3>系统备份（数据库 + 文件）</h3><div class="desc">完整快照包含数据库全部表、工单资料包、文件柜共享文件、证书和服务配置；不含 Gogs 自身数据，但 Gogs 同步来的项目/成员在数据库中一并备份。每天 02:00 / 14:00，保留最近 7 天。</div></div>
                   <div class="permheadright"><span class="membercount">{{ backups.length }} 份</span><button class="btn small ghost" :disabled="backupBusy" @click="createBackup">{{ backupBusy ? '备份中…' : '立即备份' }}</button><button class="btn small ghost" :disabled="backupsLoading" @click="loadBackups">刷新</button></div>
                 </div>
+                <div v-if="backupStatus?.status==='running'" class="backupstatus running">正在备份：{{ backupStatus.name }} …</div>
+                <div v-else-if="backupStatus?.status==='error'" class="backupstatus error">上次备份失败：{{ backupStatus.error || '未知错误' }}</div>
                 <div class="backuplist" v-if="backups.length">
                   <div class="backurow" v-for="b in backups.slice(0,10)" :key="b.name">
-                    <span class="backupico">DB</span>
-                    <div class="backupmain"><b>{{ b.name }}</b><small>{{ timeText(b.created_at) }} · {{ fmtSize(b.size) }}</small></div>
-                    <a class="linkbtn" :href="'/api/admin/backups/' + b.name">下载</a>
+                    <span class="backupico">SYS</span>
+                    <div class="backupmain"><b>{{ b.name }}</b><small>{{ timeText(b.created_at) }} · 数据库 {{ fmtSize(b.db_size) }} · 完整快照</small></div>
+                    <a class="linkbtn" :href="'/api/admin/system-backups/' + b.name + '/database'">下载数据库</a>
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:12px 0">还没有备份</div>
-                <div class="note" style="margin-top:8px">恢复数据库（会停服务，随后替换数据库并重启）：<code>sudo bash scripts/restore-workbench.sh /var/lib/workbench/backups/&lt;备份文件名&gt;</code>。Excel 用于查看和归档，不作为恢复导入。</div>
+                <div class="note" style="margin-top:8px">恢复整个系统（会停服务，恢复数据库、工单资料、文件柜、证书/服务配置后重启）：<code>sudo bash scripts/restore-workbench.sh /var/lib/workbench/system-backups/&lt;快照目录名&gt;</code>。Excel 用于查看和归档，不作为恢复导入。</div>
               </div></div>
               <div class="panel glass"><div class="block"><h3>存储</h3><div class="desc">自研文件柜，本地卷存储</div><div class="kv"><span class="k">存储根目录</span><span class="mono">data/cabinet/shared</span></div><div class="kv"><span class="k">单文件上限</span><span>不限制（受配额）</span></div><div class="kv"><span class="k">下载</span><span>支持 Range 断点续传</span></div><div class="kv"><span class="k">上传</span><span>流式直传 · 不落内存</span></div></div></div>
               <div class="panel glass" style="grid-column:1/-1"><div class="block"><h3>说明</h3><div class="desc">登录与用户统一走 Gogs；文件柜权限独立于项目，由管理员单独分配；上传 / 下载 / 删除 / 权限变更都会写入审计日志。</div></div></div>

@@ -4,36 +4,86 @@ set -euo pipefail
 SERVICE="${WORKBENCH_SERVICE:-workbench}"
 DB_DIR="${WORKBENCH_DATA_DIR:-/var/lib/workbench}"
 DB_USER="${WORKBENCH_USER:-workbench}"
-DB="$DB_DIR/workbench.sqlite"
+CERT_DIR="${WORKBENCH_CERT_DIR:-/etc/workbench/certs}"
+SOURCE="${1:-}"
 
 if [ "$(id -u)" -ne 0 ]; then
-  echo "请用 sudo 运行：sudo bash $0 $DB_DIR/backups/<备份文件>.sqlite"
+  echo "请用 sudo 运行：sudo bash $0 <系统快照目录或数据库文件>"
   exit 1
 fi
 
-BACKUP="${1:-}"
-if [ -z "$BACKUP" ] || [ ! -f "$BACKUP" ]; then
-  echo "用法：sudo bash $0 $DB_DIR/backups/<备份文件>.sqlite"
+if [ -z "$SOURCE" ] || [ ! -e "$SOURCE" ]; then
+  echo "用法："
+  echo "  sudo bash $0 /var/lib/workbench/system-backups/system-YYYYMMDD-HHMMSS"
+  echo "  sudo bash $0 /var/lib/workbench/backups/workbench-YYYYMMDDHHMMSS.sqlite"
   echo
-  echo "可用备份："
-  ls -1t "$DB_DIR/backups"/*.sqlite 2>/dev/null | head -20 || true
+  echo "可用系统快照："
+  ls -1t /var/lib/workbench/system-backups 2>/dev/null | head -20 || true
+  exit 1
+fi
+
+DB_SRC="$SOURCE"
+TICKETS_SRC=""
+CABINET_SRC=""
+CERTS_SRC=""
+SERVICE_SRC=""
+if [ -d "$SOURCE" ]; then
+  DB_SRC="$SOURCE/database/workbench.sqlite"
+  TICKETS_SRC="$SOURCE/files/tickets"
+  CABINET_SRC="$SOURCE/files/cabinet/shared"
+  CERTS_SRC="$SOURCE/config/certs"
+  SERVICE_SRC="$SOURCE/config/workbench.service"
+fi
+
+if [ ! -f "$DB_SRC" ]; then
+  echo "找不到数据库快照：$DB_SRC"
   exit 1
 fi
 
 echo "[restore] 停止 $SERVICE"
 systemctl stop "$SERVICE" || true
 
-echo "[restore] 先保存当前数据库为 .before-restore"
-if [ -f "$DB" ]; then cp -a "$DB" "$DB.before-restore"; fi
+echo "[restore] 保留当前数据库为 workbench.sqlite.before-restore"
+if [ -f "$DB_DIR/workbench.sqlite" ]; then
+  cp -a "$DB_DIR/workbench.sqlite" "$DB_DIR/workbench.sqlite.before-restore"
+fi
 
-echo "[restore] 替换数据库：$BACKUP"
-cp -a "$BACKUP" "$DB"
-rm -f "$DB-wal" "$DB-shm"
-chown "$DB_USER:$DB_USER" "$DB" 2>/dev/null || true
-chmod 644 "$DB"
+echo "[restore] 恢复数据库"
+cp -a "$DB_SRC" "$DB_DIR/workbench.sqlite"
+rm -f "$DB_DIR/workbench.sqlite-wal" "$DB_DIR/workbench.sqlite-shm"
+chown "$DB_USER:$DB_USER" "$DB_DIR/workbench.sqlite" 2>/dev/null || true
+chmod 644 "$DB_DIR/workbench.sqlite"
+
+if [ -d "$TICKETS_SRC" ]; then
+  echo "[restore] 恢复工单资料"
+  mkdir -p "$DB_DIR/tickets"
+  rsync -a --delete "$TICKETS_SRC/" "$DB_DIR/tickets/"
+  chown -R "$DB_USER:$DB_USER" "$DB_DIR/tickets" 2>/dev/null || true
+fi
+
+if [ -d "$CABINET_SRC" ]; then
+  echo "[restore] 恢复文件柜"
+  mkdir -p "$DB_DIR/cabinet/shared"
+  rsync -a --delete "$CABINET_SRC/" "$DB_DIR/cabinet/shared/"
+  chown -R "$DB_USER:$DB_USER" "$DB_DIR/cabinet/shared" 2>/dev/null || true
+fi
+
+if [ -d "$CERTS_SRC" ]; then
+  echo "[restore] 恢复证书"
+  mkdir -p "$CERT_DIR"
+  rsync -a "$CERTS_SRC/" "$CERT_DIR/"
+  chown -R "$DB_USER:$DB_USER" "$CERT_DIR" 2>/dev/null || true
+  chmod 700 "$CERT_DIR" 2>/dev/null || true
+fi
+
+if [ -f "$SERVICE_SRC" ]; then
+  echo "[restore] 恢复 systemd 服务配置"
+  cp -a "$SERVICE_SRC" "/etc/systemd/system/$SERVICE.service"
+  systemctl daemon-reload
+fi
 
 echo "[restore] 启动 $SERVICE"
 systemctl start "$SERVICE"
 sleep 1
 systemctl is-active "$SERVICE"
-echo "[restore] 完成。当前数据库来自：$BACKUP"
+echo "[restore] 完成。数据来源：$SOURCE"

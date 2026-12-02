@@ -174,6 +174,8 @@ const app = createApp({
       backups: [],
       backupsLoading: false,
       backupBusy: false,
+      backupStatus: null,
+      backupPoll: null,
       gogsUsers: [],
       gogsUserBusy: false,
       gogsUserMsg: '',
@@ -2242,8 +2244,14 @@ const app = createApp({
     async loadBackups() {
       this.backupsLoading = true;
       try {
-        const res = await this.api('/api/admin/backups');
+        const res = await this.api('/api/admin/system-backups');
         this.backups = res.items || [];
+        this.backupStatus = res.status || null;
+        this.backupBusy = this.backupStatus?.status === 'running';
+        if (this.backupBusy) {
+          if (this.backupPoll) clearTimeout(this.backupPoll);
+          this.backupPoll = setTimeout(() => { this.loadBackups(); }, 3000);
+        }
       } catch (e) {
         this.backups = [];
         this.toastMsg(e.message, true);
@@ -2253,11 +2261,10 @@ const app = createApp({
       if (this.backupBusy) return;
       this.backupBusy = true;
       try {
-        const res = await this.api('/api/admin/backups', { method: 'POST' });
-        this.backups = res.items || this.backups;
-        this.toastMsg('数据库备份完成' + (res.info ? '：' + res.info.name : ''));
-      } catch (e) { this.toastMsg(e.message, true); }
-      finally { this.backupBusy = false; }
+        await this.api('/api/admin/system-backups', { method: 'POST' });
+        this.toastMsg('系统备份已开始，正在复制数据库、工单资料和文件柜');
+        setTimeout(() => { this.loadBackups(); }, 1200);
+      } catch (e) { this.toastMsg(e.message, true); this.backupBusy = false; }
     },
     async loadCabinetPermAdmin() {
       try {
