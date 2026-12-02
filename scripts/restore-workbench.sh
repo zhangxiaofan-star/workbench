@@ -5,6 +5,7 @@ SERVICE="${WORKBENCH_SERVICE:-workbench}"
 DB_DIR="${WORKBENCH_DATA_DIR:-/var/lib/workbench}"
 DB_USER="${WORKBENCH_USER:-workbench}"
 CERT_DIR="${WORKBENCH_CERT_DIR:-/etc/workbench/certs}"
+CODE_DIR="${WORKBENCH_CODE_DIR:-/opt/workbench}"
 SOURCE="${1:-}"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -14,11 +15,11 @@ fi
 
 if [ -z "$SOURCE" ] || [ ! -e "$SOURCE" ]; then
   echo "用法："
-  echo "  sudo bash $0 /var/lib/workbench/system-backups/system-YYYYMMDD-HHMMSS"
+  echo "  sudo bash $0 /var/lib/system-backups/system-YYYYMMDD-HHMMSS"
   echo "  sudo bash $0 /var/lib/workbench/backups/workbench-YYYYMMDDHHMMSS.sqlite"
   echo
   echo "可用系统快照："
-  ls -1t /var/lib/workbench/system-backups 2>/dev/null | head -20 || true
+  ls -1t /var/lib/system-backups 2>/dev/null | head -20 || true
   exit 1
 fi
 
@@ -27,12 +28,14 @@ TICKETS_SRC=""
 CABINET_SRC=""
 CERTS_SRC=""
 SERVICE_SRC=""
+CODE_SRC=""
 if [ -d "$SOURCE" ]; then
   DB_SRC="$SOURCE/database/workbench.sqlite"
   TICKETS_SRC="$SOURCE/files/tickets"
   CABINET_SRC="$SOURCE/files/cabinet/shared"
   CERTS_SRC="$SOURCE/config/certs"
   SERVICE_SRC="$SOURCE/config/workbench.service"
+  CODE_SRC="$SOURCE/code"
 fi
 
 if [ ! -f "$DB_SRC" ]; then
@@ -74,6 +77,22 @@ if [ -d "$CERTS_SRC" ]; then
   rsync -a "$CERTS_SRC/" "$CERT_DIR/"
   chown -R "$DB_USER:$DB_USER" "$CERT_DIR" 2>/dev/null || true
   chmod 700 "$CERT_DIR" 2>/dev/null || true
+fi
+
+if [ -d "$CODE_SRC" ]; then
+  echo "[restore] 恢复应用代码"
+  mkdir -p "$CODE_DIR"
+  for part in server public scripts; do
+    if [ -d "$CODE_SRC/$part" ]; then
+      mkdir -p "$CODE_DIR/$part"
+      rsync -a --delete "$CODE_SRC/$part/" "$CODE_DIR/$part/"
+    fi
+  done
+  for file in package.json package-lock.json; do
+    if [ -f "$CODE_SRC/$file" ]; then cp -a "$CODE_SRC/$file" "$CODE_DIR/$file"; fi
+  done
+  chown -R "$DB_USER:$DB_USER" "$CODE_DIR/server" "$CODE_DIR/public" "$CODE_DIR/scripts" 2>/dev/null || true
+  chown "$DB_USER:$DB_USER" "$CODE_DIR/package.json" "$CODE_DIR/package-lock.json" 2>/dev/null || true
 fi
 
 if [ -f "$SERVICE_SRC" ]; then

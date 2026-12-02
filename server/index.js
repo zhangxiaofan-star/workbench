@@ -294,6 +294,17 @@ function readSystemBackupStatus() {
 function writeSystemBackupStatus(info) {
   try { fs.writeFileSync(path.join(SYSTEM_BACKUP_DIR, 'last-status.json'), JSON.stringify(info, null, 2)); } catch {}
 }
+function cleanupIncompleteSystemBackups() {
+  try {
+    for (const name of fs.readdirSync(SYSTEM_BACKUP_DIR)) {
+      if (!/^system-\d{8}-\d{6}$/.test(name)) continue;
+      const dir = path.join(SYSTEM_BACKUP_DIR, name);
+      if (!fs.existsSync(path.join(dir, 'manifest.json'))) {
+        try { fs.rmSync(dir, { recursive: true, force: true }); console.log('[system-backup] removed incomplete', name); } catch {}
+      }
+    }
+  } catch {}
+}
 function runRsync(src, dest, linkDest) {
   return new Promise((resolve, reject) => {
     if (!fs.existsSync(src)) return resolve({ skipped: true });
@@ -309,31 +320,46 @@ function runRsync(src, dest, linkDest) {
   });
 }
 let systemBackupRunning = false;
-async function createSystemBackup(reason = 'manual') {
+async function createSystemBackup(reason = 'manual', nameOverride = '') {
   if (systemBackupRunning) return { busy: true };
   systemBackupRunning = true;
   const started = new Date();
-  const name = 'system-' + systemStamp(started);
+  const name = nameOverride || ('system-' + systemStamp(started));
   const dir = path.join(SYSTEM_BACKUP_DIR, name);
   writeSystemBackupStatus({ status: 'running', name, reason, started_at: started.toISOString(), schedule: '02:00 / 14:00' });
   try {
     fs.mkdirSync(path.join(dir, 'database'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'config'), { recursive: true });
+    try { fs.chmodSync(dir, 0o700); } catch {}
     const dbFile = path.join(dir, 'database', 'workbench.sqlite');
     db.exec("VACUUM INTO '" + dbFile.replace(/'/g, "''") + "'");
+    try { fs.chmodSync(dbFile, 0o600); } catch {}
     const prev = listSystemBackups()[0] || null;
     await runRsync(path.join(DATA_DIR, 'tickets'), path.join(dir, 'files', 'tickets'), prev ? path.join(prev.dir, 'files', 'tickets') : '');
     await runRsync(path.join(DATA_DIR, 'cabinet', 'shared'), path.join(dir, 'files', 'cabinet', 'shared'), prev ? path.join(prev.dir, 'files', 'cabinet', 'shared') : '');
     try { if (fs.existsSync(CERT_DIR)) fs.cpSync(CERT_DIR, path.join(dir, 'config', 'certs'), { recursive: true }); } catch (e) { console.error('[backup] certs', e.message); }
     try { if (fs.existsSync('/etc/systemd/system/workbench.service')) fs.copyFileSync('/etc/systemd/system/workbench.service', path.join(dir, 'config', 'workbench.service')); } catch {}
     try { const pkg = path.join(__dirname, '..', 'package.json'); if (fs.existsSync(pkg)) fs.copyFileSync(pkg, path.join(dir, 'config', 'package.json')); } catch {}
+    try {
+      const codeRoot = path.join(__dirname, '..');
+      fs.mkdirSync(path.join(dir, 'code'), { recursive: true });
+      for (const part of ['server', 'public', 'scripts']) {
+        const src = path.join(codeRoot, part);
+        if (fs.existsSync(src)) fs.cpSync(src, path.join(dir, 'code', part), { recursive: true });
+      }
+      for (const file of ['package.json', 'package-lock.json']) {
+        const src = path.join(codeRoot, file);
+        if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, 'code', file));
+      }
+    } catch (e) { console.error('[backup] code', e.message); }
     const manifest = {
       name, reason, created_at: started.toISOString(), finished_at: new Date().toISOString(),
       data_dir: DATA_DIR, database: 'database/workbench.sqlite',
       files: { tickets: 'files/tickets', cabinet: 'files/cabinet/shared' },
       config: { certs: 'config/certs', systemd: 'config/workbench.service', package: 'config/package.json' },
-      excluded: ['Gogs 自身数据', '外部文件源目录', '临时目录', '备份目录自身'],
+      code: { server: 'code/server', public: 'code/public', scripts: 'code/scripts', package: 'code/package.json', lock: 'code/package-lock.json' },
+      excluded: ['Gogs 自身数据', '外部文件源目录', '临时目录', '备份目录自身', 'node_modules'],
       db_size: fs.statSync(dbFile).size,
     };
     fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
@@ -358,8 +384,9 @@ async function createSystemBackup(reason = 'manual') {
 }
 function startSystemBackup(reason = 'manual') {
   if (systemBackupRunning) return { started: false, busy: true };
-  createSystemBackup(reason);
-  return { started: true, name: 'system-' + systemStamp(), reason };
+  const name = 'system-' + systemStamp();
+  createSystemBackup(reason, name);
+  return { started: true, name, reason };
 }
 let lastScheduledBackupSlot = '';
 function maybeScheduledBackup() {
@@ -374,7 +401,11 @@ function maybeScheduledBackup() {
 }
 setInterval(maybeScheduledBackup, 60000);
 setTimeout(() => {
+  if (systemBackupRunning) return;
   try {
+    cleanupIncompleteSystemBackups();
+    const stale = readSystemBackupStatus();
+    if (stale && stale.status === 'running') writeSystemBackupStatus({ ...stale, status: 'error', error: '上次备份被服务重启中断', finished_at: new Date().toISOString() });
     const items = listBackups();
     if (!items.length || Date.now() - items[0].mtime > 12 * 3600 * 1000) createDbBackup('startup');
     const sys = listSystemBackups();

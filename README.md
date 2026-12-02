@@ -9,6 +9,7 @@
 - Vue 3 全局构建，无前端构建步骤
 - ExcelJS 生成 `.xlsx`
 - Gogs 作为唯一的账号来源，工作台不保存密码
+- 全系统备份使用系统 `rsync` 做硬链接增量快照
 
 ## 快速开始
 
@@ -52,16 +53,17 @@ HTTPS 证书文件名为 `server.key` 和 `server.crt`。也支持通过 `/workb
 - 工作台数据库（含从 Gogs 同步来的项目、成员和权限数据）
 - 工单测试资料包
 - 共享文件柜
+- 应用代码（`server/`、`public/`、`scripts/`、`package.json`、`package-lock.json`）
 - HTTPS 证书
-- systemd 服务配置和 `package.json`
+- systemd 服务配置
 
 Gogs 自身的数据目录、外部文件源目录、临时目录和备份目录本身不在快照内。后续快照使用硬链接复用未变化的文件，不会重复占用整份磁盘空间。
 
-恢复整个系统（会停服务，恢复数据库、工单资料、文件柜、证书/服务配置后重启）：
+恢复整个系统（会停服务，恢复数据库、工单资料、文件柜、应用代码、证书/服务配置后重启）：
 
 ```bash
 sudo WORKBENCH_DATA_DIR=/var/lib/workbench WORKBENCH_CERT_DIR=/etc/workbench/certs \
-  bash scripts/restore-workbench.sh /var/lib/workbench/system-backups/system-YYYYMMDD-HHMMSS
+  bash scripts/restore-workbench.sh /var/lib/system-backups/system-YYYYMMDD-HHMMSS
 ```
 
 只恢复数据库：
@@ -71,9 +73,9 @@ sudo WORKBENCH_DATA_DIR=/var/lib/workbench WORKBENCH_SERVICE=workbench \
   bash scripts/restore-workbench.sh /var/lib/workbench/backups/workbench-YYYYMMDDHHMMSS.sqlite
 ```
 
-脚本会停止服务、保留当前数据库为 `.before-restore`、替换数据库，系统快照还会恢复工单文件、文件柜和证书/服务配置，最后重新启动服务。
+脚本会停止服务、保留当前数据库为 `.before-restore`、替换数据库，系统快照还会恢复工单文件、文件柜、应用代码和证书/服务配置，最后重新启动服务。代码恢复只覆盖 `server/`、`public/`、`scripts/` 和 package 文件，不会删除 `node_modules/`；新机器请先执行 `npm ci`。
 
-> 上面的 `/var/lib/workbench` 是部署示例。`SYSTEM_BACKUP_DIR` 默认是 `DATA_DIR` 的同级 `system-backups` 目录，请按实际部署路径替换。
+> 上面的 `/var/lib/workbench` 和 `/var/lib/system-backups` 是部署示例。`SYSTEM_BACKUP_DIR` 默认是 `DATA_DIR` 的同级 `system-backups` 目录，请按实际部署路径替换。
 
 ## Excel 导出
 

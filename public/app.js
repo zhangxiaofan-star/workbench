@@ -2262,7 +2262,7 @@ const app = createApp({
       this.backupBusy = true;
       try {
         await this.api('/api/admin/system-backups', { method: 'POST' });
-        this.toastMsg('系统备份已开始，正在复制数据库、工单资料和文件柜');
+        this.toastMsg('系统备份已开始，正在复制数据库、工单资料、文件柜、应用代码和配置');
         setTimeout(() => { this.loadBackups(); }, 1200);
       } catch (e) { this.toastMsg(e.message, true); this.backupBusy = false; }
     },
