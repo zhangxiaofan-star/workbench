@@ -9,10 +9,10 @@
 <link rel="apple-touch-icon" href="/favicon-180.png">
 <meta name="theme-color" content="#08131d">
 <script>try{var t=localStorage.getItem("wb_theme")||"dark";document.documentElement.classList.toggle("light",t==="light");}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=20261202v">
-<link rel="stylesheet" href="/ui-select.css?v=20261202v">
-<link rel="stylesheet" href="/notifications.css?v=20261202v">
-<link rel="stylesheet" href="/custom.css?v=20261202v">
+<link rel="stylesheet" href="/styles.css?v=20261202w">
+<link rel="stylesheet" href="/ui-select.css?v=20261202w">
+<link rel="stylesheet" href="/notifications.css?v=20261202w">
+<link rel="stylesheet" href="/custom.css?v=20261202w">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -502,9 +502,15 @@
               </div>
             </div>
             <div class="phead-r">
-              <button class="btn ghost" :disabled="!canUploadFiles" :title="canUploadFiles ? '新建文件夹' : '没有上传权限'" @click="newFolder">新建文件夹</button>
-              <label class="btn primary" :class="{disabled:!canUploadFiles}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles" @change="uploadCabinet"></label>
+              <button class="btn ghost" :disabled="!canUploadFiles || folderUpload.active" :title="canUploadFiles ? '新建文件夹' : '没有上传权限'" @click="newFolder">新建文件夹</button>
+              <label class="btn ghost" :class="{disabled:!canUploadFiles || folderUpload.active}" :title="canUploadFiles ? '上传整个文件夹（保留子目录）' : '没有上传权限'">上传文件夹<input type="file" class="fileup" webkitdirectory directory multiple :disabled="!canUploadFiles || folderUpload.active" @change="uploadCabinetFolder"></label>
+              <label class="btn primary" :class="{disabled:!canUploadFiles || folderUpload.active}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles || folderUpload.active" @change="uploadCabinet"></label>
             </div>
+          </div>
+          <div v-if="folderUpload.active" class="folderupload">
+            <div class="fu-head"><span>正在上传文件夹{{ folderUpload.name ? '「' + folderUpload.name + '」' : '' }}</span><b>{{ folderUpload.done + folderUpload.failed }} / {{ folderUpload.total }}</b></div>
+            <div class="fu-path">{{ folderUpload.current }}</div>
+            <div class="fu-bar"><i :style="{width: folderUploadPct + '%'}"></i></div>
           </div>
           <div class="panel glass" style="flex:1;min-height:0;display:flex;flex-direction:column">
             <template v-if="canAccessFiles">
@@ -1084,8 +1090,8 @@
 </div>
 
 <script src="/vendor/vue.global.prod.js"></script>
-<script src="/ui-select.js?v=20261202v"></script>
-<script src="/ui-combo.js?v=20261202v"></script>
-<script src="/app.js?v=20261202v"></script>
+<script src="/ui-select.js?v=20261202w"></script>
+<script src="/ui-combo.js?v=20261202w"></script>
+<script src="/app.js?v=20261202w"></script>
 </body>
 </html>

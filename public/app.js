@@ -121,6 +121,7 @@ const app = createApp({
       templateSaving: false,
       filePath: '',
       fileEntries: [],
+      folderUpload: { active: false, total: 0, done: 0, failed: 0, name: '', current: '' },
       fileError: '',
       cabinetPerms: { access: 0, download: 0, upload: 0, delete: 0 },
       notifications: [],
@@ -473,6 +474,10 @@ const app = createApp({
     canDownloadFiles() { return !!this.filePerms.download; },
     canUploadFiles() { return !!this.filePerms.upload; },
     canDeleteFiles() { return !!this.filePerms.delete; },
+    folderUploadPct() {
+      if (!this.folderUpload.total) return 0;
+      return Math.min(100, Math.round(((this.folderUpload.done + this.folderUpload.failed) / this.folderUpload.total) * 100));
+    },
     availableGogsUsers() {
       const taken = new Set(this.members.map((m) => m.username));
       return this.gogsUsers.filter((u) => !taken.has(u.username));
@@ -2463,6 +2468,63 @@ const app = createApp({
       } catch (err) {
         this.toastMsg(err.message, true);
       }
+    },
+    async uploadCabinetFolder(e) {
+      const picked = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!picked.length) return;
+      if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }
+      if (this.folderUpload.active) { this.toastMsg('文件夹正在上传，请稍候', true); return; }
+      const base = this.filePath;
+      const files = picked.map((file) => {
+        const rel = String(file.webkitRelativePath || file.name || '').replace(/\\/g, '/');
+        const parts = rel.split('/').filter((p) => p && p !== '.' && p !== '..');
+        return { file, rel: parts.join('/') };
+      }).filter((x) => x.rel);
+      if (!files.length) { this.toastMsg('文件夹为空或没有可上传文件', true); return; }
+      files.sort((a, b) => a.rel.localeCompare(b.rel));
+      const rootName = files[0].rel.includes('/') ? files[0].rel.split('/')[0] : '';
+      this.folderUpload = { active: true, total: files.length, done: 0, failed: 0, name: rootName, current: '' };
+      const joinBase = (rel) => base ? base + '/' + rel : rel;
+      const dirs = new Set();
+      for (const { rel } of files) {
+        const parts = rel.split('/');
+        for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+      }
+      try {
+        for (const dir of Array.from(dirs).sort((a, b) => a.split('/').length - b.split('/').length)) {
+          const res = await fetch('/api/files/mkdir?' + new URLSearchParams({ path: joinBase(dir) }), { method: 'POST' });
+          if (!res.ok) throw new Error(await this.cabinetResponseError(res));
+        }
+        const failures = [];
+        for (const item of files) {
+          this.folderUpload.current = item.rel;
+          try {
+            const res = await fetch('/api/files?' + new URLSearchParams({ path: joinBase(item.rel) }), { method: 'PUT', body: item.file });
+            if (!res.ok) throw new Error(await this.cabinetResponseError(res));
+            this.folderUpload.done += 1;
+          } catch (err) {
+            this.folderUpload.failed += 1;
+            failures.push(item.rel + '：' + err.message);
+          }
+        }
+        await this.loadFiles();
+        if (failures.length) {
+          this.toastMsg(`文件夹上传完成：成功 ${this.folderUpload.done} 个，失败 ${failures.length} 个；${failures[0]}`, true);
+        } else {
+          this.toastMsg(`文件夹已上传：${this.folderUpload.name || '当前目录'} · ${files.length} 个文件`);
+        }
+      } catch (err) {
+        this.toastMsg('文件夹上传失败：' + err.message, true);
+        try { await this.loadFiles(); } catch {}
+      } finally {
+        this.folderUpload.active = false;
+        this.folderUpload.current = '';
+      }
+    },
+    async cabinetResponseError(res) {
+      const body = await res.json().catch(() => ({}));
+      return body.error || ('HTTP ' + res.status);
     },
     async newFolder() {
       if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }

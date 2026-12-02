@@ -548,3 +548,17 @@ html.light .tc-project-sub .mono{color:#34536a}
 .backupstatus.error{color:#fecdd3;background:rgba(251,113,133,.07);border:1px solid rgba(251,113,133,.20)}
 html.light .backupstatus.running{color:#0369a1;background:#f0faff;border-color:#bae6fd}
 html.light .backupstatus.error{color:#be123c;background:#fff1f2;border-color:#fecdd3}
+
+/* file cabinet folder upload */
+.folderupload{margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(56,189,248,.22);background:rgba(8,32,50,.55);box-shadow:0 8px 24px rgba(0,0,0,.12);backdrop-filter:blur(14px)}
+.fu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--ink)}
+.fu-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.fu-head b{flex:0 0 auto;font-size:10px;color:#67e8f9;font-variant-numeric:tabular-nums}
+.fu-path{margin-top:3px;font-size:9px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fu-bar{margin-top:8px;height:4px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+.fu-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#38bdf8,#67e8f9);transition:width .18s ease}
+html.light .folderupload{background:#f5fcff;border-color:#bae6fd;box-shadow:0 8px 24px rgba(13,34,51,.06)}
+html.light .fu-head{color:#0b2c40}
+html.light .fu-head b{color:#0369a1}
+html.light .fu-path{color:#5f7b91}
+html.light .fu-bar{background:#dceef7}
