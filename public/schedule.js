@@ -387,8 +387,8 @@
         const color = task.color || '#38bdf8';
         return {
           color,
-          borderColor: this.hexA(color, 0.32),
-          background: 'linear-gradient(135deg,' + this.hexA(color, 0.20) + ',' + this.hexA(color, 0.08) + ')',
+          borderColor: this.hexA(color, 0.55),
+          background: 'linear-gradient(135deg,' + this.hexA(color, 0.34) + ',' + this.hexA(color, 0.15) + ')',
           '--task-color': color,
         };
       },

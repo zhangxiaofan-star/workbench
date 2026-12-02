@@ -347,3 +347,74 @@ html.light .sched-weekbody{
 .sched-listtable td{font-size:9.5px;padding:9px 8px}
 .sched-catname{font-size:10.5px}
 .sched-sidefoot{font-size:8px}
+
+/* light-theme readability pass */
+html.light .sched-segment button{color:#24445b}
+html.light .sched-segment button.on{color:#062b40}
+html.light .sched-arrow{color:#173a50}
+html.light .sched-today{color:#173a50}
+html.light .sched-daterange b{font-size:12px;color:#062b40}
+html.light .sched-daterange span{font-size:9px;color:#31536a}
+html.light .sched-filter{color:#31536a}
+html.light .sched-filter>span:first-child{font-size:9px;color:#31536a}
+html.light .sched-filter b{font-size:10px;color:#12374e;font-weight:700}
+html.light .sched-filter-select .uiselect-label{font-size:10px!important;color:#12374e!important;font-weight:650!important}
+html.light .sched-filter-select .uiselect-arrow{color:#24445b}
+html.light .sched-mytoggle{font-size:10px;color:#24445b;font-weight:650}
+html.light .sched-viewtitle span{font-size:10px;color:#31536a;font-weight:500}
+html.light .sched-legend{font-size:9.5px;color:#31536a}
+html.light .sched-legend b{font-size:9.5px;color:#12374e}
+html.light .sched-weekday b{font-size:10px;color:#31536a;font-weight:650}
+html.light .sched-weekday em{font-size:14px;color:#0d3047}
+html.light .sched-bartitle{font-size:11.5px;font-weight:750;color:#04253a}
+html.light .sched-barpeople{font-size:9px;color:#173a50;font-weight:600}
+html.light .sched-barstatus{height:19px;font-size:8.5px;font-weight:700;background:rgba(255,255,255,.88)}
+html.light .sched-barstatus.s-todo{color:#92400e!important}
+html.light .sched-barstatus.s-doing{color:#075985!important}
+html.light .sched-barstatus.s-done{color:#065f46!important}
+html.light .sched-taskbar{box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 2px 8px rgba(15,60,90,.08)}
+html.light .sched-weekfoot{font-size:9px;color:#31536a}
+html.light .sched-weekfoot b{color:#12374e}
+html.light .sched-sidehead b{font-size:12.5px}
+html.light .sched-sidehead span{font-size:9px;color:#31536a}
+html.light .sched-sideblock h4{font-size:9px;color:#24445b;letter-spacing:.04em}
+html.light .sched-prow b{font-size:9.5px;color:#12374e}
+html.light .sched-prow small{font-size:8.5px;color:#31536a}
+html.light .sched-node b{font-size:9.5px;color:#12374e}
+html.light .sched-node small{font-size:8.5px;color:#31536a}
+html.light .sched-notice{font-size:9px;color:#24445b;line-height:1.55}
+html.light .sched-notice b{font-size:9.5px;color:#a16207}
+html.light .sched-sidefoot{font-size:8.5px;color:#31536a}
+html.light .sched-ministat small{font-size:8.5px;color:#31536a}
+html.light .sched-ministat b{font-size:12px}
+html.light .sched-empty b{font-size:12.5px}
+html.light .sched-empty span{font-size:9.5px;color:#31536a}
+html.light .sched-listtable td{font-size:10px}
+html.light .sched-workitem{font-size:9.5px}
+html.light .sched-timechip{font-size:8.5px}
+html.light .sched-status{font-size:8.5px;font-weight:700}
+html.light .sched-listdates,html.light .sched-listfoot{font-size:9px;color:#31536a}
+
+/* stronger light-theme contrast */
+html.light .sched-bartitle{font-size:12px;font-weight:800;color:#032033}
+html.light .sched-barpeople{font-size:9.5px;font-weight:650;color:#102f43}
+html.light .sched-barstatus{font-size:9px;font-weight:750}
+html.light .sched-legend{font-size:10px;color:#24445b}
+html.light .sched-weekday b{font-size:10.5px;color:#24445b}
+html.light .sched-viewtitle span{font-size:10.5px;color:#24445b}
+html.light .sched-filter>span:first-child{font-size:9.5px;color:#24445b}
+html.light .sched-filter b{font-size:10.5px;color:#0d3047}
+html.light .sched-filter-select .uiselect-label{font-size:10.5px!important;color:#0d3047!important}
+html.light .sched-daterange span{font-size:9.5px;color:#24445b}
+html.light .sched-sidehead span{font-size:9.5px;color:#24445b}
+html.light .sched-sideblock h4{font-size:9.5px;color:#173a50}
+html.light .sched-prow b{font-size:10px;color:#0d3047}
+html.light .sched-prow small{font-size:9px;color:#24445b}
+html.light .sched-node b{font-size:10px;color:#0d3047}
+html.light .sched-node small{font-size:9px;color:#24445b}
+html.light .sched-notice{font-size:9.5px;color:#173a50}
+html.light .sched-notice b{font-size:10px;color:#92400e}
+html.light .sched-weekfoot{font-size:9.5px;color:#24445b}
+html.light .sched-sidefoot{font-size:9px;color:#24445b}
+html.light .sched-ministat small{font-size:9px;color:#24445b}
+html.light .sched-empty span{font-size:10px;color:#24445b}

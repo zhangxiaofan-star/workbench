@@ -190,3 +190,18 @@ html.light .schedule-drawer-mask{background:rgba(222,240,250,.34)}
   .schedule-drawer{position:fixed;z-index:130;top:14px;right:14px;bottom:14px;height:auto;width:min(404px,calc(100vw - 28px));flex-basis:auto;box-shadow:0 30px 80px rgba(0,8,20,.36),inset 0 1px 0 rgba(255,255,255,.18)}
   html.light .schedule-drawer{box-shadow:0 30px 80px rgba(12,58,92,.24),inset 0 1px 0 #fff}
 }
+
+/* stronger light-theme contrast */
+html.light .sd-head small{font-size:9.5px;color:#24445b}
+html.light .sd-section h4{font-size:9.5px;color:#173a50;letter-spacing:.04em}
+html.light .sd-kv span{font-size:9.5px;color:#24445b}
+html.light .sd-kv b{font-size:10px;color:#0d3047}
+html.light .sd-emptytext{font-size:9px;color:#24445b}
+html.light .sd-field>label{font-size:9px;color:#173a50}
+html.light .sd-hint{font-size:8.5px;color:#31536a}
+html.light .sd-personlisthead b,html.light .sd-personlisthead button{color:#24445b}
+html.light .sd-personoption small{font-size:8.5px;color:#31536a}
+html.light .sd-datearrow{color:#24445b}
+html.light .sd-workrow button{color:#31536a}
+html.light .sd-colorpick span{font-size:8.5px;color:#24445b}
+html.light .sd-input::placeholder{color:#31536a}

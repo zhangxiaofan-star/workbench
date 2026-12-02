@@ -13,8 +13,8 @@
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
 <link rel="stylesheet" href="/custom.css?v=20261202y">
-<link rel="stylesheet" href="/schedule.css?v=20261202w">
-<link rel="stylesheet" href="/schedule-drawer.css?v=20261202w">
+<link rel="stylesheet" href="/schedule.css?v=20261202z3">
+<link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -355,7 +355,7 @@
                         <span class="sched-bardot"></span>
                         <span class="sched-bartitle">{{ bar.task.title }}</span>
                         <span class="sched-barpeople"><span v-for="u in (bar.task.assignees || []).slice(0,2)" :key="u" class="sched-miniav">{{ scheduleInitial(u) }}</span>{{ schedulePeopleText(bar.task) }}</span>
-                        <span class="sched-barstatus" :style="scheduleStatusStyle(bar.task.status)">{{ scheduleStatusMeta(bar.task.status).label }}</span>
+                        <span :class="'sched-barstatus s-'+bar.task.status" :style="scheduleStatusStyle(bar.task.status)">{{ scheduleStatusMeta(bar.task.status).label }}</span>
                       </button>
                       <div v-if="!scheduleRangeTasks.length" class="sched-empty week">
                         <div class="sched-emptyico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M9 15h6"/></svg></div>
@@ -1432,7 +1432,7 @@
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
-<script src="/schedule.js?v=20261202z"></script>
+<script src="/schedule.js?v=20261202z3"></script>
 <script src="/app.js?v=20261202z"></script>
 </body>
 </html>
