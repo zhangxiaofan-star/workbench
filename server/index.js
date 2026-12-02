@@ -175,6 +175,30 @@ db.exec(`CREATE TABLE IF NOT EXISTS notifications (
   updated_at TEXT NOT NULL,
   UNIQUE(username, ticket_id)
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS project_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'todo',
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  time_label TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '[]',
+  color TEXT NOT NULL DEFAULT '#38bdf8',
+  created_by TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS project_task_assignees (
+  task_id INTEGER NOT NULL,
+  username TEXT NOT NULL,
+  PRIMARY KEY(task_id, username)
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_project_tasks_project_range ON project_tasks(project_id, start_date, end_date)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_project_tasks_project_category ON project_tasks(project_id, category)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_project_task_assignees_user ON project_task_assignees(username)');
 // 旧版 tickets 的 UNIQUE(project_id, workpiece_type, operation_id) 会阻止不同模板使用相同主键，重建表
 (function migrateTicketsForTemplates() {
   const info = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tickets'").get();
@@ -541,9 +565,9 @@ function seed() {
   const projectCount = db.prepare('SELECT COUNT(*) AS c FROM projects').get().c;
   if (!projectCount) {
     const ins = db.prepare('INSERT INTO projects (name, gogs_repo, created_at) VALUES (?, ?, ?)');
-    ins.run('AIFix_3C', 'demo/AIFix_3C', nowIso());
-    ins.run('AIFix_beiqi', 'demo/AIfix_beiqi', nowIso());
-    ins.run('AIFix_Contouring', 'demo/AIFix_Contouring', nowIso());
+    ins.run('Nova_Device', 'demo/Nova_Device', nowIso());
+    ins.run('Orbit_Data', 'demo/Orbit_Data', nowIso());
+    ins.run('Pulse_Ops', 'demo/Pulse_Ops', nowIso());
   }
   const memberCount = db.prepare('SELECT COUNT(*) AS c FROM project_members').get().c;
   if (!memberCount) {
@@ -999,6 +1023,103 @@ function projectIdOfTicket(id) {
 }
 function deny(res, msg = '没有权限') { return res.status(403).json({ error: msg }); }
 
+const SCHEDULE_STATUSES = new Set(['todo', 'doing', 'done']);
+const SCHEDULE_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+function isDateStr(value) {
+  const s = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+function scheduleTaskAssignees(taskId) {
+  return db.prepare('SELECT username FROM project_task_assignees WHERE task_id = ? ORDER BY username').all(taskId).map((r) => r.username);
+}
+function scheduleTaskView(row, assignees = null) {
+  const list = Array.isArray(assignees) ? assignees : scheduleTaskAssignees(row.id);
+  const start = String(row.start_date || '');
+  const end = String(row.end_date || '');
+  const duration = start && end ? Math.round((Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000) + 1 : 0;
+  return {
+    id: row.id,
+    project_id: row.project_id,
+    title: row.title,
+    category: row.category || '',
+    status: SCHEDULE_STATUSES.has(row.status) ? row.status : 'todo',
+    start_date: start,
+    end_date: end,
+    time_label: row.time_label || '',
+    content: parseStringArray(row.content),
+    color: SCHEDULE_COLOR_RE.test(String(row.color || '')) ? row.color : '#38bdf8',
+    assignees: list,
+    duration_days: duration,
+    created_by: row.created_by || '',
+    updated_by: row.updated_by || '',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+function normalizeScheduleInput(body, projectId, existing = null) {
+  const has = (key) => body && Object.prototype.hasOwnProperty.call(body, key);
+  const title = String(has('title') ? (body.title || '') : (existing ? existing.title : '')).trim().slice(0, 120);
+  if (!title) return { error: '请填写任务标题' };
+  const category = String(has('category') ? (body.category || '') : (existing ? existing.category : '')).trim().slice(0, 40);
+  const status = String(has('status') ? (body.status || '') : (existing ? existing.status : 'todo')).trim();
+  if (!SCHEDULE_STATUSES.has(status)) return { error: '任务状态不合法' };
+  const startDate = String(has('start_date') ? (body.start_date || '') : (existing ? existing.start_date : '')).trim();
+  const endDate = String(has('end_date') ? (body.end_date || '') : (existing ? existing.end_date : '')).trim();
+  if (!isDateStr(startDate)) return { error: '开始日期格式应为 YYYY-MM-DD' };
+  if (!isDateStr(endDate)) return { error: '结束日期格式应为 YYYY-MM-DD' };
+  if (startDate > endDate) return { error: '结束日期不能早于开始日期' };
+  const span = Math.round((Date.parse(endDate + 'T00:00:00Z') - Date.parse(startDate + 'T00:00:00Z')) / 86400000);
+  if (span > 366) return { error: '单个任务的时间跨度不能超过一年' };
+  const timeLabel = String(has('time_label') ? (body.time_label || '') : (existing ? existing.time_label : '')).trim().slice(0, 60);
+  let content = [];
+  if (has('content')) {
+    const raw = body.content;
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        const text = String(item == null ? '' : item).trim().slice(0, 300);
+        if (text) content.push(text);
+        if (content.length >= 50) break;
+      }
+    } else if (typeof raw === 'string') {
+      for (const line of raw.split(/\r?\n/)) {
+        const text = line.trim().slice(0, 300);
+        if (text) content.push(text);
+        if (content.length >= 50) break;
+      }
+    }
+  } else if (existing) {
+    content = parseStringArray(existing.content);
+  }
+  let color = String(has('color') ? (body.color || '') : (existing ? existing.color : '#38bdf8')).trim();
+  if (!SCHEDULE_COLOR_RE.test(color)) color = '#38bdf8';
+  let assignees = null;
+  if (has('assignees')) {
+    const raw = Array.isArray(body.assignees) ? body.assignees : [];
+    assignees = [];
+    for (const item of raw) {
+      const username = String(item == null ? '' : item).trim();
+      if (!username || assignees.includes(username)) continue;
+      if (!projectMemberExists(projectId, username)) return { error: '任务人员「' + username + '」不是项目成员' };
+      assignees.push(username);
+      if (assignees.length >= 30) break;
+    }
+  }
+  return {
+    values: { title, category, status, start_date: startDate, end_date: endDate, time_label: timeLabel, content: JSON.stringify(content), color },
+    assignees,
+  };
+}
+function scheduleNotifyProject(projectId) {
+  broadcastEvent('schedule');
+}
+function setTaskAssignees(taskId, assignees) {
+  db.prepare('DELETE FROM project_task_assignees WHERE task_id = ?').run(taskId);
+  const ins = db.prepare('INSERT OR IGNORE INTO project_task_assignees (task_id, username) VALUES (?, ?)');
+  for (const username of assignees) ins.run(taskId, username);
+}
+
 function ticketView(row) {
   const label = row.label_id ? db.prepare('SELECT * FROM label_defs WHERE id = ?').get(row.label_id) : null;
   const lbl = label || defaultLabel();
@@ -1411,6 +1532,141 @@ app.get('/api/projects/:id/members', async (req, res) => {
   if (!isAdminReq(req) && !canRead(projectId, req.user)) return deny(res);
   try { await syncGogsCollaborators(projectId, req, req.query.sync === '1'); } catch {}
   res.json(db.prepare('SELECT username, role, file_access, file_download, file_upload, file_delete, can_manage_templates FROM project_members WHERE project_id = ? ORDER BY username').all(projectId));
+});
+
+app.get('/api/projects/:id/schedule', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canRead(projectId, req.user)) return deny(res);
+  const today = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const defaultFrom = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 42);
+  const defaultTo = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 90);
+  let from = String(req.query.from || iso(defaultFrom));
+  let to = String(req.query.to || iso(defaultTo));
+  if (!isDateStr(from) || !isDateStr(to)) return res.status(400).json({ error: '日期格式应为 YYYY-MM-DD' });
+  if (from > to) [from, to] = [to, from];
+  if (Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) > 400) {
+    return res.status(400).json({ error: '单次查询范围不能超过 400 天' });
+  }
+  const where = ['project_id = ?', 'start_date <= ?', 'end_date >= ?'];
+  const args = [projectId, to, from];
+  const status = String(req.query.status || '').trim();
+  if (status) {
+    if (!SCHEDULE_STATUSES.has(status)) return res.status(400).json({ error: '任务状态不合法' });
+    where.push('status = ?');
+    args.push(status);
+  }
+  const category = String(req.query.category || '').trim();
+  if (category) { where.push('category = ?'); args.push(category); }
+  const assigneeRaw = String(req.query.assignees || req.query.assignee || '').trim();
+  const assignees = assigneeRaw ? Array.from(new Set(assigneeRaw.split(',').map((x) => x.trim()).filter(Boolean))) : [];
+  if (assignees.length) {
+    where.push('EXISTS (SELECT 1 FROM project_task_assignees pta WHERE pta.task_id = project_tasks.id AND pta.username IN (' + assignees.map(() => '?').join(',') + '))');
+    args.push(...assignees);
+  } else if (String(req.query.mine || '') === '1') {
+    where.push('EXISTS (SELECT 1 FROM project_task_assignees pta WHERE pta.task_id = project_tasks.id AND pta.username = ?)');
+    args.push(req.user);
+  } else if (String(req.query.unassigned || '') === '1') {
+    where.push('NOT EXISTS (SELECT 1 FROM project_task_assignees pta WHERE pta.task_id = project_tasks.id)');
+  }
+  const rows = db.prepare('SELECT * FROM project_tasks WHERE ' + where.join(' AND ') + ' ORDER BY start_date ASC, end_date ASC, id ASC LIMIT 1000').all(...args);
+  const assigneeMap = new Map();
+  if (rows.length) {
+    const marks = rows.map(() => '?').join(',');
+    const links = db.prepare('SELECT task_id, username FROM project_task_assignees WHERE task_id IN (' + marks + ') ORDER BY username').all(...rows.map((r) => r.id));
+    for (const link of links) {
+      if (!assigneeMap.has(link.task_id)) assigneeMap.set(link.task_id, []);
+      assigneeMap.get(link.task_id).push(link.username);
+    }
+  }
+  const members = db.prepare('SELECT username, role FROM project_members WHERE project_id = ? ORDER BY username').all(projectId);
+  const categories = db.prepare("SELECT category, COUNT(*) AS c FROM project_tasks WHERE project_id = ? AND category <> '' GROUP BY category ORDER BY c DESC, category ASC").all(projectId).map((r) => r.category);
+  const allCounts = db.prepare(`SELECT COUNT(*) AS total,
+    SUM(CASE WHEN status = 'doing' THEN 1 ELSE 0 END) AS doing,
+    SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END) AS todo,
+    SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done
+    FROM project_tasks WHERE project_id = ?`).get(projectId);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    items: rows.map((row) => scheduleTaskView(row, assigneeMap.get(row.id) || [])),
+    members,
+    categories,
+    counts: { total: allCounts.total || 0, doing: allCounts.doing || 0, todo: allCounts.todo || 0, done: allCounts.done || 0 },
+    range: { from, to },
+    can_write: canWrite(projectId, req.user) ? 1 : 0,
+  });
+});
+
+app.post('/api/projects/:id/schedule', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canWrite(projectId, req.user)) return deny(res, '没有项目日程编辑权限');
+  const input = normalizeScheduleInput(req.body || {}, projectId, null);
+  if (input.error) return res.status(400).json({ error: input.error });
+  const now = nowIso();
+  db.exec('BEGIN');
+  let taskId = 0;
+  try {
+    const r = db.prepare('INSERT INTO project_tasks (project_id, title, category, status, start_date, end_date, time_label, content, color, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(projectId, input.values.title, input.values.category, input.values.status, input.values.start_date, input.values.end_date, input.values.time_label, input.values.content, input.values.color, req.user, req.user, now, now);
+    taskId = Number(r.lastInsertRowid);
+    setTaskAssignees(taskId, input.assignees || []);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  const row = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(taskId);
+  auditLog(req, 'schedule.create', { projectId, filePath: input.values.title, detail: input.values.start_date + ' → ' + input.values.end_date });
+  scheduleNotifyProject(projectId);
+  res.status(201).json(scheduleTaskView(row));
+});
+
+app.patch('/api/schedule/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: '日程任务不存在' });
+  if (!isAdminReq(req) && !projectActive(row.project_id)) return deny(res, '项目已停用');
+  if (!canWrite(row.project_id, req.user)) return deny(res, '没有项目日程编辑权限');
+  const input = normalizeScheduleInput(req.body || {}, row.project_id, row);
+  if (input.error) return res.status(400).json({ error: input.error });
+  const nextAssignees = input.assignees === null ? scheduleTaskAssignees(id) : input.assignees;
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE project_tasks SET title = ?, category = ?, status = ?, start_date = ?, end_date = ?, time_label = ?, content = ?, color = ?, updated_by = ?, updated_at = ? WHERE id = ?')
+      .run(input.values.title, input.values.category, input.values.status, input.values.start_date, input.values.end_date, input.values.time_label, input.values.content, input.values.color, req.user, nowIso(), id);
+    if (input.assignees !== null) setTaskAssignees(id, nextAssignees);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  const updated = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(id);
+  auditLog(req, 'schedule.update', { projectId: row.project_id, filePath: updated.title, detail: updated.start_date + ' → ' + updated.end_date });
+  scheduleNotifyProject(row.project_id);
+  res.json(scheduleTaskView(updated));
+});
+
+app.delete('/api/schedule/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: '日程任务不存在' });
+  if (!isAdminReq(req) && !projectActive(row.project_id)) return deny(res, '项目已停用');
+  if (!canWrite(row.project_id, req.user)) return deny(res, '没有项目日程编辑权限');
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM project_task_assignees WHERE task_id = ?').run(id);
+    db.prepare('DELETE FROM project_tasks WHERE id = ?').run(id);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  auditLog(req, 'schedule.delete', { projectId: row.project_id, filePath: row.title, detail: row.start_date + ' → ' + row.end_date });
+  scheduleNotifyProject(row.project_id);
+  res.json({ ok: true });
 });
 
 app.get('/api/admin/export.xlsx', async (req, res) => {

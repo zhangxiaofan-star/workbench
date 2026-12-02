@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
 <link rel="stylesheet" href="/custom.css?v=20261202y">
+<link rel="stylesheet" href="/schedule.css?v=20261202w">
+<link rel="stylesheet" href="/schedule-drawer.css?v=20261202w">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -73,7 +75,7 @@
             <svg class="b-chev" :class="{open:!isOwnerCollapsed(g.owner)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
           </button>
           <div v-show="!isOwnerCollapsed(g.owner)" class="b-groupitems">
-            <button type="button" v-for="p in g.projects" :key="p.id" class="b-pill" :class="{on: view==='tickets' && p.id===projectId}" @click="selectProject(p.id)">
+            <button type="button" v-for="p in g.projects" :key="p.id" class="b-pill" :class="{on: (view==='tickets' || view==='schedule') && p.id===projectId}" @click="selectProject(p.id)">
               <span class="b-dot"></span><span class="b-pname">{{ p.name }}</span>
             </button>
           </div>
@@ -92,17 +94,26 @@
 
     <div class="main">
       <div class="topbar glass">
-        <div v-if="view==='tickets'" class="topcontext topcontext-project">
+        <div v-if="view==='tickets' || view==='schedule'" class="topcontext topcontext-project">
           <div class="tc-project">
-            <div class="tc-project-line"><b>{{ currentProject?.name || '未选择项目' }}</b><span class="tc-live"><i></i>Gogs 已连接</span></div>
-            <div class="tc-project-sub">Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 一次展示一种工单模板</div>
+            <div class="tc-project-line">
+              <b>{{ currentProject?.name || '未选择项目' }}</b>
+              <span class="tc-live"><i></i>Gogs 已连接</span>
+              <div class="projecttabs">
+                <button type="button" :class="{on: view==='tickets'}" @click="switchProjectView('tickets')">工单</button>
+                <button type="button" :class="{on: view==='schedule'}" @click="switchProjectView('schedule')">日程</button>
+              </div>
+            </div>
+            <div class="tc-project-sub" v-if="view==='tickets'">Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 一次展示一种工单模板</div>
+            <div class="tc-project-sub" v-else>Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 项目日程 · 按人员查看本周、下周与后续计划</div>
           </div>
         </div>
         <div v-else class="topcontext"><span class="tc-app">研发工作台</span><span class="tc-slash">/</span><b>{{ currentViewLabel }}</b><span class="tc-live"><i></i>Gogs 已连接</span></div>
         <div class="topbar-right">
-          <div v-if="view==='tickets'" class="topactions">
-            <button type="button" class="btn small ghost" @click="reloadTickets">刷新</button>
-            <button v-if="canWriteProject" type="button" class="btn small primary" @click="openUpload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V7"/><path d="M7 12l5-5 5 5"/><path d="M4 20h16"/></svg>上传任务</button>
+          <div v-if="view==='tickets' || view==='schedule'" class="topactions">
+            <button type="button" class="btn small ghost" @click="view==='schedule' ? reloadSchedule() : reloadTickets()">刷新</button>
+            <button v-if="view==='tickets' && canWriteProject" type="button" class="btn small primary" @click="openUpload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V7"/><path d="M7 12l5-5 5 5"/><path d="M4 20h16"/></svg>上传任务</button>
+            <button v-if="view==='schedule' && scheduleWriteAllowed" type="button" class="btn small primary" @click="scheduleOpenCreate()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>新建任务</button>
           </div>
         <div class="topr"><div class="iconbtn" title="切换主题" @click="toggleTheme" style="cursor:pointer"><svg v-if="theme==='dark'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg><svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg></div><div class="iconbtn bell" :class="{active:notifOpen,pulse:notifPulse}" title="通知" @click="toggleNotifications" style="cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span v-if="notifications.length" class="notif-badge">{{ notifications.length > 99 ? '99+' : notifications.length }}</span></div><div class="iconbtn" title="退出" @click="logout" style="cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></div><div class="avatar" style="cursor:pointer" @click="openProfile">{{ user.slice(0,1).toUpperCase() }}</div></div>
         </div>
@@ -250,6 +261,330 @@
             </div>
           </div>
         </section>
+
+        <section v-if="view==='schedule'" class="screen on schedule-screen">
+          <div class="stats sched-stats">
+            <div v-for="(c,i) in scheduleStatCards" :key="i" class="stat glass sched-stat" :class="c.tone ? 'sched-tone-'+c.tone : ''">
+              <div class="ring"></div>
+              <div class="k">{{ c.label }}</div>
+              <div class="v">{{ c.value }}</div>
+              <div class="d">{{ c.desc }}</div>
+            </div>
+          </div>
+
+          <div class="panel glass sched-panel">
+            <div class="sched-toolbar">
+              <div class="sched-segment">
+                <button type="button" :class="{on: scheduleView==='week'}" @click="scheduleSetView('week')">周</button>
+                <button type="button" :class="{on: scheduleView==='month'}" @click="scheduleSetView('month')">月</button>
+                <button type="button" :class="{on: scheduleView==='list'}" @click="scheduleSetView('list')">清单</button>
+              </div>
+              <div class="sched-vline"></div>
+              <div class="sched-datenav">
+                <button type="button" class="sched-arrow" title="上一段" @click="scheduleGo(-1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
+                <div class="sched-daterange"><b>{{ scheduleRange.title }}</b><span>{{ scheduleRange.sub }}</span></div>
+                <button type="button" class="sched-arrow" title="下一段" @click="scheduleGo(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+                <button type="button" class="sched-today" :class="{on: scheduleCurrentWeek}" @click="scheduleToday">回到今天</button>
+              </div>
+              <div class="sched-vline"></div>
+              <div class="sched-filters">
+                <div class="sched-filter sched-personfilter" :class="{on: schedulePeopleOpen || scheduleAssigneeFilter.length || scheduleOnlyMine || scheduleFilterUnassigned}" @click.stop="schedulePeopleOpen = !schedulePeopleOpen">
+                  <span>人员</span>
+                  <b>{{ schedulePeopleLabel }}</b>
+                  <span class="sched-faces">
+                    <span v-for="m in (scheduleSelectedMembers.length ? scheduleSelectedMembers : scheduleMembers).slice(0,3)" :key="m.username">{{ scheduleInitial(m.username) }}</span>
+                  </span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 10l5 5 5-5"/></svg>
+                </div>
+                <div class="sched-filter">
+                  <span>类别</span>
+                  <ui-select v-model="scheduleCategoryFilter" class="sched-filter-select" size="sm" :options="scheduleCategoryOptions" :menu-min-width="170" @change="scheduleFilterChanged"></ui-select>
+                </div>
+                <div class="sched-filter">
+                  <span>状态</span>
+                  <ui-select v-model="scheduleStatusFilter" class="sched-filter-select status" size="sm" :options="scheduleStatusOptions" :menu-min-width="150" @change="scheduleFilterChanged"></ui-select>
+                </div>
+                <button v-if="scheduleHasFilters" type="button" class="sched-clearfilter" @click="scheduleClearFilters">清除</button>
+              </div>
+              <div class="grow"></div>
+              <button type="button" class="sched-mytoggle" :class="{on: scheduleOnlyMine}" @click="scheduleToggleMine">我的任务</button>
+            </div>
+
+            <div v-if="schedulePeopleOpen" class="sched-popmask" @click="schedulePeopleOpen = false"></div>
+            <div v-if="schedulePeopleOpen" class="sched-peoplemenu glass" @click.stop>
+              <div class="sched-menuhead"><b>按人员筛选</b><span>可多选，任务满足其中一人即显示</span></div>
+              <button type="button" class="sched-pickrow" :class="{on: scheduleOnlyMine}" @click="scheduleToggleMine">
+                <span class="sched-check"><svg v-if="scheduleOnlyMine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
+                <span class="sched-pickmain"><b>我的任务</b><small>只看指派给我的日程</small></span>
+              </button>
+              <button type="button" class="sched-pickrow" :class="{on: scheduleFilterUnassigned}" @click="scheduleToggleUnassigned">
+                <span class="sched-check"><svg v-if="scheduleFilterUnassigned" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
+                <span class="sched-pickmain"><b>未指派</b><small>还没有安排人员</small></span>
+              </button>
+              <div class="sched-menusep"></div>
+              <div class="sched-menuhead"><b>项目成员</b><span>{{ scheduleMembers.length }} 人</span></div>
+              <div class="sched-memberlist">
+                <button type="button" v-for="m in scheduleMembers" :key="m.username" class="sched-pickrow member" :class="{on: scheduleAssigneeFilter.includes(m.username)}" @click="scheduleTogglePerson(m.username)">
+                  <span class="sched-check"><svg v-if="scheduleAssigneeFilter.includes(m.username)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
+                  <span class="sched-av">{{ scheduleInitial(m.username) }}</span>
+                  <span class="sched-pickmain"><b>{{ m.username }}</b><small>{{ m.role === 'admin' ? '项目管理员' : m.role === 'write' ? '可编辑' : '只读' }}</small></span>
+                </button>
+                <div v-if="!scheduleMembers.length" class="sched-menuempty">项目还没有成员</div>
+              </div>
+              <button type="button" class="sched-menuclear" @click="scheduleClearPeople">恢复全部人员</button>
+            </div>
+
+            <div class="sched-workspace" :class="{ 'drawer-open': scheduleDrawerOpen }">
+              <div class="sched-main">
+                <div v-if="scheduleLoading" class="sched-loading"><span></span>正在加载日程…</div>
+                <div v-if="scheduleError" class="sched-error"><b>日程加载失败</b><span>{{ scheduleError }}</span><button type="button" @click="loadSchedule()">重试</button></div>
+
+                <section v-if="scheduleView==='week'" class="sched-view sched-week">
+                  <div class="sched-viewhead">
+                    <div class="sched-viewtitle"><b>{{ scheduleHeaderTitle }}</b><span>{{ scheduleWeekSummary.tasks }} 项任务 · {{ scheduleWeekSummary.categories }} 类工件 · {{ scheduleWeekSummary.people }} 人参与</span></div>
+                    <div class="sched-legend"><span v-for="c in scheduleLegendCategories" :key="c.name"><i :style="{background:c.color}"></i>{{ c.name }}</span></div>
+                  </div>
+                  <div class="sched-weekgrid">
+                    <div class="sched-weekdays">
+                      <div v-for="d in scheduleWeekDays" :key="d.date" class="sched-weekday" :class="{today: d.isToday, weekend: d.weekend}">
+                        <b>{{ d.label }}</b><em>{{ d.day }}</em>
+                      </div>
+                    </div>
+                    <div class="sched-weekbody" :style="scheduleWeekGridStyle">
+                      <button type="button" v-for="bar in scheduleWeekBars" :key="bar.task.id" class="sched-taskbar" :class="{clippedStart: bar.clippedStart, clippedEnd: bar.clippedEnd}" :style="[scheduleTaskStyle(bar.task), {gridColumn: (bar.startCol+1)+' / '+(bar.endCol+2), gridRow: String(bar.lane+1)}]" @click="scheduleOpenDetail(bar.task)">
+                        <span class="sched-bardot"></span>
+                        <span class="sched-bartitle">{{ bar.task.title }}</span>
+                        <span class="sched-barpeople"><span v-for="u in (bar.task.assignees || []).slice(0,2)" :key="u" class="sched-miniav">{{ scheduleInitial(u) }}</span>{{ schedulePeopleText(bar.task) }}</span>
+                        <span class="sched-barstatus" :style="scheduleStatusStyle(bar.task.status)">{{ scheduleStatusMeta(bar.task.status).label }}</span>
+                      </button>
+                      <div v-if="!scheduleRangeTasks.length" class="sched-empty week">
+                        <div class="sched-emptyico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M9 15h6"/></svg></div>
+                        <b>这一周还没有日程任务</b>
+                        <span>{{ scheduleWriteAllowed ? '点右上角「新建任务」，把本周计划排出来。' : '当前没有可查看的任务。' }}</span>
+                        <button v-if="scheduleWriteAllowed" type="button" @click="scheduleOpenCreate(scheduleRange.from)">新建本周任务</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="sched-weekfoot"><span>本周 <b>{{ scheduleRangeTasks.length }}</b> 项</span><span>跨周任务 <b>{{ scheduleCrossTasks.length }}</b> 项</span><span class="sched-footlegend">颜色对应工件类别，点击任务条查看详情</span></div>
+                </section>
+
+                <section v-if="scheduleView==='month'" class="sched-view sched-month">
+                  <div class="sched-viewhead">
+                    <div class="sched-viewtitle"><b>{{ scheduleRange.title }}</b><span>月视图 · 当前范围 {{ scheduleRange.sub }}</span></div>
+                    <div class="sched-legend"><span v-for="c in scheduleLegendCategories" :key="c.name"><i :style="{background:c.color}"></i>{{ c.name }}</span></div>
+                  </div>
+                  <div class="sched-monthwrap">
+                    <div class="sched-monthweek"><span v-for="w in ['周一','周二','周三','周四','周五','周六','周日']" :key="w">{{ w }}</span></div>
+                    <div class="sched-monthgrid">
+                      <div v-for="cell in scheduleMonthCells" :key="cell.date" class="sched-daycell" :class="{dim: !cell.inMonth, today: cell.isToday, weekend: cell.weekend}" @click="scheduleOpenCreate(cell.date)">
+                        <div class="sched-daynum"><span>{{ cell.day }}</span><small v-if="cell.isToday">今天</small></div>
+                        <div class="sched-mchips">
+                          <button type="button" v-for="task in cell.tasks.slice(0,3)" :key="task.id" class="sched-mchip" :style="scheduleChipStyle(task)" :title="task.title" @click.stop="scheduleOpenDetail(task)"><i></i><span>{{ task.title }}</span></button>
+                          <span v-if="cell.tasks.length > 3" class="sched-mmore">+{{ cell.tasks.length - 3 }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section v-if="scheduleView==='list'" class="sched-view sched-list">
+                  <div class="sched-viewhead">
+                    <div class="sched-viewtitle"><b>计划清单</b><span>{{ scheduleRange.sub }} · 按工件类型分组 · {{ scheduleListScopeLabel }}范围</span></div>
+                    <div class="sched-legend"><span>共 <b>{{ scheduleRangeTasks.length }}</b> 项</span><span>{{ scheduleListGroups.length }} 类工件</span></div>
+                  </div>
+                  <div class="sched-listwrap">
+                    <table class="sched-listtable">
+                      <thead><tr><th style="width:146px">工件类型</th><th>任务 / 工作内容</th><th style="width:190px">人员</th><th style="width:170px">时间节点</th><th style="width:92px">状态</th></tr></thead>
+                      <tbody>
+                        <template v-for="group in scheduleListGroups" :key="group.category">
+                          <tr v-for="(task, ti) in group.tasks" :key="task.id" class="sched-listrow" @click="scheduleOpenDetail(task)">
+                            <td v-if="ti===0" :rowspan="group.tasks.length" class="sched-catcell" :style="{borderLeftColor: group.color}">
+                              <div class="sched-catname" :style="{color: group.color}">{{ group.category }}</div>
+                              <div class="sched-catdate">{{ group.span }}</div>
+                              <div class="sched-catcount">{{ group.tasks.length }} 项任务</div>
+                            </td>
+                            <td>
+                              <div class="sched-worktitle">{{ task.title }}</div>
+                              <div v-for="(line, li) in (task.content && task.content.length ? task.content : [])" :key="li" class="sched-workitem">{{ li+1 }}. {{ line }}</div>
+                              <div v-if="!task.content || !task.content.length" class="sched-workempty">暂未填写工作内容</div>
+                            </td>
+                            <td>
+                              <div class="sched-ppl" v-for="u in (task.assignees || [])" :key="u"><span class="sched-av">{{ scheduleInitial(u) }}</span><span>{{ u }}</span></div>
+                              <div v-if="!task.assignees || !task.assignees.length" class="sched-workempty">未分配人员</div>
+                            </td>
+                            <td>
+                              <div class="sched-timechip">{{ task.time_label || scheduleNodeLabelFor(task.start_date) }}</div>
+                              <div class="sched-listdates">{{ scheduleTaskRange(task) }}</div>
+                            </td>
+                            <td><span class="sched-status" :style="scheduleStatusStyle(task.status)"><i></i>{{ scheduleStatusMeta(task.status).label }}</span></td>
+                          </tr>
+                        </template>
+                        <tr v-if="!scheduleListGroups.length"><td colspan="5"><div class="sched-empty list"><b>当前范围没有计划任务</b><span>{{ scheduleWriteAllowed ? '新建任务后会按工件类型自动分组显示在这里。' : '切换日期范围或人员筛选看看。' }}</span></div></td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="sched-listfoot"><span>共 <b>{{ scheduleRangeTasks.length }}</b> 项计划</span><span><b>{{ scheduleListGroups.length }}</b> 类工件</span><span><b>{{ schedulePeopleTotal }}</b> 人参与</span><span><b>{{ scheduleKeyNodes.length }}</b> 个时间节点</span></div>
+                </section>
+              </div>
+
+              <aside class="sched-side">
+                <div class="sched-sidehead"><b>{{ scheduleStatTitle }}</b><span>{{ scheduleRange.sub }}</span></div>
+                <div class="sched-ministats">
+                  <div class="sched-ministat"><b>{{ scheduleRangeTasks.length }}</b><small>项计划</small></div>
+                  <div class="sched-ministat two"><b>{{ schedulePeopleTotal }}</b><small>人参与</small></div>
+                  <div class="sched-ministat three"><b>{{ scheduleKeyNodes.length }}</b><small>个节点</small></div>
+                </div>
+                <div class="sched-sideblock">
+                  <h4>人员安排</h4>
+                  <div class="sched-prow" v-for="p in schedulePeopleStats" :key="p.username">
+                    <span class="sched-av">{{ scheduleInitial(p.username) }}</span>
+                    <b>{{ p.username }}</b>
+                    <span class="sched-pbar"><i :style="{width:p.pct+'%'}"></i></span>
+                    <small>{{ p.count }} 项</small>
+                  </div>
+                  <div v-if="!schedulePeopleStats.length" class="sched-sideempty">{{ scheduleMembers.length ? '当前范围暂无人员安排' : '还没有项目成员' }}</div>
+                </div>
+                <div class="sched-sideblock">
+                  <h4>关键时间节点</h4>
+                  <div class="sched-node" v-for="n in scheduleKeyNodes" :key="n.label" :style="{'--node-color': n.color}">
+                    <span class="sched-nodedot"></span>
+                    <div><b>{{ n.label }}</b><small>{{ n.span }} · {{ n.tasks }} 项任务</small></div>
+                  </div>
+                  <div v-if="!scheduleKeyNodes.length" class="sched-sideempty">当前范围暂无节点</div>
+                </div>
+                <div class="sched-sideblock">
+                  <h4>计划提醒</h4>
+                  <div v-for="(n,i) in scheduleNotices" :key="i" class="sched-notice" :class="{warn:n.type==='warn'}"><b>{{ n.title }}</b>{{ n.body }}</div>
+                  <div v-if="!scheduleNotices.length" class="sched-notice"><b>计划平稳</b>当前范围没有跨周或临近收尾的任务。</div>
+                </div>
+                <div class="sched-sidefoot">任务变动会实时同步；筛选人员后，日历与概览一起更新。</div>
+              </aside>
+
+              <aside v-if="scheduleDrawerOpen && view==='schedule'" class="schedule-drawer glass">
+                <div class="sd-head">
+                  <div><b>{{ scheduleDetailTitle }}</b><small>{{ currentProject?.name || '-' }} · 项目日程</small></div>
+                  <button type="button" class="sd-close" aria-label="关闭" @click="closeScheduleDrawer">×</button>
+                </div>
+
+                <div v-if="scheduleDrawerMode==='detail' && scheduleActiveTask" class="sd-body">
+                  <div class="sd-title">{{ scheduleActiveTask.title }}</div>
+                  <div class="sd-badges">
+                    <span class="sd-badge category" :style="{color: scheduleActiveTask.color, borderColor: hexA(scheduleActiveTask.color, .24), background: hexA(scheduleActiveTask.color, .10)}">{{ scheduleActiveTask.category || '未分类' }}</span>
+                    <span class="sd-badge" :style="scheduleStatusStyle(scheduleActiveTask.status)">{{ scheduleStatusMeta(scheduleActiveTask.status).label }}</span>
+                  </div>
+                  <div class="sd-section">
+                    <h4>人员</h4>
+                    <div class="sd-people">
+                      <span v-for="m in scheduleDetailPeople" :key="m.username" class="sd-person"><span class="sched-av">{{ scheduleInitial(m.username) }}</span>{{ m.username }}</span>
+                      <span v-if="!scheduleDetailPeople.length" class="sd-emptytext">未分配人员</span>
+                    </div>
+                  </div>
+                  <div class="sd-section">
+                    <h4>时间安排</h4>
+                    <div class="sd-kv">
+                      <span>开始日期</span><b>{{ scheduleDateText(scheduleActiveTask.start_date) }}</b>
+                      <span>结束日期</span><b>{{ scheduleDateText(scheduleActiveTask.end_date) }}</b>
+                      <span>时间节点</span><b>{{ scheduleActiveTask.time_label || scheduleNodeLabelFor(scheduleActiveTask.start_date) }}</b>
+                      <span>持续天数</span><b>{{ scheduleTaskDuration(scheduleActiveTask) }}</b>
+                    </div>
+                  </div>
+                  <div class="sd-section">
+                    <h4>工作内容</h4>
+                    <div class="sd-work" v-if="scheduleActiveTask.content && scheduleActiveTask.content.length">
+                      <div v-for="(line,i) in scheduleActiveTask.content" :key="i"><i>{{ i+1 }}</i><span>{{ line }}</span></div>
+                    </div>
+                    <div v-else class="sd-emptytext">暂未填写工作内容</div>
+                  </div>
+                  <div class="sd-section">
+                    <h4>项目信息</h4>
+                    <div class="sd-kv">
+                      <span>所属项目</span><b>{{ currentProject?.name }}</b>
+                      <span>创建人</span><b>{{ scheduleActiveTask.created_by || '-' }}</b>
+                      <span>更新时间</span><b>{{ timeText(scheduleActiveTask.updated_at) }}</b>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-else class="sd-body sd-editor">
+                  <div class="sd-field">
+                    <label>任务标题<em>*</em></label>
+                    <input v-model="scheduleForm.title" class="sd-input" maxlength="120" placeholder="例如：盖板夹持点适配">
+                  </div>
+                  <div class="sd-row2">
+                    <div class="sd-field">
+                      <label>工件类型</label>
+                      <ui-combo v-model="scheduleForm.category" :options="scheduleCategories" placeholder="选择或输入类别" size="md"></ui-combo>
+                    </div>
+                    <div class="sd-field">
+                      <label>状态</label>
+                      <ui-select v-model="scheduleForm.status" class="sd-status-select" :options="[{value:'todo',label:'待开始'},{value:'doing',label:'进行中'},{value:'done',label:'已完成'}]"></ui-select>
+                    </div>
+                  </div>
+                  <div class="sd-field">
+                    <label>人员</label>
+                    <div class="sd-peoplepick">
+                      <span v-for="m in scheduleFormSelected" :key="m.username" class="sd-personchip"><span class="sched-av">{{ scheduleInitial(m.username) }}</span>{{ m.username }}<button type="button" @click="scheduleToggleFormPerson(m.username)">×</button></span>
+                      <button v-if="scheduleFormAssignable.length" type="button" class="sd-addperson" @click="schedulePersonPickerOpen = !schedulePersonPickerOpen">+ 添加人员</button>
+                      <span v-if="!scheduleMembers.length" class="sd-emptytext">项目还没有成员</span>
+                    </div>
+                    <div v-if="schedulePersonPickerOpen" class="sd-personlist">
+                      <div class="sd-personlisthead"><b>选择项目成员</b><button type="button" @click="schedulePersonPickerOpen=false">收起</button></div>
+                      <button type="button" v-for="m in scheduleFormAssignable" :key="m.username" class="sd-personoption" @click="scheduleToggleFormPerson(m.username)"><span class="sched-av">{{ scheduleInitial(m.username) }}</span><span>{{ m.username }}</span><small>{{ m.role === 'admin' ? '项目管理员' : m.role === 'write' ? '可编辑' : '只读' }}</small><b>+</b></button>
+                      <div v-if="!scheduleFormAssignable.length" class="sd-emptytext">所有成员都已添加</div>
+                    </div>
+                  </div>
+                  <div class="sd-field">
+                    <label>时间范围</label>
+                    <div class="sd-daterow">
+                      <label class="sd-datebox"><input type="date" v-model="scheduleForm.start_date"></label>
+                      <span class="sd-datearrow">→</span>
+                      <label class="sd-datebox"><input type="date" v-model="scheduleForm.end_date"></label>
+                    </div>
+                    <div class="sd-hint">{{ scheduleFormDuration || '请选择开始和结束日期' }}</div>
+                  </div>
+                  <div class="sd-field">
+                    <label>时间节点</label>
+                    <div class="sd-timerow">
+                      <input v-model="scheduleForm.time_label" class="sd-input" maxlength="60" placeholder="例如：12月第一周">
+                      <button type="button" class="sd-auto" @click="scheduleApplySuggestedNode">自动建议</button>
+                    </div>
+                    <div class="sd-hint">按开始日期建议：{{ scheduleSuggestedNode }}</div>
+                  </div>
+                  <div class="sd-field">
+                    <label>工作内容</label>
+                    <div class="sd-worklist">
+                      <div v-for="(line, idx) in scheduleForm.content" :key="idx" class="sd-workrow">
+                        <i>{{ idx+1 }}</i>
+                        <input v-model="scheduleForm.content[idx]" maxlength="300" placeholder="填写一条工作内容">
+                        <button type="button" title="删除这条" @click="scheduleRemoveWorkRow(idx)">×</button>
+                      </div>
+                      <button type="button" class="sd-addwork" @click="scheduleAddWorkRow">+ 添加一条工作内容</button>
+                    </div>
+                  </div>
+                  <div class="sd-field">
+                    <label>类别颜色</label>
+                    <div class="sd-colorpick">
+                      <button type="button" v-for="c in scheduleColors" :key="c" :class="{on: scheduleForm.color===c}" :style="{background:c}" @click="schedulePickColor(c)"></button>
+                      <span>{{ scheduleForm.category || '未分类' }}</span>
+                    </div>
+                  </div>
+                  <div v-if="scheduleFormError" class="sd-error">{{ scheduleFormError }}</div>
+                </div>
+
+                <div class="sd-foot" v-if="scheduleDrawerMode==='detail'">
+                  <button v-if="scheduleWriteAllowed" type="button" class="sd-edit" @click="scheduleOpenEdit()">编辑任务</button>
+                  <button v-if="scheduleWriteAllowed" type="button" class="sd-done" :class="{reopen: scheduleActiveTask && scheduleActiveTask.status==='done'}" @click="scheduleToggleDone">{{ scheduleActiveTask && scheduleActiveTask.status==='done' ? '重新打开' : '标记完成' }}</button>
+                  <button v-if="scheduleWriteAllowed" type="button" class="sd-del" title="删除任务" @click="deleteScheduleTask">×</button>
+                </div>
+                <div class="sd-foot" v-else>
+                  <button type="button" class="sd-cancel" @click="closeScheduleDrawer">取消</button>
+                  <button type="button" class="sd-save" :disabled="scheduleSaving" @click="saveSchedule">{{ scheduleSaving ? '保存中…' : '保存任务' }}</button>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
 
         <section v-if="view==='templates'" class="screen on">
           <div class="pagehead">
@@ -606,7 +941,7 @@
               <div class="admin-side">
                 <div class="panel glass"><div class="block">
                   <h3>添加 Gogs 仓库</h3><div class="desc">填 owner/repo，系统会去 Gogs 校验仓库存在</div>
-                  <div class="repoform"><label class="repofield"><span>项目名称</span><div class="repoinput"><span class="repoico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><input v-model="newProject.name" placeholder="例如 AIFix_4D"></div></label><label class="repofield"><span>Gogs 仓库</span><div class="repoinput"><span class="repoico gogs">G</span><input v-model="newProject.gogs_repo" placeholder="owner/repo，例如 owner/AIFix_4D"></div></label><div class="repofoot"><button class="btn small primary" @click="addProject">添加仓库</button><span class="repohint">系统会校验仓库是否存在</span></div></div>
+                  <div class="repoform"><label class="repofield"><span>项目名称</span><div class="repoinput"><span class="repoico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><input v-model="newProject.name" placeholder="例如 Nova_Device"></div></label><label class="repofield"><span>Gogs 仓库</span><div class="repoinput"><span class="repoico gogs">G</span><input v-model="newProject.gogs_repo" placeholder="owner/repo，例如 owner/Nova_Device"></div></label><div class="repofoot"><button class="btn small primary" @click="addProject">添加仓库</button><span class="repohint">系统会校验仓库是否存在</span></div></div>
                   <div v-if="addRepoMsg" class="mini-note">{{ addRepoMsg }}</div>
                 </div></div>
               </div>
@@ -1097,6 +1432,7 @@
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
-<script src="/app.js?v=20261202y"></script>
+<script src="/schedule.js?v=20261202z"></script>
+<script src="/app.js?v=20261202z"></script>
 </body>
 </html>

@@ -44,6 +44,7 @@ async function idbDelDownloadDir(username) {
 }
 
 const app = createApp({
+  mixins: [window.ScheduleMixin],
   data() {
     return {
       user: null,
@@ -204,7 +205,7 @@ const app = createApp({
       return this.projects.find((p) => p.id === this.projectId) || null;
     },
     currentViewLabel() {
-      return { tickets: '工单', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页' }[this.view] || '研发工作台';
+      return { tickets: '工单', schedule: '项目日程', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页' }[this.view] || '研发工作台';
     },
     statusTabs() {
       return [
@@ -453,6 +454,9 @@ const app = createApp({
         { value: 'template.create', label: '新建模板' },
         { value: 'template.update', label: '修改模板' },
         { value: 'template.delete', label: '删除模板' },
+        { value: 'schedule.create', label: '新建日程任务' },
+        { value: 'schedule.update', label: '修改日程任务' },
+        { value: 'schedule.delete', label: '删除日程任务' },
       ];
     },
     gogsUserOptions() {
@@ -717,11 +721,13 @@ const app = createApp({
       if (!selected) return;
       if (selected.enabled === 0) { this.toastMsg('项目已停用', true); return; }
       this.expandOwner(this.ownerOfProject(selected));
+      const staySchedule = this.view === 'schedule';
+      if (this.scheduleDrawerOpen) this.closeScheduleDrawer();
       this.projectId = id;
       this.assignMembers = [];
       this.assignMembersProjectId = null;
       this.assigneeFilter = '';
-      this.view = 'tickets';
+      this.view = staySchedule ? 'schedule' : 'tickets';
       this.expandedId = null;
       this.detail = null;
       this.templateId = null;
@@ -731,7 +737,16 @@ const app = createApp({
       this.sorts = [{ field: 'last_tested_at', dir: 'desc' }];
       this.page = 1;
       await this.loadTemplates();
-      await this.loadTickets();
+      if (staySchedule) {
+        this.tickets = [];
+        this.total = 0;
+        this.counts = { all: 0, rework: 0, testing: 0, done: 0 };
+        this.filterOptions = {};
+        await this.refreshScheduleMembers();
+        await this.loadSchedule();
+      } else {
+        await this.loadTickets();
+      }
       await this.loadAssignMembers();
     },
     async switchTemplate() {
@@ -824,6 +839,7 @@ const app = createApp({
           if (this.notifications.length) this.notifOpen = true;
         });
         es.addEventListener('todos', () => { this.loadTodos(true); });
+        es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.onerror = () => {};
         this.notifSource = es;
       } catch {}
@@ -2803,11 +2819,14 @@ const app = createApp({
         'template.create': '新建模板',
         'template.update': '修改模板',
         'template.delete': '删除模板',
+        'schedule.create': '新建日程任务',
+        'schedule.update': '修改日程任务',
+        'schedule.delete': '删除日程任务',
       }[action] || action;
     },
     auditTone(action) {
-      if (action === 'file.delete' || action === 'permission.remove' || action === 'template.delete' || action === 'ticket.delete' || action === 'issue.delete' || action === 'project.disable') return 'rose';
-      if (action === 'file.upload' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'project.enable') return 'mint';
+      if (action === 'file.delete' || action === 'permission.remove' || action === 'template.delete' || action === 'ticket.delete' || action === 'issue.delete' || action === 'schedule.delete' || action === 'project.disable') return 'rose';
+      if (action === 'file.upload' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'schedule.create' || action === 'project.enable') return 'mint';
       if (action === 'file.download' || action === 'file.preview' || action === 'run.download') return 'cyan';
       if (action === 'cabinet.permission.update') return 'amber';
       return 'amber';
@@ -2882,6 +2901,7 @@ const app = createApp({
     onGlobalKey(e) {
       if (e.key !== 'Escape') return;
       if (this.preview) { this.closePreview(); return; }
+      if (this.onScheduleEscape && this.onScheduleEscape()) return;
       if (this.permDialog.open) { this.closePermDialog(); return; }
       if (this.assignOpen) { this.assignOpen = false; return; }
       if (this.notifOpen) { this.notifOpen = false; return; }
