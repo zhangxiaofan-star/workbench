@@ -565,3 +565,18 @@ html.light .folderprogress-path{color:#5f7b91}
 html.light .folderprogress-meta{color:#4a687e}
 html.light .folderprogress-meta b{color:#0369a1}
 html.light .folderprogress-track{background:#dceef7}
+
+/* calmer light wallpaper: keep the glass, remove background noise */
+html.light body{
+  background:
+    radial-gradient(1180px 740px at 8% -12%,rgba(186,230,253,.32) 0%,rgba(186,230,253,0) 64%),
+    radial-gradient(980px 640px at 98% -4%,rgba(221,214,254,.20) 0%,rgba(221,214,254,0) 62%),
+    radial-gradient(1080px 760px at 86% 112%,rgba(204,251,241,.20) 0%,rgba(204,251,241,0) 64%),
+    radial-gradient(720px 540px at 24% 108%,rgba(255,228,230,.12) 0%,rgba(255,228,230,0) 66%),
+    linear-gradient(158deg,#fcfdff 0%,#f7fbff 46%,#f9fdfb 100%);
+}
+html.light .bg{opacity:.46}
+html.light .orb{opacity:.18;filter:blur(96px)}
+html.light .caustic{opacity:.08;mix-blend-mode:normal}
+html.light .grain{opacity:.012}
+html.light .bg::after{opacity:.22}
