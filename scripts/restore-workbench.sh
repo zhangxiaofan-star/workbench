@@ -46,6 +46,9 @@ fi
 echo "[restore] 停止 $SERVICE"
 systemctl stop "$SERVICE" || true
 
+echo "[restore] 准备数据目录 $DB_DIR"
+mkdir -p "$DB_DIR"
+
 echo "[restore] 保留当前数据库为 workbench.sqlite.before-restore"
 if [ -f "$DB_DIR/workbench.sqlite" ]; then
   cp -a "$DB_DIR/workbench.sqlite" "$DB_DIR/workbench.sqlite.before-restore"
