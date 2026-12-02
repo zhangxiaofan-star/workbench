@@ -580,3 +580,19 @@ html.light .orb{opacity:.18;filter:blur(96px)}
 html.light .caustic{opacity:.08;mix-blend-mode:normal}
 html.light .grain{opacity:.012}
 html.light .bg::after{opacity:.22}
+
+/* office preview */
+.ftype.doc{color:#60a5fa;background:rgba(96,165,250,.10);border-color:rgba(96,165,250,.20)}
+.ftype.xls{color:#34d399;background:rgba(52,211,153,.10);border-color:rgba(52,211,153,.20)}
+.ftype.ppt{color:#fbbf24;background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.20)}
+html.light .ftype.doc{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}
+html.light .ftype.xls{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+html.light .ftype.ppt{color:#b45309;background:#fff7ed;border-color:#fed7aa}
+.preview-loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;background:rgba(5,11,18,.92);color:#b8d9e8;z-index:2}
+.preview-loading b{font-size:12px;color:#e6f8ff;font-weight:650}
+.preview-loading small{font-size:9.5px;color:#7896a9}
+.preview-spinner{width:24px;height:24px;border-radius:50%;border:2px solid rgba(125,211,252,.20);border-top-color:#7dd3fc;animation:previewSpin .8s linear infinite}
+html.light .preview-loading{background:rgba(245,252,255,.94);color:#24445b}
+html.light .preview-loading b{color:#0d3047}
+html.light .preview-loading small{color:#4a687e}
+@keyframes previewSpin{to{transform:rotate(360deg)}}

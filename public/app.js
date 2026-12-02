@@ -153,6 +153,7 @@ const app = createApp({
       toastSeq: 0,
       lightboxUrl: '',
       preview: null,
+      previewSeq: 0,
       toastTimer: null,
       profile: null,
       profileTab: 'todo',
@@ -2870,6 +2871,9 @@ const app = createApp({
     fileExt(name) {
       if (/\.(zip|rar|7z)$/i.test(name)) return 'zip';
       if (/\.pdf$/i.test(name)) return 'pdf';
+      if (/\.(docx?|docm|dotx?|odt|ott|rtf|wps)$/i.test(name)) return 'doc';
+      if (/\.(xlsx?|xlsm|xlsb|ods|ots|csv|tsv|et)$/i.test(name)) return 'xls';
+      if (/\.(pptx?|pptm|odp|otp|dps)$/i.test(name)) return 'ppt';
       if (/\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(name)) return 'img';
       if (/\.(mp4|webm|ogv|mov|m4v)$/i.test(name)) return 'vid';
       if (/\.(mp3|wav|m4a|aac|flac|oga|ogg)$/i.test(name)) return 'aud';
@@ -2881,21 +2885,58 @@ const app = createApp({
       if (['mp4', 'webm', 'ogv', 'mov', 'm4v'].includes(ext)) return 'video';
       if (['mp3', 'wav', 'm4a', 'aac', 'flac', 'oga', 'ogg'].includes(ext)) return 'audio';
       if (ext === 'pdf') return 'pdf';
+      if (['doc', 'docx', 'docm', 'dot', 'dotx', 'odt', 'ott', 'rtf', 'wps'].includes(ext)) return 'word';
+      if (['xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'ots', 'csv', 'tsv', 'et'].includes(ext)) return 'excel';
+      if (['ppt', 'pptx', 'pptm', 'odp', 'otp', 'dps'].includes(ext)) return 'slides';
+      if (['vsd', 'vsdx', 'odg'].includes(ext)) return 'drawing';
       return '';
     },
-    previewUrl(name) {
+    previewUrl(name, office = false) {
       const rel = this.filePath ? this.filePath + '/' + name : name;
-      return '/api/files/preview?' + new URLSearchParams({ path: rel });
+      return (office ? '/api/files/office-preview?' : '/api/files/preview?') + new URLSearchParams({ path: rel });
     },
     previewTypeLabel(type) {
-      return { image: '图片', video: '视频', audio: '音频', pdf: 'PDF' }[type] || type;
+      return { image: '图片', video: '视频', audio: '音频', pdf: 'PDF', word: 'Word', excel: 'Excel', slides: '演示文稿', drawing: '图纸' }[type] || type;
     },
-    openPreview(e) {
+    isOfficePreview(type) {
+      return ['word', 'excel', 'slides', 'drawing'].includes(type);
+    },
+    async openPreview(e) {
       const type = this.previewKind(e.name);
       if (!type) return;
-      this.preview = { name: e.name, type, url: this.previewUrl(e.name), size: e.size, error: '' };
+      const seq = ++this.previewSeq;
+      if (this.preview?.objectUrl) URL.revokeObjectURL(this.preview.objectUrl);
+      if (!this.isOfficePreview(type)) {
+        this.preview = { name: e.name, type, url: this.previewUrl(e.name), size: e.size, error: '', loading: false, _seq: seq };
+        return;
+      }
+      this.preview = { name: e.name, type, url: '', size: e.size, error: '', loading: true, objectUrl: '', _seq: seq };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 180000);
+      try {
+        const res = await fetch(this.previewUrl(e.name, true), { signal: controller.signal });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || ('转换失败（HTTP ' + res.status + '）'));
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        if (!this.preview || this.preview._seq !== seq) { URL.revokeObjectURL(url); return; }
+        this.preview.url = url;
+        this.preview.objectUrl = url;
+        this.preview.loading = false;
+      } catch (err) {
+        if (this.preview && this.preview._seq === seq) {
+          this.preview.loading = false;
+          this.preview.error = err.name === 'AbortError' ? '预览转换超时，请下载后查看' : (err.message || '预览转换失败');
+        }
+      } finally {
+        clearTimeout(timer);
+      }
     },
     closePreview() {
+      this.previewSeq++;
+      if (this.preview?.objectUrl) URL.revokeObjectURL(this.preview.objectUrl);
       this.preview = null;
     },
     onGlobalKey(e) {

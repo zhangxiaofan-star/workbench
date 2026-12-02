@@ -24,6 +24,7 @@
 - Node 内置 `node:sqlite`（`DatabaseSync`）
 - Vue 3 全局构建，无前端构建步骤
 - ExcelJS 生成 `.xlsx`
+- LibreOffice Headless（可选，文件柜 Office 文档预览）
 - Gogs 作为唯一的账号来源，工作台不保存密码
 - 全系统备份使用系统 `rsync` 做硬链接增量快照
 
@@ -37,6 +38,14 @@ export DATA_DIR=./data
 export PORT=8090
 npm start
 ```
+
+文件柜预览 Word / Excel / PPT / ODF / RTF / CSV 等格式需要服务器安装 LibreOffice Headless（Ubuntu 示例）：
+
+```bash
+sudo apt install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw
+```
+
+Office 文件首次预览时会转换为 PDF 并缓存到 `DATA_DIR/tmp/office-preview-cache/`，之后打开会更快；图片、视频、音频和 PDF 不依赖 LibreOffice。
 
 打开 `http://localhost:8090`，使用 Gogs 账号登录。`ADMIN_USER` 对应的 Gogs 用户会获得工作台管理员身份。
 
@@ -53,6 +62,7 @@ npm start
 | `DATA_DIR` | `./data` | SQLite、工单文件、文件柜、数据库备份根目录 |
 | `CERT_DIR` | `./certs` | 可选 HTTPS 证书目录 |
 | `SYSTEM_BACKUP_DIR` | `DATA_DIR` 的同级目录 `system-backups` | 全系统快照目录 |
+| `SOFFICE_BIN` | `soffice` | LibreOffice 可执行文件路径 |
 
 HTTPS 证书文件名为 `server.key` 和 `server.crt`。也支持通过 `/workbench-ca.crt` 提供内网根证书下载，具体按部署环境配置。
 
@@ -111,6 +121,7 @@ Excel 用于查看和归档，不作为数据库恢复格式；恢复请使用 S
 - 项目日程支持周 / 月 / 清单视图，按人员、类别、状态筛选，并可新建、编辑、标记完成和删除任务。
 - 工单支持多个指派人，其中一位是主负责人；只有主负责人可以提交测试。
 - 文件柜支持上传单个文件或整个文件夹；文件夹上传会保留所选文件夹及子目录结构，并显示逐文件进度。
+- 文件柜支持图片、视频、音频、PDF 预览；Word / Excel / PPT / ODF / RTF / CSV 等 Office 格式通过 LibreOffice 转为 PDF 预览，转换结果按文件版本缓存。
 - 通知通过 SSE 实时推送，断线时保留轮询兜底。
 - 文件柜权限独立于项目权限，由管理员单独分配。
 

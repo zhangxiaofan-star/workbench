@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y2">
+<link rel="stylesheet" href="/custom.css?v=20261202y3">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
 </head>
@@ -1402,10 +1402,11 @@
       </div>
       <div class="preview-body">
         <div v-if="preview.error" class="preview-error">{{ preview.error }}</div>
+        <div v-else-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在转换预览…</b><small>Word / Excel / PPT 首次打开需要几秒钟</small></div>
         <img v-else-if="preview.type==='image'" :src="preview.url" :alt="preview.name" @error="preview.error='图片加载失败'">
         <video v-else-if="preview.type==='video'" :src="preview.url" controls autoplay playsinline @error="preview.error='浏览器无法播放该视频格式，请下载后查看'"></video>
         <audio v-else-if="preview.type==='audio'" :src="preview.url" controls autoplay @error="preview.error='浏览器无法播放该音频格式'"></audio>
-        <iframe v-else-if="preview.type==='pdf'" :src="preview.url" title="PDF 预览"></iframe>
+        <iframe v-else-if="preview.type==='pdf' || isOfficePreview(preview.type)" :src="preview.url" :title="isOfficePreview(preview.type) ? 'Office 预览' : 'PDF 预览'"></iframe>
       </div>
       <div class="preview-foot"><span>按 Esc 关闭</span><span class="grow"></span><span>{{ fmtSize(preview.size) }}</span></div>
     </div>
@@ -1433,6 +1434,6 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261202z"></script>
+<script src="/app.js?v=20261202z4"></script>
 </body>
 </html>

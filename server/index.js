@@ -5,7 +5,8 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
+const { pathToFileURL } = require('url');
 const https = require('https');
 const { pipeline } = require('stream/promises');
 const yauzl = require('yauzl');
@@ -2794,6 +2795,113 @@ function previewMime(name) {
   const ext = path.extname(String(name || '')).slice(1).toLowerCase();
   return PREVIEW_MIME[ext] || '';
 }
+
+const OFFICE_PREVIEW_EXTS = new Set([
+  'doc', 'docx', 'docm', 'dot', 'dotx', 'odt', 'ott', 'rtf', 'wps',
+  'xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'ots', 'csv', 'tsv', 'et',
+  'ppt', 'pptx', 'pptm', 'odp', 'otp', 'dps',
+  'vsd', 'vsdx', 'odg',
+]);
+const OFFICE_PREVIEW_CACHE_DIR = path.join(DATA_DIR, 'tmp', 'office-preview-cache');
+fs.mkdirSync(OFFICE_PREVIEW_CACHE_DIR, { recursive: true });
+const officePreviewJobs = new Map();
+
+function officePreviewExt(name) {
+  const ext = path.extname(String(name || '')).slice(1).toLowerCase();
+  return OFFICE_PREVIEW_EXTS.has(ext) ? ext : '';
+}
+function execFileAsync(file, args, options) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, options, (error, stdout, stderr) => {
+      if (error) {
+        error.stdout = stdout || '';
+        error.stderr = stderr || '';
+        reject(error);
+      } else {
+        resolve({ stdout, stderr });
+      }
+    });
+  });
+}
+function cleanupOfficePreviewCache() {
+  try {
+    const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+    for (const name of fs.readdirSync(OFFICE_PREVIEW_CACHE_DIR)) {
+      if (!/\.pdf$/i.test(name)) continue;
+      const file = path.join(OFFICE_PREVIEW_CACHE_DIR, name);
+      try { if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file); } catch {}
+    }
+  } catch {}
+}
+cleanupOfficePreviewCache();
+
+async function officePreviewPdf(target, rel) {
+  const st = fs.statSync(target);
+  const key = crypto.createHash('sha1')
+    .update(rel + '\0' + st.size + '\0' + st.mtimeMs)
+    .digest('hex');
+  const cacheFile = path.join(OFFICE_PREVIEW_CACHE_DIR, key + '.pdf');
+  if (fs.existsSync(cacheFile) && fs.statSync(cacheFile).size > 0) return cacheFile;
+  if (officePreviewJobs.has(key)) return officePreviewJobs.get(key);
+  const job = (async () => {
+    const tempRoot = path.join(DATA_DIR, 'tmp', 'office-convert-' + crypto.randomUUID());
+    const outDir = path.join(tempRoot, 'out');
+    const profile = path.join(tempRoot, 'profile');
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.mkdirSync(profile, { recursive: true });
+    try {
+      const args = [
+        '--headless', '--norestore', '--nolockcheck', '--nologo', '--nofirststartwizard',
+        '-env:UserInstallation=' + pathToFileURL(profile).href,
+        '--convert-to', 'pdf', '--outdir', outDir, target,
+      ];
+      try {
+        await execFileAsync(process.env.SOFFICE_BIN || 'soffice', args, {
+          timeout: 180000,
+          maxBuffer: 8 * 1024 * 1024,
+          env: { ...process.env, HOME: tempRoot },
+        });
+      } catch (e) {
+        const detail = String(e.stderr || e.message || '').trim().slice(-300);
+        throw new Error(detail || 'LibreOffice 转换失败');
+      }
+      const pdfName = fs.readdirSync(outDir).find((name) => /\.pdf$/i.test(name));
+      if (!pdfName) throw new Error('转换完成但没有生成 PDF');
+      const tmp = cacheFile + '.' + crypto.randomUUID() + '.tmp';
+      fs.copyFileSync(path.join(outDir, pdfName), tmp);
+      fs.renameSync(tmp, cacheFile);
+      return cacheFile;
+    } finally {
+      try { fs.rmSync(tempRoot, { recursive: true, force: true }); } catch {}
+    }
+  })();
+  officePreviewJobs.set(key, job);
+  try { return await job; } finally { officePreviewJobs.delete(key); }
+}
+
+app.get('/api/files/office-preview', async (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access) return deny(res, '没有文件柜访问权限');
+  const root = cabinetRoot();
+  const rel = safeRel(String(req.query.path || ''));
+  if (!rel) return res.status(400).json({ error: '路径非法' });
+  const target = safeJoin(root, rel);
+  if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) return res.status(404).json({ error: '文件不存在' });
+  if (!officePreviewExt(target)) return res.status(415).json({ error: '该文件类型不支持 Office 预览' });
+  const st = fs.statSync(target);
+  auditLog(req, 'file.preview', { filePath: rel, size: st.size, detail: 'office' });
+  try {
+    const pdfFile = await officePreviewPdf(target, rel);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', "inline; filename*=UTF-8''" + encodeURIComponent(path.basename(target) + '.pdf'));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(pdfFile);
+  } catch (e) {
+    console.error('[office-preview]', rel, e.message);
+    res.status(500).json({ error: 'Office 预览转换失败：' + e.message });
+  }
+});
 
 app.get('/api/files/preview', (req, res) => {
   const fp = filePermsFor(req);
