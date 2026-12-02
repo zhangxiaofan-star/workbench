@@ -550,7 +550,7 @@ html.light .backupstatus.running{color:#0369a1;background:#f0faff;border-color:#
 html.light .backupstatus.error{color:#be123c;background:#fff1f2;border-color:#fecdd3}
 
 /* Apple-style floating folder upload progress */
-.folderprogress{top:76px!important;z-index:96!important;padding:12px 13px 15px!important}
+.folderprogress{top:76px!important;z-index:96!important;padding:12px 13px 15px!important;pointer-events:none}
 .folderprogress .toast-main{flex:1;min-width:0}
 .folderprogress .toast-appline span{color:#7f9caf}
 .folderprogress .toast-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px!important}
