@@ -2,6 +2,22 @@
 
 一个面向内网研发团队的轻量工作台：Gogs 账号登录、项目工单、模板字段、多人指派、验收流程、图片与说明、共享文件柜、审计日志、Excel 全量导出和全系统自动备份。
 
+## 界面效果
+
+> 以下截图使用虚构的项目、人员、工单和文件数据，仅用于展示界面；不包含任何真实公司信息。
+
+### 工单列表
+
+![工单列表](docs/screenshots/tickets.png)
+
+### 工单详情与验收流程
+
+![工单详情](docs/screenshots/ticket-detail.png)
+
+### 文件柜与文件夹上传进度
+
+![文件柜](docs/screenshots/files.png)
+
 ## 技术栈
 
 - Node.js 24+（开发环境 Node 26）、Express
