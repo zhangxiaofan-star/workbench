@@ -9,10 +9,10 @@
 <link rel="apple-touch-icon" href="/favicon-180.png">
 <meta name="theme-color" content="#08131d">
 <script>try{var t=localStorage.getItem("wb_theme")||"dark";document.documentElement.classList.toggle("light",t==="light");}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=20261202w">
-<link rel="stylesheet" href="/ui-select.css?v=20261202w">
-<link rel="stylesheet" href="/notifications.css?v=20261202w">
-<link rel="stylesheet" href="/custom.css?v=20261202w">
+<link rel="stylesheet" href="/styles.css?v=20261202x">
+<link rel="stylesheet" href="/ui-select.css?v=20261202x">
+<link rel="stylesheet" href="/notifications.css?v=20261202x">
+<link rel="stylesheet" href="/custom.css?v=20261202x">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -108,7 +108,7 @@
         </div>
       </div>
 
-      <div v-if="notifOpen" class="notifwrap-live" :style="{ top: toast ? '168px' : '76px' }">
+      <div v-if="notifOpen" class="notifwrap-live" :style="{ top: folderUpload.active ? '204px' : (toast ? '168px' : '76px') }">
         <div class="notifstack-live">
           <div v-if="notifOlder.length" class="notif-fold" :class="{open:notifFoldOpen}" @click="notifFoldOpen=!notifFoldOpen">
             <div class="appico"></div>
@@ -506,11 +506,6 @@
               <label class="btn ghost" :class="{disabled:!canUploadFiles || folderUpload.active}" :title="canUploadFiles ? '上传整个文件夹（保留子目录）' : '没有上传权限'">上传文件夹<input type="file" class="fileup" webkitdirectory directory multiple :disabled="!canUploadFiles || folderUpload.active" @change="uploadCabinetFolder"></label>
               <label class="btn primary" :class="{disabled:!canUploadFiles || folderUpload.active}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles || folderUpload.active" @change="uploadCabinet"></label>
             </div>
-          </div>
-          <div v-if="folderUpload.active" class="folderupload">
-            <div class="fu-head"><span>正在上传文件夹{{ folderUpload.name ? '「' + folderUpload.name + '」' : '' }}</span><b>{{ folderUpload.done + folderUpload.failed }} / {{ folderUpload.total }}</b></div>
-            <div class="fu-path">{{ folderUpload.current }}</div>
-            <div class="fu-bar"><i :style="{width: folderUploadPct + '%'}"></i></div>
           </div>
           <div class="panel glass" style="flex:1;min-height:0;display:flex;flex-direction:column">
             <template v-if="canAccessFiles">
@@ -1087,11 +1082,21 @@
     <button type="button" class="toast-close" @click="hideToast" aria-label="关闭提示">×</button>
     <i class="toast-bar"></i>
   </div>
+  <div v-if="folderUpload.active" class="toast folderprogress" role="status" aria-live="polite">
+    <span class="toast-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7h6l2 2h10v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 11v6"/><path d="M9 14l3-3 3 3"/></svg></span>
+    <div class="toast-main">
+      <div class="toast-appline"><b>研发工作台</b><span>文件柜 · 正在上传</span></div>
+      <div class="toast-text">正在上传文件夹{{ folderUpload.name ? '「' + folderUpload.name + '」' : '' }}</div>
+      <div class="folderprogress-path">{{ folderUpload.current }}</div>
+      <div class="folderprogress-meta"><span>{{ folderUpload.done + folderUpload.failed }} / {{ folderUpload.total }}</span><b>{{ folderUploadPct }}%</b></div>
+      <div class="folderprogress-track"><i :style="{width: folderUploadPct + '%'}"></i></div>
+    </div>
+  </div>
 </div>
 
 <script src="/vendor/vue.global.prod.js"></script>
-<script src="/ui-select.js?v=20261202w"></script>
-<script src="/ui-combo.js?v=20261202w"></script>
-<script src="/app.js?v=20261202w"></script>
+<script src="/ui-select.js?v=20261202x"></script>
+<script src="/ui-combo.js?v=20261202x"></script>
+<script src="/app.js?v=20261202x"></script>
 </body>
 </html>

@@ -549,16 +549,19 @@ html.light .tc-project-sub .mono{color:#34536a}
 html.light .backupstatus.running{color:#0369a1;background:#f0faff;border-color:#bae6fd}
 html.light .backupstatus.error{color:#be123c;background:#fff1f2;border-color:#fecdd3}
 
-/* file cabinet folder upload */
-.folderupload{margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(56,189,248,.22);background:rgba(8,32,50,.55);box-shadow:0 8px 24px rgba(0,0,0,.12);backdrop-filter:blur(14px)}
-.fu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--ink)}
-.fu-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.fu-head b{flex:0 0 auto;font-size:10px;color:#67e8f9;font-variant-numeric:tabular-nums}
-.fu-path{margin-top:3px;font-size:9px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fu-bar{margin-top:8px;height:4px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
-.fu-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#38bdf8,#67e8f9);transition:width .18s ease}
-html.light .folderupload{background:#f5fcff;border-color:#bae6fd;box-shadow:0 8px 24px rgba(13,34,51,.06)}
-html.light .fu-head{color:#0b2c40}
-html.light .fu-head b{color:#0369a1}
-html.light .fu-path{color:#5f7b91}
-html.light .fu-bar{background:#dceef7}
+/* Apple-style floating folder upload progress */
+.folderprogress{top:76px!important;z-index:96!important;padding:12px 13px 15px!important}
+.folderprogress .toast-main{flex:1;min-width:0}
+.folderprogress .toast-appline span{color:#7f9caf}
+.folderprogress .toast-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px!important}
+.folderprogress .toast-ico{background:linear-gradient(145deg,#e0f2fe 0%,#38bdf8 38%,#2563eb 72%,#67e8f9 100%)!important;box-shadow:0 4px 12px rgba(37,99,235,.28),inset 0 1px 0 rgba(255,255,255,.72)!important}
+.folderprogress-path{margin-top:4px;font-family:Consolas,monospace;font-size:8.5px;line-height:1.35;color:#7f9caf;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folderprogress-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:9px;color:#9fb8c8;font-variant-numeric:tabular-nums}
+.folderprogress-meta b{font-size:9px;font-weight:650;color:#67e8f9}
+.folderprogress-track{margin-top:6px;height:3px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}
+.folderprogress-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#5eead4,#38bdf8);box-shadow:0 0 12px rgba(56,189,248,.45);transition:width .22s ease}
+html.light .folderprogress .toast-appline span{color:#5f7b91}
+html.light .folderprogress-path{color:#5f7b91}
+html.light .folderprogress-meta{color:#4a687e}
+html.light .folderprogress-meta b{color:#0369a1}
+html.light .folderprogress-track{background:#dceef7}
