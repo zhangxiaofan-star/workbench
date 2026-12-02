@@ -1,0 +1,78 @@
+# 研发工作台 R&D Workbench
+
+一个面向内网研发团队的轻量工作台：Gogs 账号登录、项目工单、模板字段、多人指派、验收流程、图片与说明、共享文件柜、审计日志、Excel 全量导出和数据库自动备份。
+
+## 技术栈
+
+- Node.js 24+（开发环境 Node 26）、Express
+- Node 内置 `node:sqlite`（`DatabaseSync`）
+- Vue 3 全局构建，无前端构建步骤
+- ExcelJS 生成 `.xlsx`
+- Gogs 作为唯一的账号来源，工作台不保存密码
+
+## 快速开始
+
+```bash
+npm install
+export GOGS_URL=http://localhost:3000
+export ADMIN_USER=admin
+export DATA_DIR=./data
+export PORT=8090
+npm start
+```
+
+打开 `http://localhost:8090`，使用 Gogs 账号登录。`ADMIN_USER` 对应的 Gogs 用户会获得工作台管理员身份。
+
+首次启动且数据库为空时，会生成一组演示项目、工单和示例文件，便于直接查看界面。生产使用前可以删除 `DATA_DIR` 后重新初始化，或按需清理演示数据。
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PORT` | `8090` | HTTP 端口 |
+| `HTTPS_PORT` | `8443` | HTTPS 端口，证书存在时启用 |
+| `GOGS_URL` | `http://localhost:3000` | Gogs 地址 |
+| `ADMIN_USER` | `admin` | 工作台初始管理员（Gogs 用户名） |
+| `DATA_DIR` | `./data` | SQLite、工单文件、文件柜、备份根目录 |
+| `CERT_DIR` | `./certs` | 可选 HTTPS 证书目录 |
+
+HTTPS 证书文件名为 `server.key` 和 `server.crt`。也支持通过 `/workbench-ca.crt` 提供内网根证书下载，具体按部署环境配置。
+
+## 数据与备份
+
+- `data/workbench.sqlite`：主数据库
+- `data/tickets/`：工单测试资料包文件
+- `data/cabinet/shared/`：共享文件柜
+- `data/backups/`：SQLite 一致性快照，每天 02:00 / 14:00 各一次，保留最近 7 天
+
+恢复数据库：
+
+```bash
+sudo WORKBENCH_DATA_DIR=/var/lib/workbench WORKBENCH_SERVICE=workbench \
+  bash scripts/restore-workbench.sh /var/lib/workbench/backups/workbench-YYYYMMDDHHMMSS.sqlite
+```
+
+脚本会停止服务、保留当前数据库为 `.before-restore`、替换数据库、清理 WAL/SHM，然后重新启动服务。
+
+## Excel 导出
+
+管理员在「管理后台」可以导出全部项目的工单 Excel。导出包含：
+
+- 工单与所有模板动态字段
+- 最新说明、全部说明、图片（PNG/JPG/JPEG/GIF 以缩略图嵌入，其他格式保留 URL）
+- 图片与说明、图片附件
+- 测试记录、测试文件清单
+- 流程记录、模板、项目成员、通知
+
+Excel 用于查看和归档，不作为数据库恢复格式；恢复请使用 SQLite 备份。
+
+## 配置说明
+
+- 项目成员来自手工添加和 Gogs 仓库协作者同步；同步只补充人员，不覆盖工作台分配的角色和模板权限。
+- 工单支持多个指派人，其中一位是主负责人；只有主负责人可以提交测试。
+- 通知通过 SSE 实时推送，断线时保留轮询兜底。
+- 文件柜权限独立于项目权限，由管理员单独分配。
+
+## 仓库说明
+
+本仓库是脱敏后的公开版本，不包含生产数据库、上传文件、截图、证书、测试脚本或任何账号密码。部署时请通过环境变量配置自己的 Gogs 地址和管理员账号。
