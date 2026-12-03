@@ -67,7 +67,7 @@ const app = createApp({
       statusTab: 'all',
       sorts: [{ field: 'last_tested_at', dir: 'desc' }],
       page: 1,
-      pageSize: 20,
+      pageSize: 8,
       total: 0,
       counts: { all: 0, rework: 0, testing: 0, done: 0 },
       searchTimer: null,
@@ -414,7 +414,7 @@ const app = createApp({
       return this.labels.map((l) => ({ value: l.id, label: l.name, desc: l.is_default ? '默认标签' : '', color: this.labelColor(l.color) }));
     },
     pageSizeOptions() {
-      return [5, 10, 20, 50].map((n) => ({ value: n, label: n + ' / 页' }));
+      return [5, 8, 10, 20, 50].map((n) => ({ value: n, label: n + ' / 页' }));
     },
     auditPageSizeOptions() {
       return [20, 50, 100].map((n) => ({ value: n, label: n + ' / 页' }));

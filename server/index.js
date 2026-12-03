@@ -1925,7 +1925,7 @@ app.get('/api/projects/:id/tickets', (req, res) => {
   if (!template) return res.status(400).json({ error: '项目还没有工单模板' });
   const fields = template.fields;
   const page = Math.max(1, Number(req.query.page) || 1);
-  const pageSize = Math.min(100, Math.max(5, Number(req.query.pageSize) || 10));
+  const pageSize = Math.min(100, Math.max(5, Number(req.query.pageSize) || 8));
   const status = String(req.query.status || 'all');
   const search = String(req.query.search || '').trim();
   const jsonPath = (key) => "json_extract(extra_fields, '$.\"" + key + "\"')";
