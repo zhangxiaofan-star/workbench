@@ -180,6 +180,10 @@ const app = createApp({
       backupBusy: false,
       backupStatus: null,
       backupPoll: null,
+      announcement: null,
+      announcementOpen: false,
+      announcementSaving: false,
+      announcementForm: { title: '', body: '' },
       gogsUsers: [],
       gogsUserBusy: false,
       gogsUserMsg: '',
@@ -466,6 +470,7 @@ const app = createApp({
         { value: 'template.update', label: '修改模板' },
         { value: 'template.delete', label: '删除模板' },
         { value: 'schedule.create', label: '新建日程任务' },
+        { value: 'announcement.publish', label: '发布公告' },
         { value: 'schedule.update', label: '修改日程任务' },
         { value: 'schedule.delete', label: '删除日程任务' },
       ];
@@ -663,6 +668,7 @@ const app = createApp({
       await this.loadTodos();
       await this.loadDownloadDir();
       await this.loadNotifications();
+      await this.loadAnnouncement();
       this.connectNotificationStream();
       if (!this.notifInitialized) {
         this.notifInitialized = true;
@@ -856,6 +862,7 @@ const app = createApp({
         });
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
+        es.addEventListener('announcement', () => { this.loadAnnouncement(); });
         es.onerror = () => {};
         this.notifSource = es;
       } catch {}
@@ -903,6 +910,42 @@ const app = createApp({
         }
       } catch (e) {
         if (!silent) this.toastMsg(e.message, true);
+      }
+    },
+    async loadAnnouncement() {
+      try {
+        const a = await this.api('/api/announcement');
+        this.announcement = a || null;
+        if (a && a.id && localStorage.getItem('wb_announcement_seen_' + a.id) !== '1') {
+          this.announcementOpen = true;
+        }
+      } catch {}
+    },
+    dismissAnnouncement() {
+      if (this.announcement?.id) {
+        try { localStorage.setItem('wb_announcement_seen_' + this.announcement.id, '1'); } catch {}
+      }
+      this.announcementOpen = false;
+    },
+    async publishAnnouncement() {
+      const title = String(this.announcementForm.title || '').trim();
+      const body = String(this.announcementForm.body || '').trim();
+      if (!title || !body) { this.toastMsg('请填写公告标题和内容', true); return; }
+      this.announcementSaving = true;
+      try {
+        const a = await this.api('/api/admin/announcements', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, body }),
+        });
+        this.announcement = a;
+        this.announcementOpen = true;
+        this.announcementForm = { title: '', body: '' };
+        this.toastMsg('公告已发布，所有在线用户会立即收到');
+        this.refreshAudit();
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      } finally {
+        this.announcementSaving = false;
       }
     },
     async toggleNotifications() {
@@ -2665,6 +2708,32 @@ const app = createApp({
       a.click();
       a.remove();
     },
+    async saveResponseToFile(res, fileHandle) {
+      const writable = await fileHandle.createWritable();
+      let bytes = 0;
+      try {
+        if (res.body) {
+          const reader = res.body.getReader();
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.byteLength) {
+              await writable.write(value);
+              bytes += value.byteLength;
+            }
+          }
+        } else {
+          const blob = await res.blob();
+          await writable.write(blob);
+          bytes = blob.size;
+        }
+        await writable.close();
+        return bytes;
+      } catch (e) {
+        try { await writable.abort(); } catch {}
+        throw e;
+      }
+    },
     async downloadRun(run, event) {
       if (event) { event.preventDefault(); event.stopPropagation(); }
       const url = this.runDownloadUrl(run);
@@ -2690,9 +2759,12 @@ const app = createApp({
         const res = await fetch(url, { credentials: 'same-origin' });
         if (!res.ok) throw new Error('下载失败（HTTP ' + res.status + '）');
         const fileHandle = await handle.getFileHandle(name, { create: true });
-        const writable = await fileHandle.createWritable();
-        if (res.body) await res.body.pipeTo(writable);
-        else { await writable.write(await res.blob()); await writable.close(); }
+        const bytes = await this.saveResponseToFile(res, fileHandle);
+        const saved = await fileHandle.getFile();
+        if (!bytes || !saved.size) {
+          try { await handle.removeEntry(name); } catch {}
+          throw new Error('服务器返回空压缩包，已删除 0KB 文件');
+        }
         this.toastMsg('任务包已保存到「' + handle.name + ' / ' + name + '」');
       } catch (e) {
         if (e && e.name !== 'AbortError') this.toastMsg('保存到默认目录失败：' + (e.message || e.name), true);
@@ -2748,9 +2820,7 @@ const app = createApp({
           const res = await fetch('/api/runs/' + run.id + '/file?path=' + encodeURIComponent(file.path), { credentials: 'same-origin' });
           if (!res.ok) throw new Error('读取 ' + file.path + ' 失败（HTTP ' + res.status + '）');
           const fh = await dir.getFileHandle(name, { create: true });
-          const writable = await fh.createWritable();
-          if (res.body) await res.body.pipeTo(writable);
-          else { await writable.write(await res.blob()); await writable.close(); }
+          await this.saveResponseToFile(res, fh);
           done += 1;
           this.downloadFolderProgress = done + '/' + files.length;
         }
@@ -2853,6 +2923,7 @@ const app = createApp({
         'template.update': '修改模板',
         'template.delete': '删除模板',
         'schedule.create': '新建日程任务',
+        'announcement.publish': '发布公告',
         'schedule.update': '修改日程任务',
         'schedule.delete': '删除日程任务',
       }[action] || action;
@@ -2861,6 +2932,7 @@ const app = createApp({
       if (action === 'file.delete' || action === 'permission.remove' || action === 'template.delete' || action === 'ticket.delete' || action === 'issue.delete' || action === 'schedule.delete' || action === 'project.disable') return 'rose';
       if (action === 'file.upload' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'schedule.create' || action === 'project.enable') return 'mint';
       if (action === 'file.download' || action === 'file.download.folder' || action === 'file.preview' || action === 'run.download') return 'cyan';
+      if (action === 'announcement.publish') return 'amber';
       if (action === 'cabinet.permission.update') return 'amber';
       return 'amber';
     },
@@ -2973,6 +3045,7 @@ const app = createApp({
     },
     onGlobalKey(e) {
       if (e.key !== 'Escape') return;
+      if (this.announcementOpen) { this.dismissAnnouncement(); return; }
       if (this.preview) { this.closePreview(); return; }
       if (this.onScheduleEscape && this.onScheduleEscape()) return;
       if (this.permDialog.open) { this.closePermDialog(); return; }

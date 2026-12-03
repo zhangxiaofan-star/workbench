@@ -176,6 +176,15 @@ db.exec(`CREATE TABLE IF NOT EXISTS notifications (
   updated_at TEXT NOT NULL,
   UNIQUE(username, ticket_id)
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS announcements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_announcements_active ON announcements(active, id)');
 db.exec(`CREATE TABLE IF NOT EXISTS project_tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL,
@@ -2263,6 +2272,34 @@ app.get('/api/events', requireAuth, (req, res) => {
   req.on('aborted', cleanup);
 });
 
+app.get('/api/announcement', (req, res) => {
+  const row = db.prepare('SELECT id, title, body, created_at FROM announcements WHERE active = 1 ORDER BY id DESC LIMIT 1').get();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(row || null);
+});
+
+app.post('/api/admin/announcements', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const title = String(req.body?.title || '').trim().slice(0, 120);
+  const body = String(req.body?.body || '').trim().slice(0, 4000);
+  if (!title || !body) return res.status(400).json({ error: '请填写公告标题和内容' });
+  const now = nowIso();
+  db.exec('BEGIN');
+  let announcement;
+  try {
+    db.prepare('UPDATE announcements SET active = 0 WHERE active = 1').run();
+    const r = db.prepare('INSERT INTO announcements (title, body, active, created_by, created_at) VALUES (?, ?, 1, ?, ?)').run(title, body, req.user, now);
+    announcement = db.prepare('SELECT id, title, body, created_at FROM announcements WHERE id = ?').get(Number(r.lastInsertRowid));
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  auditLog(req, 'announcement.publish', { detail: title });
+  broadcastEvent('announcement');
+  res.json(announcement);
+});
+
 app.post('/api/notifications/:id/read', (req, res) => {
   db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND username = ?').run(nowIso(), Number(req.params.id), req.user);
   res.json({ ok: true });
@@ -2613,15 +2650,24 @@ app.get('/api/runs/:id/download', (req, res) => {
     for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, d.name);
       const next = rel ? rel + '/' + d.name : d.name;
-      if (d.isDirectory()) addDir(full, next);
-      else if (d.isFile()) { zip.addFile(full, next); fileCount++; }
+      if (d.isDirectory()) {
+        if (!fs.readdirSync(full).length) { try { zip.addEmptyDirectory(next + '/'); } catch {} }
+        addDir(full, next);
+      } else if (d.isFile()) { zip.addFile(full, next); fileCount++; }
     }
   };
   try { addDir(root, ''); } catch (e) { return res.status(500).json({ error: '读取资料包失败' }); }
+  if (!fileCount) return res.status(400).json({ error: '资料包为空，无法下载 ZIP' });
   const base = String(run.task_name || 'task').replace(/\.zip$/i, '').replace(/[\/\\:*?"<>|]/g, '_');
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(base + '.zip')}`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   auditLog(req, 'run.download', { projectId: ticket.project_id, filePath: base + '.zip', detail: '工单 #' + ticket.id + ' · ' + fileCount + ' 个文件' });
+  zip.outputStream.on('error', (e) => {
+    console.error('[run-download]', e.message);
+    try { res.destroy(); } catch {}
+  });
   zip.end();
   zip.outputStream.pipe(res);
 });

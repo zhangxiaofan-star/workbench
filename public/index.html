@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y4">
+<link rel="stylesheet" href="/custom.css?v=20261202y5">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
 </head>
@@ -713,8 +713,8 @@
                   <div class="runico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></div>
                   <div class="runmain"><div class="runt">{{ r.task_name }}</div><div class="runs">{{ r.tested_at }} · {{ r.uploaded_by }}</div></div>
                   <span class="lbl default">已归档</span>
-                  <a class="linkbtn run-download" :href="runDownloadUrl(r)" :download="runDownloadName(r)" @click="downloadRun(r, $event)">{{ downloadRunBusy===r.id ? '保存中…' : '下载' }}</a>
-                  <a class="linkbtn run-folder" href="#" @click.prevent="downloadRunFolder(r, $event)" :title="supportsDirectDownload ? '下载为文件夹（保留目录结构）' : '文件夹下载需要 HTTPS 版本'">{{ downloadFolderBusy===r.id ? ('保存中 ' + downloadFolderProgress) : '文件夹' }}</a>
+                  <a class="linkbtn run-download" :href="runDownloadUrl(r)" :download="runDownloadName(r)" @click="downloadRun(r, $event)">{{ downloadRunBusy===r.id ? '保存中…' : '下载 ZIP' }}</a>
+                  <a class="linkbtn run-folder" href="#" @click.prevent="downloadRunFolder(r, $event)" :title="supportsDirectDownload ? '下载为文件夹（保留目录结构）' : '文件夹下载需要 HTTPS 版本'">{{ downloadFolderBusy===r.id ? ('保存中 ' + downloadFolderProgress) : '下载文件夹' }}</a>
                 </div>
                 <div v-if="!detail.runs.length" class="empty">还没有测试记录</div>
               </div>
@@ -1080,6 +1080,14 @@
                 <div v-else class="empty" style="padding:12px 0">{{ backupStatus?.status==='running' ? '正在写入首个完整快照，完成后会显示在这里' : '还没有备份' }}</div>
                 <div class="note" style="margin-top:8px">恢复整个系统（会停服务，恢复数据库、工单资料、文件柜、应用代码、证书/服务配置后重启）：<code>sudo bash scripts/restore-workbench.sh /var/lib/system-backups/&lt;快照目录名&gt;</code>。Excel 用于查看和归档，不作为恢复导入。</div>
               </div></div>
+              <div class="panel glass" style="grid-column:1/-1"><div class="block">
+                <div class="permheadline"><div><h3>系统公告</h3><div class="desc">发布后所有在线用户立即收到居中弹窗，离线用户下次登录看到；每个用户确认一次。</div></div></div>
+                <div class="announce-editor">
+                  <input v-model="announcementForm.title" class="admin-input" maxlength="120" placeholder="公告标题，例如：系统更新公告">
+                  <textarea v-model="announcementForm.body" class="admin-input announce-textarea" maxlength="4000" placeholder="公告内容，支持换行"></textarea>
+                  <div class="announce-editor-foot"><span v-if="announcement" class="mini-note">当前公告：{{ announcement.title }} · {{ timeText(announcement.created_at) }}</span><span v-else class="mini-note">当前没有公告</span><button class="btn small primary" :disabled="announcementSaving" @click="publishAnnouncement">{{ announcementSaving ? '发布中…' : '发布公告' }}</button></div>
+                </div>
+              </div></div>
               <div class="panel glass"><div class="block"><h3>存储</h3><div class="desc">自研文件柜，本地卷存储</div><div class="kv"><span class="k">存储根目录</span><span class="mono">data/cabinet/shared</span></div><div class="kv"><span class="k">单文件上限</span><span>不限制（受配额）</span></div><div class="kv"><span class="k">下载</span><span>支持 Range 断点续传</span></div><div class="kv"><span class="k">上传</span><span>流式直传 · 不落内存</span></div></div></div>
               <div class="panel glass" style="grid-column:1/-1"><div class="block"><h3>说明</h3><div class="desc">登录与用户统一走 Gogs；文件柜权限独立于项目，由管理员单独分配；上传 / 下载 / 删除 / 权限变更都会写入审计日志。</div></div></div>
             </div>
@@ -1341,7 +1349,7 @@
         </div>
         <div class="drawer-actions">
           <button v-if="canSubmitTesting(ticketDrawer) || canVerify(ticketDrawer) || canReopen(ticketDrawer)" class="btn small primary" @click="openDetail(ticketDrawer)">{{ canVerify(ticketDrawer) ? '去验收' : (canSubmitTesting(ticketDrawer) ? '去提交' : '去处理') }}</button>
-          <a v-if="ticketDrawer.runs.length" class="btn small primary" :href="runDownloadUrl(ticketDrawer.runs[0])" :download="runDownloadName(ticketDrawer.runs[0])" @click="downloadRun(ticketDrawer.runs[0], $event)">{{ downloadRunBusy===ticketDrawer.runs[0].id ? '保存中…' : '下载任务包' }}</a>
+          <a v-if="ticketDrawer.runs.length" class="btn small primary" :href="runDownloadUrl(ticketDrawer.runs[0])" :download="runDownloadName(ticketDrawer.runs[0])" @click="downloadRun(ticketDrawer.runs[0], $event)">{{ downloadRunBusy===ticketDrawer.runs[0].id ? '保存中…' : '下载 ZIP' }}</a>
           <button v-if="ticketDrawer.runs.length" class="btn small ghost" :disabled="downloadFolderBusy===ticketDrawer.runs[0].id" @click="downloadRunFolder(ticketDrawer.runs[0], $event)" :title="supportsDirectDownload ? '保留子目录，直接写入默认下载目录' : '需要 HTTPS 版本'">{{ downloadFolderBusy===ticketDrawer.runs[0].id ? ('保存中 ' + downloadFolderProgress) : '下载文件夹' }}</button>
           <button v-if="canWriteProject" class="btn small" @click="openUpdate(ticketDrawer)">更新资料包</button>
           <button class="btn small" @click="openDetail(ticketDrawer)">查看详情</button>
@@ -1434,12 +1442,22 @@
       <div class="folderprogress-track"><i :style="{width: fileUploadPct + '%'}"></i></div>
     </div>
   </div>
+  <div v-if="announcementOpen && announcement" class="announcement-mask" @click.self="dismissAnnouncement">
+    <div class="announcement-card glass" role="dialog" aria-modal="true" :aria-label="announcement.title">
+      <button type="button" class="announcement-x" title="关闭公告" @click="dismissAnnouncement">×</button>
+      <div class="announcement-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></div>
+      <div class="announcement-kicker">系统公告 · {{ timeText(announcement.created_at) }}</div>
+      <h2>{{ announcement.title }}</h2>
+      <div class="announcement-body">{{ announcement.body }}</div>
+      <div class="announcement-foot"><button type="button" class="btn primary" @click="dismissAnnouncement">我知道了</button></div>
+    </div>
+  </div>
 </div>
 
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261202z8"></script>
+<script src="/app.js?v=20261202z9"></script>
 </body>
 </html>
