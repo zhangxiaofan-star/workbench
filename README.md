@@ -74,6 +74,7 @@ Office 文件首次预览时会转换为 PDF 并缓存到 `DATA_DIR/tmp/office-p
 | `DATA_DIR` | `./data` | SQLite、工单文件、文件柜、数据库备份根目录 |
 | `CERT_DIR` | `./certs` | 可选 HTTPS 证书目录 |
 | `SYSTEM_BACKUP_DIR` | `DATA_DIR` 的同级目录 `system-backups` | 全系统快照目录 |
+| `UPLOAD_REQUEST_TIMEOUT_MS` | `0` | 上传请求超时毫秒数；`0` 表示不限制，适合超大文件 |
 | `SOFFICE_BIN` | `soffice` | LibreOffice 可执行文件路径 |
 
 HTTPS 证书文件名为 `server.key` 和 `server.crt`。也支持通过 `/workbench-ca.crt` 提供内网根证书下载，具体按部署环境配置。

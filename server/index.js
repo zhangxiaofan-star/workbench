@@ -3092,17 +3092,20 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: '服务器错误' });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const uploadRequestTimeout = Number(process.env.UPLOAD_REQUEST_TIMEOUT_MS || 0);
+const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`workbench listening on http://0.0.0.0:${PORT}`);
 });
+httpServer.requestTimeout = uploadRequestTimeout;
 try {
   const tlsKey = path.join(CERT_DIR, 'server.key');
   const tlsCert = path.join(CERT_DIR, 'server.crt');
   if (fs.existsSync(tlsKey) && fs.existsSync(tlsCert)) {
-    https.createServer({ key: fs.readFileSync(tlsKey), cert: fs.readFileSync(tlsCert) }, app)
-      .listen(HTTPS_PORT, '0.0.0.0', () => {
-        console.log(`workbench listening on https://0.0.0.0:${HTTPS_PORT}`);
-      });
+    const httpsServer = https.createServer({ key: fs.readFileSync(tlsKey), cert: fs.readFileSync(tlsCert) }, app);
+    httpsServer.requestTimeout = uploadRequestTimeout;
+    httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+      console.log(`workbench listening on https://0.0.0.0:${HTTPS_PORT}`);
+    });
   } else {
     console.log('[https] cert/key not found, HTTPS listener disabled');
   }

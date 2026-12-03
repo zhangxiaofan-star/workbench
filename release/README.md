@@ -40,7 +40,7 @@ sudo ./install.sh
 安装脚本通过环境变量覆盖默认值：
 
 ```bash
-sudo DOMAIN=192.168.1.10 \
+sudo DOMAIN=workbench.example.com \
   WB_PORT=8090 WB_HTTPS_PORT=8443 GOGS_PORT=3000 \
   GOGS_ADMIN_USER=gogsadmin GOGS_ADMIN_PASSWORD='ChangeMe123' \
   ./install.sh
