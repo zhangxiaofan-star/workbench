@@ -1090,14 +1090,9 @@ const app = createApp({
     },
     parseTaskFilename(name) {
       const base = String(name || '').replace(/\.zip$/i, '');
-      let m = base.match(/^([A-Za-z0-9]+-\d+)_(OP\d+)_(\d{12,14})$/);
-      let ts = m ? m[3] : null;
-      if (!m) {
-        const m2 = base.match(/^([A-Za-z0-9]+-\d+)_(OP\d+)$/);
-        if (m2) m = [m2[0], m2[1], m2[2], null];
-      }
+      const m = base.match(/^(.+?)_(OP\d+)(?:_(\d{12,14}))?$/i);
       if (!m) return null;
-      return { workpiece_type: m[1], operation_id: m[2], time: ts || '' };
+      return { workpiece_type: m[1].trim(), operation_id: m[2].toUpperCase(), time: m[3] || '' };
     },
     initUploadFields() {
       const out = {};

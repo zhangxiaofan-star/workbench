@@ -1223,17 +1223,13 @@ function templateView(row) {
 
 function parseTaskName(name) {
   const base = path.basename(String(name || '')).replace(/\.zip$/i, '');
-  let m = base.match(/^([A-Za-z0-9]+-\d+)_(OP\d+)_(\d{12,14})$/);
-  let ts = m ? m[3] : null;
-  if (!m) {
-    const m2 = base.match(/^([A-Za-z0-9]+-\d+)_(OP\d+)$/);
-    if (m2) m = [m2[0], m2[1], m2[2], null];
-  }
+  const m = base.match(/^(.+?)_(OP\d+)(?:_(\d{12,14}))?$/i);
   if (!m) return null;
+  const ts = m[3] || '';
   const testedAt = ts
     ? `${ts.slice(0, 4)}-${ts.slice(4, 6)}-${ts.slice(6, 8)} ${ts.slice(8, 10)}:${ts.slice(10, 12)}${ts.length === 14 ? ':' + ts.slice(12, 14) : ''}`
     : nowLocal();
-  return { taskName: base, workpieceType: m[1], operationId: m[2], testedAt, timeMissing: !ts };
+  return { taskName: base, workpieceType: m[1].trim(), operationId: m[2].toUpperCase(), testedAt, timeMissing: !ts };
 }
 
 function safeRel(rel) {
@@ -2047,8 +2043,8 @@ app.patch('/api/tickets/:id/key', (req, res) => {
   }
   const wp = values.workpiece_type === undefined ? (row.workpiece_type || '') : values.workpiece_type;
   const op = values.operation_id === undefined ? (row.operation_id || '') : values.operation_id;
-  if (wp && !/^[A-Za-z0-9]+-\d+$/.test(wp)) return res.status(400).json({ error: '工件名格式不正确' });
-  if (op && !/^OP\d+$/.test(op)) return res.status(400).json({ error: '工序 ID 格式不正确' });
+  if (wp && !/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(wp)) return res.status(400).json({ error: '工件名格式不正确' });
+  if (op && !/^OP\d+$/i.test(op)) return res.status(400).json({ error: '工序 ID 格式不正确' });
   const hasPrimary = template.fields.some((f) => f.primary);
   const hash = keyHashFor(template, values, row.key_hash);
   if (hasPrimary) {
@@ -2455,8 +2451,8 @@ async function createOrAppendRun(req, res, projectId, fixedTicketId) {
       }
       const wp = values.workpiece_type || '';
       const op = values.operation_id || '';
-      if (wp && !/^[A-Za-z0-9]+-\d+$/.test(wp)) { fs.unlinkSync(tmp); return res.status(400).json({ error: '工件名格式不正确（示例 49C97-20010）' }); }
-      if (op && !/^OP\d+$/.test(op)) { fs.unlinkSync(tmp); return res.status(400).json({ error: '工序 ID 格式不正确（示例 OP30）' }); }
+      if (wp && !/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(wp)) { fs.unlinkSync(tmp); return res.status(400).json({ error: '工件名格式不正确（示例 49C97-20010 或 00_9150300003）' }); }
+      if (op && !/^OP\d+$/i.test(op)) { fs.unlinkSync(tmp); return res.status(400).json({ error: '工序 ID 格式不正确（示例 OP30）' }); }
       const hasPrimary = template.fields.some((f) => f.primary);
       const hash = keyHashFor(template, values);
       ticket = hasPrimary ? db.prepare('SELECT * FROM tickets WHERE project_id = ? AND template_id = ? AND key_hash = ?').get(projectId, template.id, hash) : null;
@@ -2549,8 +2545,8 @@ app.post('/api/projects/:id/tickets/folder/init', (req, res) => {
     }
     const wp = values.workpiece_type || '';
     const op = values.operation_id || '';
-    if (wp && !/^[A-Za-z0-9]+-\d+$/.test(wp)) return res.status(400).json({ error: '工件名格式不正确' });
-    if (op && !/^OP\d+$/.test(op)) return res.status(400).json({ error: '工序 ID 格式不正确' });
+    if (wp && !/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(wp)) return res.status(400).json({ error: '工件名格式不正确' });
+    if (op && !/^OP\d+$/i.test(op)) return res.status(400).json({ error: '工序 ID 格式不正确' });
     const hasPrimary = template.fields.some((f) => f.primary);
     const hash = keyHashFor(template, values);
     ticket = hasPrimary ? db.prepare('SELECT * FROM tickets WHERE project_id = ? AND template_id = ? AND key_hash = ?').get(projectId, template.id, hash) : null;
