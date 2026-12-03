@@ -1340,6 +1340,7 @@
           <span v-else class="drawer-assignread">{{ assigneeList(ticketDrawer).join('、') || '未指派' }}</span>
         </div>
         <div class="drawer-actions">
+          <button v-if="canSubmitTesting(ticketDrawer) || canVerify(ticketDrawer) || canReopen(ticketDrawer)" class="btn small primary" @click="openDetail(ticketDrawer)">{{ canVerify(ticketDrawer) ? '去验收' : (canSubmitTesting(ticketDrawer) ? '去提交' : '去处理') }}</button>
           <a v-if="ticketDrawer.runs.length" class="btn small primary" :href="runDownloadUrl(ticketDrawer.runs[0])" :download="runDownloadName(ticketDrawer.runs[0])" @click="downloadRun(ticketDrawer.runs[0], $event)">{{ downloadRunBusy===ticketDrawer.runs[0].id ? '保存中…' : '下载任务包' }}</a>
           <button v-if="ticketDrawer.runs.length" class="btn small ghost" :disabled="downloadFolderBusy===ticketDrawer.runs[0].id" @click="downloadRunFolder(ticketDrawer.runs[0], $event)" :title="supportsDirectDownload ? '保留子目录，直接写入默认下载目录' : '需要 HTTPS 版本'">{{ downloadFolderBusy===ticketDrawer.runs[0].id ? ('保存中 ' + downloadFolderProgress) : '下载文件夹' }}</button>
           <button v-if="canWriteProject" class="btn small" @click="openUpdate(ticketDrawer)">更新资料包</button>
