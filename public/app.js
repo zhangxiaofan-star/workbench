@@ -209,6 +209,14 @@ const app = createApp({
     currentViewLabel() {
       return { tickets: '工单', schedule: '项目日程', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页' }[this.view] || '研发工作台';
     },
+    detailIssues() {
+      return (this.detail?.issues || []).slice().sort((a, b) => {
+        return this.issueTimestamp(b) - this.issueTimestamp(a) || Number(b.id || 0) - Number(a.id || 0);
+      });
+    },
+    drawerIssue() {
+      return this.latestIssue(this.ticketDrawer);
+    },
     statusTabs() {
       return [
         { key: 'all', label: '全部' },
@@ -799,7 +807,8 @@ const app = createApp({
       this.ticketDrawer = t;
       this.expandedId = t.id;
       this.notifOpen = false;
-      this.drawerImage = (t.images && t.images[0] && t.images[0].url) || '';
+      const issue = this.latestIssue(t);
+      this.drawerImage = (issue?.images && issue.images[0] && issue.images[0].url) || (t.images && t.images[0] && t.images[0].url) || '';
       if (this.assignMembersProjectId !== this.projectId) {
         this.assignMembers = [];
         this.assignMembersProjectId = null;
@@ -1703,9 +1712,18 @@ const app = createApp({
       this.page = 1;
       await this.loadTickets();
     },
+    issueTimestamp(issue) {
+      const ts = Date.parse(issue?.updated_at || issue?.created_at || '');
+      return Number.isFinite(ts) ? ts : 0;
+    },
     latestIssue(t) {
       if (!t) return null;
-      if (t.issues && t.issues.length) return t.issues[t.issues.length - 1];
+      const issues = Array.isArray(t.issues) ? t.issues : [];
+      if (issues.length) {
+        return issues.slice().sort((a, b) => {
+          return this.issueTimestamp(b) - this.issueTimestamp(a) || Number(b.id || 0) - Number(a.id || 0);
+        })[0];
+      }
       return { id: null, title: t.label?.name || '说明', description: t.label_note || '', images: t.images || [] };
     },
     syncDetailIssues() {

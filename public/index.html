@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y3">
+<link rel="stylesheet" href="/custom.css?v=20261202y4">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
 </head>
@@ -682,7 +682,7 @@
               <div class="panel glass issuepanel">
                 <div class="shead issuehead"><h3>图片与说明</h3><span class="issuecount">{{ (detail.issues || []).length }}</span><div class="hint">上传图片、填写说明；支持 Ctrl+V 粘贴截图</div><div class="grow"></div><button v-if="canWriteProject" class="btn small primary" @click="addIssue">+ 添加说明</button></div>
                 <div class="issuelist">
-                  <div v-for="(iss, idx) in (detail.issues || [])" :key="iss.id" class="issue-card" tabindex="0" @paste="pasteIssueImage(iss, $event)">
+                  <div v-for="(iss, idx) in detailIssues" :key="iss.id" class="issue-card" tabindex="0" @paste="pasteIssueImage(iss, $event)">
                     <div class="issue-card-head">
                       <div class="issue-title-static">说明 {{ idx + 1 }}</div>
                       <span class="issue-meta">{{ iss.created_by || '-' }} · {{ (iss.updated_at || '').slice(0,16).replace('T',' ') }}</span>
@@ -1322,10 +1322,8 @@
           </div>
         </div>
         <div v-else class="drawer-noimg">暂无图片</div>
-        <div class="drawer-note">{{ latestIssue(ticketDrawer)?.description || '暂无说明，可在详情里添加。' }}</div>
-        <div class="drawer-fields">
-          <div class="drawer-field" v-for="f in (ticketDrawer.template?.fields || ticketFields)" :key="f.key"><span>{{ f.label }}</span><b>{{ ticketDrawer.values?.[f.key] || '—' }}</b></div>
-        </div>
+        <div v-if="drawerIssue?.description" class="drawer-notehead"><span>最新说明</span><time>{{ (drawerIssue.updated_at || '').slice(0,16).replace('T',' ') }}</time></div>
+        <div class="drawer-note">{{ drawerIssue?.description || '暂无说明，可在详情里添加。' }}</div>
         <div class="drawer-assignrow">
           <span class="drawer-assignlabel">提出人</span>
           <ui-select v-if="canEditProposer(ticketDrawer)" :model-value="ticketDrawer.proposer" :options="drawerProposerOptions" size="sm" placeholder="选择提出人" @open="loadAssignMembers(true)" @change="changeProposerDrawer($event)"></ui-select>
@@ -1341,12 +1339,6 @@
           </button>
           <span v-else class="drawer-assignread">{{ assigneeList(ticketDrawer).join('、') || '未指派' }}</span>
         </div>
-        <div class="drawer-flow" :class="'flow-'+flowStage(ticketDrawer).tone">
-          <span class="flowdot"></span>
-          <div class="drawer-flowcopy"><b>{{ flowStage(ticketDrawer).title }}</b><small>{{ flowStage(ticketDrawer).copy }}</small></div>
-          <button v-if="canSubmitTesting(ticketDrawer) || canVerify(ticketDrawer) || canReopen(ticketDrawer)" class="btn small primary" @click="openDetail(ticketDrawer)">{{ canVerify(ticketDrawer) ? '去验收' : (canSubmitTesting(ticketDrawer) ? '去提交' : '去处理') }}</button>
-        </div>
-        <div class="drawer-meta">图片 {{ ticketDrawer.images.length }} 张 · 测试 {{ ticketDrawer.runs.length }} 次 · 最近测试 {{ ticketDrawer.last_tested_at || '-' }}</div>
         <div class="drawer-actions">
           <a v-if="ticketDrawer.runs.length" class="btn small primary" :href="runDownloadUrl(ticketDrawer.runs[0])" :download="runDownloadName(ticketDrawer.runs[0])" @click="downloadRun(ticketDrawer.runs[0], $event)">{{ downloadRunBusy===ticketDrawer.runs[0].id ? '保存中…' : '下载任务包' }}</a>
           <button v-if="ticketDrawer.runs.length" class="btn small ghost" :disabled="downloadFolderBusy===ticketDrawer.runs[0].id" @click="downloadRunFolder(ticketDrawer.runs[0], $event)" :title="supportsDirectDownload ? '保留子目录，直接写入默认下载目录' : '需要 HTTPS 版本'">{{ downloadFolderBusy===ticketDrawer.runs[0].id ? ('保存中 ' + downloadFolderProgress) : '下载文件夹' }}</button>
@@ -1447,6 +1439,6 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261202z7"></script>
+<script src="/app.js?v=20261202z8"></script>
 </body>
 </html>

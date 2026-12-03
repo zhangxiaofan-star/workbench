@@ -596,3 +596,15 @@ html.light .preview-loading{background:rgba(245,252,255,.94);color:#24445b}
 html.light .preview-loading b{color:#0d3047}
 html.light .preview-loading small{color:#4a687e}
 @keyframes previewSpin{to{transform:rotate(360deg)}}
+
+/* compact ticket drawer: image + latest description first */
+.ticket-drawer{width:min(560px,94vw)}
+.drawer-mainimg{aspect-ratio:16/10}
+.drawer-notehead{display:flex;align-items:center;gap:8px;margin-top:13px;font-size:9.5px;color:var(--ink3)}
+.drawer-notehead span{font-weight:650;letter-spacing:.04em}
+.drawer-notehead time{margin-left:auto;font-size:9px;color:var(--ink3)}
+.drawer-note{font-size:12.5px;line-height:1.8;margin-top:7px}
+.drawer-assignrow{margin-top:9px}
+.drawer-actions{margin-top:14px}
+html.light .drawer-notehead{color:#31536a}
+html.light .drawer-notehead time{color:#5f7b91}
