@@ -1306,21 +1306,47 @@ async function gogsLogin(username, password) {
   return { ok: true, cookie: mergeSetCookie(getCookies, postCookies) };
 }
 
+async function gogsCanonicalUsername(cookie) {
+  if (!cookie) return '';
+  try {
+    const r = await fetch(GOGS_URL + '/user/settings', { headers: { Cookie: cookie }, redirect: 'manual' });
+    if (r.status !== 200) return '';
+    const html = await r.text();
+    const m = /<input[^>]*id=["']username["'][^>]*value=["']([^"']*)["']/i.exec(html)
+      || /<input[^>]*id=["']username["'][^>]*data-name=["']([^"']*)["']/i.exec(html);
+    return m ? m[1].trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+async function normalizeSessionUsernames() {
+  const rows = db.prepare("SELECT token, username, gogs_cookie FROM sessions WHERE username LIKE '%@%'").all();
+  for (const row of rows) {
+    const name = await gogsCanonicalUsername(row.gogs_cookie);
+    if (name && name !== row.username) {
+      db.prepare('UPDATE sessions SET username = ? WHERE token = ?').run(name, row.token);
+      console.log('[auth] normalized session username for', name);
+    }
+  }
+}
+
 app.post('/api/login', async (req, res) => {
   const { username, password } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请输入用户名和密码' });
   try {
     const result = await gogsLogin(String(username), String(password));
     if (!result.ok) return res.status(401).json({ error: 'Gogs 用户名或密码错误' });
+    const canonicalName = (await gogsCanonicalUsername(result.cookie)) || String(username);
     const token = crypto.randomUUID() + crypto.randomUUID();
     let gogsAdmin = 0;
     try {
       const ar = await fetch(GOGS_URL + '/admin', { headers: { Cookie: result.cookie || '' }, redirect: 'manual' });
       gogsAdmin = ar.status === 200 ? 1 : 0;
     } catch {}
-    db.prepare('INSERT INTO sessions (token, username, created_at, gogs_cookie, gogs_admin) VALUES (?, ?, ?, ?, ?)').run(token, String(username), nowIso(), result.cookie || '', gogsAdmin);
+    db.prepare('INSERT INTO sessions (token, username, created_at, gogs_cookie, gogs_admin) VALUES (?, ?, ?, ?, ?)').run(token, canonicalName, nowIso(), result.cookie || '', gogsAdmin);
     res.setHeader('Set-Cookie', authCookie(token));
-    res.json({ username: String(username) });
+    res.json({ username: canonicalName });
   } catch (e) {
     console.error('[login]', e);
     res.status(502).json({ error: '无法连接 Gogs 登录服务' });
@@ -3030,3 +3056,7 @@ try {
 } catch (e) {
   console.error('[https]', e.message);
 }
+
+setTimeout(() => {
+  normalizeSessionUsernames().catch((e) => console.error('[auth] session normalize', e.message));
+}, 3000);
