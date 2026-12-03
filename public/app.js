@@ -432,6 +432,7 @@ const app = createApp({
         { value: '', label: '全部动作' },
         { value: 'file.upload', label: '上传文件' },
         { value: 'file.download', label: '下载文件' },
+        { value: 'file.download.folder', label: '下载文件夹' },
         { value: 'run.download', label: '下载资料包' },
         { value: 'file.preview', label: '预览文件' },
         { value: 'file.delete', label: '删除文件/目录' },
@@ -2745,6 +2746,10 @@ const app = createApp({
       const rel = this.filePath ? `${this.filePath}/${name}` : name;
       return `/api/files/download?${new URLSearchParams({ path: rel })}`;
     },
+    folderDownloadUrl(name) {
+      const rel = this.filePath ? `${this.filePath}/${name}` : name;
+      return `/api/files/folder-download?${new URLSearchParams({ path: rel })}`;
+    },
     auditQuery(resetPage = false) {
       if (resetPage) this.auditPage = 1;
       const q = new URLSearchParams({ page: String(this.auditPage), page_size: String(this.auditPageSize) });
@@ -2797,6 +2802,7 @@ const app = createApp({
       return {
         'file.upload': '上传文件',
         'file.download': '下载文件',
+        'file.download.folder': '下载文件夹',
         'run.download': '下载资料包',
         'file.preview': '预览文件',
         'file.delete': '删除',
@@ -2828,7 +2834,7 @@ const app = createApp({
     auditTone(action) {
       if (action === 'file.delete' || action === 'permission.remove' || action === 'template.delete' || action === 'ticket.delete' || action === 'issue.delete' || action === 'schedule.delete' || action === 'project.disable') return 'rose';
       if (action === 'file.upload' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'schedule.create' || action === 'project.enable') return 'mint';
-      if (action === 'file.download' || action === 'file.preview' || action === 'run.download') return 'cyan';
+      if (action === 'file.download' || action === 'file.download.folder' || action === 'file.preview' || action === 'run.download') return 'cyan';
       if (action === 'cabinet.permission.update') return 'amber';
       return 'amber';
     },

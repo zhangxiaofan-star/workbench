@@ -2992,6 +2992,53 @@ app.get('/api/files/preview', (req, res) => {
   fs.createReadStream(target).pipe(res);
 });
 
+app.get('/api/files/folder-download', (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access || !fp.download) return deny(res, '没有下载权限');
+  const root = cabinetRoot();
+  const rel = safeRel(String(req.query.path || ''));
+  if (!rel) return res.status(400).json({ error: '路径非法' });
+  const target = safeJoin(root, rel);
+  if (!target || !fs.existsSync(target) || !fs.statSync(target).isDirectory()) return res.status(404).json({ error: '文件夹不存在' });
+  const rootName = path.basename(target) || 'folder';
+  const zip = new yazl.ZipFile();
+  let fileCount = 0;
+  let totalSize = 0;
+  const addDir = (dir, entryName) => {
+    const children = fs.readdirSync(dir, { withFileTypes: true });
+    if (!children.length) {
+      try { zip.addEmptyDirectory(entryName + '/'); } catch {}
+      return;
+    }
+    for (const d of children) {
+      const full = path.join(dir, d.name);
+      const next = entryName + '/' + d.name;
+      if (d.isDirectory()) {
+        addDir(full, next);
+      } else if (d.isFile()) {
+        const st = fs.statSync(full);
+        zip.addFile(full, next, { compress: false });
+        fileCount += 1;
+        totalSize += st.size;
+      }
+    }
+  };
+  try {
+    addDir(target, rootName);
+  } catch (e) {
+    console.error('[folder-download]', rel, e.message);
+    return res.status(500).json({ error: '读取文件夹失败' });
+  }
+  const filename = rootName.replace(/[\/\\:*?"<>|]/g, '_') + '.zip';
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(filename));
+  res.setHeader('Cache-Control', 'no-store');
+  auditLog(req, 'file.download.folder', { filePath: rel, size: totalSize, detail: fileCount + ' 个文件' });
+  zip.outputStream.on('error', () => { try { res.destroy(); } catch {} });
+  zip.end();
+  zip.outputStream.pipe(res);
+});
+
 app.get('/api/files/download', (req, res) => {
   const fp = filePermsFor(req);
   if (!fp.access || !fp.download) return deny(res, '没有下载权限');

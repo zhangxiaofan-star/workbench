@@ -854,7 +854,10 @@
                       <td>{{ e.is_dir ? '—' : fmtSize(e.size) }}</td>
                       <td>{{ e.mtime?.slice(0,16).replace('T',' ') }}</td>
                       <td @click.stop>
-                        <template v-if="e.is_dir"><button class="linkbtn" @click="enterFolder(e.name)">打开</button></template>
+                        <template v-if="e.is_dir">
+                          <button class="linkbtn" @click="enterFolder(e.name)">打开</button>
+                          <a v-if="canDownloadFiles" class="linkbtn" style="margin-left:10px" :href="folderDownloadUrl(e.name)" :download="e.name + '.zip'">下载</a>
+                        </template>
                         <template v-else>
                           <button v-if="previewKind(e.name)" class="linkbtn" @click="openPreview(e)">预览</button>
                           <a v-if="canDownloadFiles" class="linkbtn" :style="previewKind(e.name) ? 'margin-left:10px' : ''" :href="downloadUrl(e.name)">下载</a>
@@ -1434,6 +1437,6 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261202z4"></script>
+<script src="/app.js?v=20261202z5"></script>
 </body>
 </html>
