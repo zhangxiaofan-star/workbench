@@ -2334,7 +2334,10 @@ app.get('/api/messages', (req, res) => {
 });
 
 app.post('/api/messages/:id/read', (req, res) => {
-  db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)').run(Number(req.params.id), req.user, nowIso());
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: '消息 ID 不合法' });
+  if (!db.prepare('SELECT id FROM file_messages WHERE id = ?').get(id)) return res.status(404).json({ error: '消息不存在' });
+  db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)').run(id, req.user, nowIso());
   res.json({ ok: true });
 });
 
