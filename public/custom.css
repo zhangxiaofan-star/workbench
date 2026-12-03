@@ -638,3 +638,7 @@ html.light .announcement-foot{border-top-color:rgba(13,34,51,.08)}
 .fnamestack{display:flex;flex-direction:column;gap:2px;min-width:0}
 .fdesc{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;line-height:1.45;color:var(--ink3);font-weight:400;padding-left:41px}
 html.light .fdesc{color:#4a687e}
+
+/* file cabinet messages */
+.notif-st.file{color:#0e7490;background:rgba(34,211,238,.10);border-color:rgba(34,211,238,.22)}
+html.light .notif-st.file{color:#0369a1;background:#eff9ff;border-color:#bae6fd}

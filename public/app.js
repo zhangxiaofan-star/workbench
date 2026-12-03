@@ -846,6 +846,7 @@ const app = createApp({
       return this.statusMeta(n.status);
     },
     notifActionLabel(n) {
+      if (n && n.kind === 'file') return '查看文件柜';
       if (n && n.type === 'testing' && n.proposer === this.user) return '去验收';
       if (n && n.type === 'assigned' && n.assignee === this.user) return '去处理';
       return '查看工单';
@@ -864,13 +865,10 @@ const app = createApp({
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
-        es.addEventListener('file-upload', (event) => {
-          try {
-            const p = JSON.parse(event.data || '{}');
-            if (!p.name || p.uploader === this.user) return;
-            const kind = p.is_dir ? '文件夹' : '文件';
-            this.toastMsg((p.uploader || '有用户') + ' 上传了' + kind + '「' + p.name + '」：' + String(p.description || '').slice(0, 180), false, 6000);
-          } catch {}
+        es.addEventListener('file-message', async () => {
+          await this.loadNotifications(true);
+          this.notifPulse = true;
+          setTimeout(() => { this.notifPulse = false; }, 1800);
         });
         es.onerror = () => {};
         this.notifSource = es;
@@ -909,9 +907,27 @@ const app = createApp({
     },
     async loadNotifications(silent = false) {
       try {
-        const res = await this.api('/api/notifications');
+        const [res, msgRes] = await Promise.all([this.api('/api/notifications'), this.api('/api/messages')]);
         const before = this.notifications.length;
-        const next = res.items || [];
+        const tickets = (res.items || []).map((n) => ({ ...n, kind: 'ticket' }));
+        const messages = (msgRes.items || []).map((m) => ({
+          kind: 'file',
+          id: 'file-' + m.id,
+          message_id: m.id,
+          actor: m.uploader,
+          title: (m.uploader || '有用户') + ' 上传了' + (m.is_dir ? '文件夹' : '文件') + '「' + m.name + '」',
+          body: m.description,
+          path: m.path,
+          is_dir: !!m.is_dir,
+          status: 'file',
+          created_at: m.created_at,
+          updated_at: m.created_at,
+        }));
+        const next = [...messages, ...tickets].sort((a, b) => {
+          const ta = Date.parse(a.updated_at || a.created_at || '') || 0;
+          const tb = Date.parse(b.updated_at || b.created_at || '') || 0;
+          return tb - ta;
+        });
         if (JSON.stringify(next) !== JSON.stringify(this.notifications)) this.notifications = next;
         if (this.notifInitialized && this.notifications.length > before) {
           this.notifPulse = true;
@@ -963,7 +979,10 @@ const app = createApp({
       if (this.notifOpen) await this.loadNotifications(true);
     },
     async markNotificationRead(n) {
-      try { await this.api('/api/notifications/' + n.id + '/read', { method: 'POST' }); } catch {}
+      try {
+        const url = n.kind === 'file' ? '/api/messages/' + n.message_id + '/read' : '/api/notifications/' + n.id + '/read';
+        await this.api(url, { method: 'POST' });
+      } catch {}
       this.notifications = this.notifications.filter((x) => x.id !== n.id);
     },
     async dismissNotification(n) {
@@ -971,7 +990,12 @@ const app = createApp({
       if (!this.notifications.length) this.notifOpen = false;
     },
     async readAllNotifications() {
-      try { await this.api('/api/notifications/read-all', { method: 'POST' }); } catch {}
+      try {
+        await Promise.all([
+          this.api('/api/notifications/read-all', { method: 'POST' }),
+          this.api('/api/messages/read-all', { method: 'POST' }),
+        ]);
+      } catch {}
       this.notifications = [];
       this.notifFoldOpen = false;
       this.notifOpen = false;
@@ -984,6 +1008,12 @@ const app = createApp({
     async openNotification(n) {
       this.notifOpen = false;
       await this.markNotificationRead(n);
+      if (n.kind === 'file') {
+        this.view = 'files';
+        this.filePath = String(n.path || '').split('/').slice(0, -1).join('/');
+        await this.loadFiles();
+        return;
+      }
       if (this.projectId !== n.project_id) {
         this.projectId = n.project_id;
         await this.loadCabinetPerms();

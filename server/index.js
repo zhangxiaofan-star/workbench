@@ -135,6 +135,21 @@ CREATE TABLE IF NOT EXISTS file_descriptions (
   uploader TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS file_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  path TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  uploader TEXT NOT NULL DEFAULT '',
+  is_dir INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS file_message_reads (
+  message_id INTEGER NOT NULL,
+  username TEXT NOT NULL,
+  read_at TEXT NOT NULL,
+  PRIMARY KEY(message_id, username)
+);
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -2306,6 +2321,31 @@ app.post('/api/admin/announcements', (req, res) => {
   res.json(announcement);
 });
 
+app.get('/api/messages', (req, res) => {
+  const items = db.prepare(`
+    SELECT m.id, m.path, m.name, m.description, m.uploader, m.is_dir, m.created_at
+    FROM file_messages m
+    LEFT JOIN file_message_reads r ON r.message_id = m.id AND r.username = ?
+    WHERE r.message_id IS NULL
+    ORDER BY m.id DESC LIMIT 100
+  `).all(req.user);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ items });
+});
+
+app.post('/api/messages/:id/read', (req, res) => {
+  db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)').run(Number(req.params.id), req.user, nowIso());
+  res.json({ ok: true });
+});
+
+app.post('/api/messages/read-all', (req, res) => {
+  const now = nowIso();
+  const items = db.prepare('SELECT id FROM file_messages').all();
+  const ins = db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)');
+  for (const m of items) ins.run(m.id, req.user, now);
+  res.json({ ok: true });
+});
+
 app.post('/api/notifications/:id/read', (req, res) => {
   db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND username = ?').run(nowIso(), Number(req.params.id), req.user);
   res.json({ ok: true });
@@ -2835,7 +2875,12 @@ app.post('/api/files/note', (req, res) => {
   const now = nowIso();
   db.prepare('INSERT INTO file_descriptions (path, description, uploader, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET description = excluded.description, uploader = excluded.uploader, updated_at = excluded.updated_at')
     .run(rel, description, req.user, now);
+  const msg = db.prepare('INSERT INTO file_messages (path, name, description, uploader, is_dir, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(rel, path.basename(target), description, req.user, st.isDirectory() ? 1 : 0, now);
+  const messageId = Number(msg.lastInsertRowid);
+  db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)').run(messageId, req.user, now);
   const payload = {
+    message_id: messageId,
     path: rel,
     name: path.basename(target),
     description,
@@ -2844,7 +2889,7 @@ app.post('/api/files/note', (req, res) => {
     created_at: now,
   };
   auditLog(req, 'file.note', { filePath: rel, size: st.isDirectory() ? null : st.size, detail: description.slice(0, 300) });
-  broadcastEvent('file-upload', payload);
+  broadcastEvent('file-message', payload);
   res.json({ ok: true, ...payload });
 });
 
