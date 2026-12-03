@@ -18,6 +18,18 @@
 
 ![文件柜](docs/screenshots/files.png)
 
+## 一体化安装包
+
+GitHub Releases 提供 Linux x86_64 一体化安装包，内含工作台、Node.js 运行时和 Gogs 0.14.4：
+
+```bash
+tar -xzf workbench-suite-*-linux-amd64.tar.gz
+cd workbench-suite-*-linux-amd64
+sudo ./install.sh
+```
+
+安装脚本会自动初始化 Gogs 管理员、生成 HTTPS 证书并注册 `workbench` / `gogs` 两个 systemd 服务。详细参数见 [release/README.md](release/README.md)。
+
 ## 技术栈
 
 - Node.js 24+（开发环境 Node 26）、Express
