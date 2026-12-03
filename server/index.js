@@ -2835,10 +2835,16 @@ function cleanupOfficePreviewCache() {
 }
 cleanupOfficePreviewCache();
 
+const SPREADSHEET_PREVIEW_EXTS = new Set(['xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'ots', 'csv', 'tsv', 'et']);
+const OFFICE_PREVIEW_CACHE_VERSION = 'v2';
+function isSpreadsheetPreview(name) {
+  return SPREADSHEET_PREVIEW_EXTS.has(path.extname(String(name || '')).slice(1).toLowerCase());
+}
+
 async function officePreviewPdf(target, rel) {
   const st = fs.statSync(target);
   const key = crypto.createHash('sha1')
-    .update(rel + '\0' + st.size + '\0' + st.mtimeMs)
+    .update(OFFICE_PREVIEW_CACHE_VERSION + '\0' + rel + '\0' + st.size + '\0' + st.mtimeMs)
     .digest('hex');
   const cacheFile = path.join(OFFICE_PREVIEW_CACHE_DIR, key + '.pdf');
   if (fs.existsSync(cacheFile) && fs.statSync(cacheFile).size > 0) return cacheFile;
@@ -2850,10 +2856,13 @@ async function officePreviewPdf(target, rel) {
     fs.mkdirSync(outDir, { recursive: true });
     fs.mkdirSync(profile, { recursive: true });
     try {
+      const pdfFilter = isSpreadsheetPreview(target)
+        ? 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}'
+        : 'pdf';
       const args = [
         '--headless', '--norestore', '--nolockcheck', '--nologo', '--nofirststartwizard',
         '-env:UserInstallation=' + pathToFileURL(profile).href,
-        '--convert-to', 'pdf', '--outdir', outDir, target,
+        '--convert-to', pdfFilter, '--outdir', outDir, target,
       ];
       try {
         await execFileAsync(process.env.SOFFICE_BIN || 'soffice', args, {

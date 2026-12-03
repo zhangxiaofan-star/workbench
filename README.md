@@ -45,7 +45,7 @@ npm start
 sudo apt install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw
 ```
 
-Office 文件首次预览时会转换为 PDF 并缓存到 `DATA_DIR/tmp/office-preview-cache/`，之后打开会更快；图片、视频、音频和 PDF 不依赖 LibreOffice。
+Office 文件首次预览时会转换为 PDF 并缓存到 `DATA_DIR/tmp/office-preview-cache/`，之后打开会更快；图片、视频、音频和 PDF 不依赖 LibreOffice。Excel 会按工作表单页导出，避免宽表被横向分页截断。
 
 打开 `http://localhost:8090`，使用 Gogs 账号登录。`ADMIN_USER` 对应的 Gogs 用户会获得工作台管理员身份。
 
