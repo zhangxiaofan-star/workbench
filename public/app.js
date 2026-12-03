@@ -123,6 +123,7 @@ const app = createApp({
       filePath: '',
       fileEntries: [],
       folderUpload: { active: false, total: 0, done: 0, failed: 0, name: '', current: '' },
+      fileUpload: { active: false, name: '', total: 0, loaded: 0, speed: 0 },
       fileError: '',
       cabinetPerms: { access: 0, download: 0, upload: 0, delete: 0 },
       notifications: [],
@@ -483,6 +484,10 @@ const app = createApp({
     folderUploadPct() {
       if (!this.folderUpload.total) return 0;
       return Math.min(100, Math.round(((this.folderUpload.done + this.folderUpload.failed) / this.folderUpload.total) * 100));
+    },
+    fileUploadPct() {
+      if (!this.fileUpload.total) return 0;
+      return Math.min(100, Math.round((this.fileUpload.loaded / this.fileUpload.total) * 100));
     },
     availableGogsUsers() {
       const taken = new Set(this.members.map((m) => m.username));
@@ -2475,16 +2480,24 @@ const app = createApp({
       e.target.value = '';
       if (!file) return;
       if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }
+      if (this.folderUpload.active || this.fileUpload.active) { this.toastMsg('已有上传任务进行中，请稍候', true); return; }
       const rel = this.filePath ? `${this.filePath}/${file.name}` : file.name;
+      const startedAt = Date.now();
+      this.fileUpload = { active: true, name: file.name, total: file.size || 0, loaded: 0, speed: 0 };
       try {
-        const res = await fetch(`/api/files?${new URLSearchParams({ path: rel })}`, {
-          method: 'PUT', body: file,
+        await this.xhrPut(`/api/files?${new URLSearchParams({ path: rel })}`, file, (loaded) => {
+          this.fileUpload.loaded = loaded;
+          const seconds = Math.max(0.001, (Date.now() - startedAt) / 1000);
+          this.fileUpload.speed = loaded / seconds;
         });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '上传失败');
+        this.fileUpload.loaded = this.fileUpload.total;
         await this.loadFiles();
         this.toastMsg('文件已上传');
       } catch (err) {
         this.toastMsg(err.message, true);
+      } finally {
+        this.fileUpload.active = false;
+        this.fileUpload.speed = 0;
       }
     },
     async uploadCabinetFolder(e) {
@@ -2492,7 +2505,7 @@ const app = createApp({
       e.target.value = '';
       if (!picked.length) return;
       if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }
-      if (this.folderUpload.active) { this.toastMsg('文件夹正在上传，请稍候', true); return; }
+      if (this.folderUpload.active || this.fileUpload.active) { this.toastMsg('已有上传任务进行中，请稍候', true); return; }
       const base = this.filePath;
       const files = picked.map((file) => {
         const rel = String(file.webkitRelativePath || file.name || '').replace(/\\/g, '/');

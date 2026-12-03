@@ -119,7 +119,7 @@
         </div>
       </div>
 
-      <div v-if="notifOpen" class="notifwrap-live" :style="{ top: folderUpload.active ? '204px' : (toast ? '168px' : '76px') }">
+      <div v-if="notifOpen" class="notifwrap-live" :style="{ top: (folderUpload.active || fileUpload.active) ? '204px' : (toast ? '168px' : '76px') }">
         <div class="notifstack-live">
           <div v-if="notifOlder.length" class="notif-fold" :class="{open:notifFoldOpen}" @click="notifFoldOpen=!notifFoldOpen">
             <div class="appico"></div>
@@ -837,9 +837,9 @@
               </div>
             </div>
             <div class="phead-r">
-              <button class="btn ghost" :disabled="!canUploadFiles || folderUpload.active" :title="canUploadFiles ? '新建文件夹' : '没有上传权限'" @click="newFolder">新建文件夹</button>
-              <label class="btn ghost" :class="{disabled:!canUploadFiles || folderUpload.active}" :title="canUploadFiles ? '上传整个文件夹（保留子目录）' : '没有上传权限'">上传文件夹<input type="file" class="fileup" webkitdirectory directory multiple :disabled="!canUploadFiles || folderUpload.active" @change="uploadCabinetFolder"></label>
-              <label class="btn primary" :class="{disabled:!canUploadFiles || folderUpload.active}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles || folderUpload.active" @change="uploadCabinet"></label>
+              <button class="btn ghost" :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" :title="canUploadFiles ? '新建文件夹' : '没有上传权限'" @click="newFolder">新建文件夹</button>
+              <label class="btn ghost" :class="{disabled:!canUploadFiles || folderUpload.active || fileUpload.active}" :title="canUploadFiles ? '上传整个文件夹（保留子目录）' : '没有上传权限'">上传文件夹<input type="file" class="fileup" webkitdirectory directory multiple :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" @change="uploadCabinetFolder"></label>
+              <label class="btn primary" :class="{disabled:!canUploadFiles || folderUpload.active || fileUpload.active}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" @change="uploadCabinet"></label>
             </div>
           </div>
           <div class="panel glass" style="flex:1;min-height:0;display:flex;flex-direction:column">
@@ -1429,6 +1429,16 @@
       <div class="folderprogress-path">{{ folderUpload.current }}</div>
       <div class="folderprogress-meta"><span>{{ folderUpload.done + folderUpload.failed }} / {{ folderUpload.total }}</span><b>{{ folderUploadPct }}%</b></div>
       <div class="folderprogress-track"><i :style="{width: folderUploadPct + '%'}"></i></div>
+    </div>
+  </div>
+  <div v-if="fileUpload.active" class="toast folderprogress" role="status" aria-live="polite">
+    <span class="toast-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M12 17V9"/><path d="M9 12l3-3 3 3"/></svg></span>
+    <div class="toast-main">
+      <div class="toast-appline"><b>研发工作台</b><span>文件柜 · 正在上传</span></div>
+      <div class="toast-text" :title="fileUpload.name">{{ fileUpload.name }}</div>
+      <div class="folderprogress-path">{{ fmtSize(fileUpload.loaded) }} / {{ fmtSize(fileUpload.total) }}<template v-if="fileUpload.speed"> · {{ fmtSize(fileUpload.speed) }}/s</template></div>
+      <div class="folderprogress-meta"><span>剩余 {{ fmtSize(Math.max(0, fileUpload.total - fileUpload.loaded)) }}</span><b>{{ fileUploadPct }}%</b></div>
+      <div class="folderprogress-track"><i :style="{width: fileUploadPct + '%'}"></i></div>
     </div>
   </div>
 </div>
