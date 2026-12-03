@@ -678,7 +678,12 @@ db.exec("UPDATE project_members SET file_access=COALESCE(file_access,1), file_do
 })();
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+const jsonParser = express.json({ limit: '2mb' });
+app.use((req, res, next) => {
+  // PUT routes are raw file streams; never parse uploaded JSON files as request JSON.
+  if (req.method === 'PUT') return next();
+  jsonParser(req, res, next);
+});
 
 function parseCookies(req) {
   const out = {};
@@ -3083,6 +3088,7 @@ app.get('*', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 app.use((err, req, res, next) => {
   console.error(err);
   if (res.headersSent) return next(err);
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: '请求内容过大' });
   res.status(500).json({ error: '服务器错误' });
 });
 
