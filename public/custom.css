@@ -633,3 +633,8 @@ html.light .announcement-x{background:rgba(13,34,51,.05);border-color:rgba(13,34
 html.light .announcement-x:hover{background:rgba(13,34,51,.10);color:#0d3047}
 html.light .announcement-foot{border-top-color:rgba(13,34,51,.08)}
 @media(max-width:620px){.announcement-mask{padding:12px}.announcement-card{padding:24px 20px 20px;border-radius:22px}.announcement-card h2{font-size:20px}.announcement-body{font-size:12.5px}}
+
+/* file cabinet upload description */
+.fnamestack{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fdesc{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;line-height:1.45;color:var(--ink3);font-weight:400;padding-left:41px}
+html.light .fdesc{color:#4a687e}

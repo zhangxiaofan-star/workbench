@@ -129,6 +129,12 @@ CREATE TABLE IF NOT EXISTS file_permissions (
   file_delete INTEGER DEFAULT 0,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS file_descriptions (
+  path TEXT PRIMARY KEY,
+  description TEXT NOT NULL,
+  uploader TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -1182,8 +1188,8 @@ function pushUserEvent(username, eventName = 'notification') {
   }
   if (!set.size) eventClients.delete(username);
 }
-function broadcastEvent(eventName = 'todos') {
-  const payload = 'event: ' + eventName + '\ndata: {}\n\n';
+function broadcastEvent(eventName = 'todos', data = {}) {
+  const payload = 'event: ' + eventName + '\ndata: ' + JSON.stringify(data || {}) + '\n\n';
   for (const [username, set] of [...eventClients.entries()]) {
     for (const res of [...set]) {
       try { res.write(payload); }
@@ -2800,11 +2806,46 @@ app.get('/api/files', (req, res) => {
   const target = safeJoin(root, rel);
   if (!target) return res.status(400).json({ error: '路径非法' });
   if (!fs.existsSync(target)) return res.json({ path: rel, entries: [] });
+  const noteMap = new Map(db.prepare('SELECT path, description, uploader, updated_at FROM file_descriptions').all().map((r) => [r.path, r]));
   const entries = fs.readdirSync(target, { withFileTypes: true }).map((d) => {
     const st = fs.statSync(path.join(target, d.name));
-    return { name: d.name, is_dir: d.isDirectory(), size: st.size, mtime: st.mtime.toISOString() };
+    const relPath = rel ? rel + '/' + d.name : d.name;
+    const note = noteMap.get(relPath);
+    return {
+      name: d.name, is_dir: d.isDirectory(), size: st.size, mtime: st.mtime.toISOString(),
+      description: note ? note.description : '',
+      description_uploader: note ? note.uploader : '',
+      description_updated_at: note ? note.updated_at : '',
+    };
   }).sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || a.name.localeCompare(b.name));
   res.json({ path: rel, entries, perms: fp });
+});
+
+app.post('/api/files/note', (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access || !fp.upload) return deny(res, '没有上传权限');
+  const root = cabinetRoot();
+  const rel = safeRel(String(req.body?.path || ''));
+  if (!rel) return res.status(400).json({ error: '路径非法' });
+  const target = safeJoin(root, rel);
+  if (!target || !fs.existsSync(target)) return res.status(404).json({ error: '文件或文件夹不存在' });
+  const description = String(req.body?.description || '').trim().slice(0, 2000);
+  if (!description) return res.status(400).json({ error: '请填写上传说明' });
+  const st = fs.statSync(target);
+  const now = nowIso();
+  db.prepare('INSERT INTO file_descriptions (path, description, uploader, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET description = excluded.description, uploader = excluded.uploader, updated_at = excluded.updated_at')
+    .run(rel, description, req.user, now);
+  const payload = {
+    path: rel,
+    name: path.basename(target),
+    description,
+    uploader: req.user,
+    is_dir: st.isDirectory(),
+    created_at: now,
+  };
+  auditLog(req, 'file.note', { filePath: rel, size: st.isDirectory() ? null : st.size, detail: description.slice(0, 300) });
+  broadcastEvent('file-upload', payload);
+  res.json({ ok: true, ...payload });
 });
 
 app.put('/api/files', async (req, res) => {
@@ -2852,6 +2893,7 @@ app.delete('/api/files', (req, res) => {
   try { const st = fs.statSync(target); size = st.isDirectory() ? null : st.size; isDir = st.isDirectory(); } catch {}
   try {
     fs.rmSync(target, { recursive: true, force: true });
+    db.prepare('DELETE FROM file_descriptions WHERE path = ? OR path LIKE ?').run(rel, rel + '/%');
     auditLog(req, 'file.delete', { filePath: rel, size, detail: isDir ? '目录' : null });
     res.json({ ok: true });
   } catch { res.status(500).json({ error: '删除失败' }); }

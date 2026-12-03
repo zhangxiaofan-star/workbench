@@ -444,6 +444,7 @@ const app = createApp({
       return [
         { value: '', label: '全部动作' },
         { value: 'file.upload', label: '上传文件' },
+        { value: 'file.note', label: '上传说明' },
         { value: 'file.download', label: '下载文件' },
         { value: 'file.download.folder', label: '下载文件夹' },
         { value: 'run.download', label: '下载资料包' },
@@ -587,12 +588,12 @@ const app = createApp({
       }
       return body;
     },
-    toastMsg(msg, isErr = false) {
+    toastMsg(msg, isErr = false, duration = 3000) {
       this.toast = msg;
       this.toastErr = isErr;
       this.toastSeq += 1;
       if (this.toastTimer) clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => { this.toast = ''; this.toastTimer = null; }, 3000);
+      this.toastTimer = setTimeout(() => { this.toast = ''; this.toastTimer = null; }, duration);
     },
     hideToast() {
       if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = null; }
@@ -863,6 +864,14 @@ const app = createApp({
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
+        es.addEventListener('file-upload', (event) => {
+          try {
+            const p = JSON.parse(event.data || '{}');
+            if (!p.name || p.uploader === this.user) return;
+            const kind = p.is_dir ? '文件夹' : '文件';
+            this.toastMsg((p.uploader || '有用户') + ' 上传了' + kind + '「' + p.name + '」：' + String(p.description || '').slice(0, 180), false, 6000);
+          } catch {}
+        });
         es.onerror = () => {};
         this.notifSource = es;
       } catch {}
@@ -2531,12 +2540,25 @@ const app = createApp({
       this.filePath = i < 0 ? '' : segs.slice(0, i + 1).join('/');
       this.loadFiles();
     },
+    async askUploadNote(label, defaultText) {
+      const value = await this.promptDialog('上传说明', '给' + label + '填写上传说明，默认使用名称，可直接修改。', defaultText);
+      if (value === null) return null;
+      return String(value).trim() || defaultText;
+    },
+    async saveFileNote(rel, description) {
+      return this.api('/api/files/note', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: rel, description }),
+      });
+    },
     async uploadCabinet(e) {
       const file = (e.target.files && e.target.files[0]) || null;
       e.target.value = '';
       if (!file) return;
       if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }
       if (this.folderUpload.active || this.fileUpload.active) { this.toastMsg('已有上传任务进行中，请稍候', true); return; }
+      const note = await this.askUploadNote('文件「' + file.name + '」', file.name);
+      if (note === null) return;
       const rel = this.filePath ? `${this.filePath}/${file.name}` : file.name;
       const startedAt = Date.now();
       this.fileUpload = { active: true, name: file.name, total: file.size || 0, loaded: 0, speed: 0 };
@@ -2547,6 +2569,7 @@ const app = createApp({
           this.fileUpload.speed = loaded / seconds;
         });
         this.fileUpload.loaded = this.fileUpload.total;
+        await this.saveFileNote(rel, note);
         await this.loadFiles();
         this.toastMsg('文件已上传');
       } catch (err) {
@@ -2571,6 +2594,9 @@ const app = createApp({
       if (!files.length) { this.toastMsg('文件夹为空或没有可上传文件', true); return; }
       files.sort((a, b) => a.rel.localeCompare(b.rel));
       const rootName = files[0].rel.includes('/') ? files[0].rel.split('/')[0] : '';
+      const defaultNote = rootName || '文件夹';
+      const note = await this.askUploadNote('文件夹「' + defaultNote + '」', defaultNote);
+      if (note === null) return;
       this.folderUpload = { active: true, total: files.length, done: 0, failed: 0, name: rootName, current: '' };
       const joinBase = (rel) => base ? base + '/' + rel : rel;
       const dirs = new Set();
@@ -2595,8 +2621,15 @@ const app = createApp({
             failures.push(item.rel + '：' + err.message);
           }
         }
+        let noteError = '';
+        if (this.folderUpload.done) {
+          const folderRel = rootName ? joinBase(rootName) : base;
+          try { if (folderRel) await this.saveFileNote(folderRel, note); } catch (err) { noteError = err.message; }
+        }
         await this.loadFiles();
-        if (failures.length) {
+        if (noteError) {
+          this.toastMsg('文件夹已上传，但说明保存失败：' + noteError, true);
+        } else if (failures.length) {
           this.toastMsg(`文件夹上传完成：成功 ${this.folderUpload.done} 个，失败 ${failures.length} 个；${failures[0]}`, true);
         } else {
           this.toastMsg(`文件夹已上传：${this.folderUpload.name || '当前目录'} · ${files.length} 个文件`);
@@ -2897,6 +2930,7 @@ const app = createApp({
     auditLabel(action) {
       return {
         'file.upload': '上传文件',
+        'file.note': '上传说明',
         'file.download': '下载文件',
         'file.download.folder': '下载文件夹',
         'run.download': '下载资料包',
@@ -2930,7 +2964,7 @@ const app = createApp({
     },
     auditTone(action) {
       if (action === 'file.delete' || action === 'permission.remove' || action === 'template.delete' || action === 'ticket.delete' || action === 'issue.delete' || action === 'schedule.delete' || action === 'project.disable') return 'rose';
-      if (action === 'file.upload' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'schedule.create' || action === 'project.enable') return 'mint';
+      if (action === 'file.upload' || action === 'file.note' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'schedule.create' || action === 'project.enable') return 'mint';
       if (action === 'file.download' || action === 'file.download.folder' || action === 'file.preview' || action === 'run.download') return 'cyan';
       if (action === 'announcement.publish') return 'amber';
       if (action === 'cabinet.permission.update') return 'amber';

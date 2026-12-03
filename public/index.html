@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y5">
+<link rel="stylesheet" href="/custom.css?v=20261202y6">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
 </head>
@@ -850,7 +850,7 @@
                   <thead><tr><th style="width:50%">名称</th><th style="width:13%">大小</th><th style="width:19%">修改时间</th><th style="width:18%">操作</th></tr></thead>
                   <tbody>
                     <tr v-for="e in fileEntries" :key="e.name" :class="{rowclick:e.is_dir}" @click="e.is_dir && enterFolder(e.name)">
-                      <td><div class="fname"><span class="ftype" :class="e.is_dir ? 'dir' : fileExt(e.name)">{{ e.is_dir ? 'DIR' : (e.name.split('.').pop() || 'FILE').slice(0,3).toUpperCase() }}</span><button v-if="e.is_dir" class="folder-link" @click.stop="enterFolder(e.name)">{{ e.name }}</button><button v-else-if="previewKind(e.name)" class="folder-link" @click.stop="openPreview(e)" title="点击预览">{{ e.name }}</button><span v-else>{{ e.name }}</span></div></td>
+                      <td><div class="fnamestack"><div class="fname"><span class="ftype" :class="e.is_dir ? 'dir' : fileExt(e.name)">{{ e.is_dir ? 'DIR' : (e.name.split('.').pop() || 'FILE').slice(0,3).toUpperCase() }}</span><button v-if="e.is_dir" class="folder-link" @click.stop="enterFolder(e.name)">{{ e.name }}</button><button v-else-if="previewKind(e.name)" class="folder-link" @click.stop="openPreview(e)" title="点击预览">{{ e.name }}</button><span v-else>{{ e.name }}</span></div><small v-if="e.description" class="fdesc" :title="e.description">{{ e.description }}</small></div></td>
                       <td>{{ e.is_dir ? '—' : fmtSize(e.size) }}</td>
                       <td>{{ e.mtime?.slice(0,16).replace('T',' ') }}</td>
                       <td @click.stop>
@@ -1458,6 +1458,6 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261202z9"></script>
+<script src="/app.js?v=20261202z10"></script>
 </body>
 </html>
