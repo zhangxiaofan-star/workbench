@@ -1490,7 +1490,7 @@
         <div class="drawer-assignrow">
           <span class="drawer-assignlabel">提出人</span>
           <ui-select v-if="canEditProposer(ticketDrawer)" :model-value="ticketDrawer.proposer" :options="drawerProposerOptions" size="sm" placeholder="选择提出人" @open="loadAssignMembers(true)" @change="changeProposerDrawer($event)"></ui-select>
-          <span v-else class="drawer-assignread">{{ ticketDrawer.proposer || '未设置' }}</span>
+          <span v-else class="drawer-assignread">{{ dn(ticketDrawer.proposer) || '未设置' }}</span>
         </div>
         <div class="drawer-assignrow">
           <span class="drawer-assignlabel">指派人</span>
