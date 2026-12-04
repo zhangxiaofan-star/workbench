@@ -712,3 +712,6 @@ html.light .b-reqbadge{border-color:#fff;color:#7c2d12}
 .flowset-hint{font-size:8.5px;color:var(--ink3);white-space:nowrap;opacity:.9}
 html.light .flowset-hint{color:#5b788f}
 @media(max-width:900px){.flowset{width:100%;justify-content:flex-end}}
+/* 右侧抽屉状态设置 */
+.drawer-statushint{font-size:8.5px;color:var(--ink3);margin:6px 2px 0;line-height:1.55;opacity:.9}
+html.light .drawer-statushint{color:#5b788f}

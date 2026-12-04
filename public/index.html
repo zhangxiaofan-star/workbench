@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y14">
+<link rel="stylesheet" href="/custom.css?v=20261202y15">
 <link rel="stylesheet" href="/messages.css?v=20261204m1">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -1535,6 +1535,11 @@
           </button>
           <span v-else class="drawer-assignread">{{ assigneeText(ticketDrawer) || '未指派' }}</span>
         </div>
+        <div class="drawer-assignrow">
+          <span class="drawer-assignlabel">状态</span>
+          <ui-select class="status-ui" size="sm" :model-value="ticketDrawer.status" :options="statusOptionsFor(ticketDrawer)" :disabled="!statusEditable(ticketDrawer)" @change="changeDrawerStatus"></ui-select>
+        </div>
+        <div v-if="!statusEditable(ticketDrawer)" class="drawer-statushint">{{ statusLockHint(ticketDrawer) }}</div>
         <div class="drawer-actions">
           <button v-if="canSubmitTesting(ticketDrawer) || canVerify(ticketDrawer) || canReopen(ticketDrawer)" class="btn small primary" @click="openDetail(ticketDrawer)">{{ canVerify(ticketDrawer) ? '去验收' : (canSubmitTesting(ticketDrawer) ? '去提交' : '去处理') }}</button>
           <a v-if="ticketDrawer.runs.length" class="btn small primary" :href="runDownloadUrl(ticketDrawer.runs[0])" :download="runDownloadName(ticketDrawer.runs[0])" @click="downloadRun(ticketDrawer.runs[0], $event)">{{ downloadRunBusy===ticketDrawer.runs[0].id ? '保存中…' : '下载 ZIP' }}</a>
@@ -1647,7 +1652,7 @@
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261204z11"></script>
+<script src="/app.js?v=20261204z12"></script>
 <script src="/liquid-tabs.js?v=20261204t3"></script>
 </body>
 </html>

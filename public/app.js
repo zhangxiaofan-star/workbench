@@ -2833,10 +2833,33 @@ const app = createApp({
       try {
         await this.api('/api/tickets/' + t.id + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, note }) });
         await this.loadTickets();
+        if (this.ticketDrawer && this.ticketDrawer.id === t.id) {
+          const fresh = this.tickets.find((x) => x.id === t.id);
+          if (fresh) this.ticketDrawer = fresh;
+        }
         this.toastMsg(this.statusToast(from, status));
       } catch (err) {
         this.toastMsg(err.message, true);
         await this.loadTickets();
+      }
+    },
+    async changeDrawerStatus(status) {
+      const t = this.ticketDrawer;
+      if (!t || status === t.status) return;
+      const from = t.status;
+      try {
+        const updated = await this.api('/api/tickets/' + t.id + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, note: '' }) });
+        if (this.detail && this.detail.id === updated.id) this.detail = updated;
+        const tab = this.statusTab;
+        const inTab = tab === 'all' || (tab === 'rework' ? String(updated.status).startsWith('rework') : tab === updated.status);
+        await this.loadTickets();
+        if (inTab) {
+          const fresh = this.tickets.find((x) => x.id === updated.id);
+          if (fresh) this.openTicketDrawer(fresh);
+        }
+        this.toastMsg(this.statusToast(from, status));
+      } catch (err) {
+        this.toastMsg(err.message, true);
       }
     },
     async changeDetailStatus(status, note = '') {
