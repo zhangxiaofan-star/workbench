@@ -149,7 +149,7 @@
         <div class="notif-foot"><button type="button" class="notif-viewall" @click="openMessages('all')">查看全部消息 →</button><span>{{ messageCounts.all?.total || 0 }} 条历史</span></div>
       </div>
 
-      <div v-show="(banners.length || bannerQueue.length) && !notifOpen && view!=='messages'" class="nb-layer" :style="{ top: bannerTop }" aria-live="polite">
+      <div v-show="(banners.length || bannerPendingCount) && !notifOpen && view!=='messages'" class="nb-layer" :style="{ top: bannerTop }" aria-live="polite">
         <div v-for="b in banners" :key="b.key" class="nb-slot" :style="{ '--slot': b.slot }">
           <article class="nb-card" :class="['nb-'+b.message.category, {paused:b.paused}]" tabindex="0" role="button" @click="openBanner(b)" @keydown.enter.prevent="openBanner(b)" @keydown.space.prevent="openBanner(b)" @mouseenter="pauseBanner(b)" @mouseleave="resumeBanner(b)" @focusin="pauseBanner(b)" @focusout="resumeBanner(b)">
             <div class="nb-icon" :class="'nb-icon-'+b.message.category">
@@ -171,9 +171,9 @@
             <div class="nb-progress"><i :style="{ animationDuration: '8000ms', animationPlayState: b.paused ? 'paused' : 'running' }"></i></div>
           </article>
         </div>
-        <div v-if="bannerQueue.length" class="nb-slot nb-more-slot" :style="{ '--slot': banners.length }">
+        <div v-if="bannerPendingCount" class="nb-slot nb-more-slot" :style="{ '--slot': banners.length }">
           <button type="button" class="nb-more" @click="openMessages('all')">
-            <span>还有 {{ bannerQueue.length >= 12 ? '12+' : bannerQueue.length }} 条新消息</span><b>查看消息中心 →</b>
+            <span>还有 {{ bannerPendingCount }} 条新消息</span><b>查看消息中心 →</b>
           </button>
         </div>
       </div>
