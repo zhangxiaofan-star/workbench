@@ -5,7 +5,7 @@
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!fine) return;
 
-  const SELECTOR = '.btn, .b-tile, .iconbtn, .profile-tab, .admin-tab, .mc-cat, .msg-tab, .notif-viewall, .detail-anchornav button';
+  const SELECTOR = '.btn, .b-tile, .iconbtn, .profile-tab, .admin-tab, .mc-cat, .msg-tab, .notif-viewall, .detail-anchornav button, .uiselect-trigger, .uiselect-option, .uicombo-box, .uicombo-toggle, .uicombo-option, .uicombo-free, .assignee-chip, .assignpick, .amitem, .b-pill, .b-ghead, .pitem, .nitem, .linkbtn, .pno, .qclear, .mc-row, .folder-link, .issue-image, .gimg, .notif-x, .mc-x, .rowclick, .sched-pickrow, .sched-personoption, .sched-bar, .sched-task';
   const SKIP = '.nb-card, .notif-card, .assignmenu, .mc-detail';
   let active = null;
 
@@ -47,7 +47,9 @@
     if (!r.width || !r.height) return;
     const dx = e.clientX - (r.left + r.width / 2);
     const dy = e.clientY - (r.top + r.height / 2);
-    const max = el.classList.contains('b-tile') ? 6 : 3.5;
+    let max = 3.5;
+    if (el.classList.contains('b-tile')) max = 6;
+    else if (el.matches('.mc-row, .issue-image, .gimg, .uiselect-option, .uicombo-option, .linkbtn, .pno, .qclear, .notif-x, .mc-x, .sched-pickrow, .sched-personoption')) max = 2;
     const x = Math.max(-max, Math.min(max, dx * 0.14));
     const y = Math.max(-max, Math.min(max, dy * 0.14));
     el.style.translate = x.toFixed(2) + 'px ' + y.toFixed(2) + 'px';

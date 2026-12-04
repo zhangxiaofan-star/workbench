@@ -179,3 +179,134 @@ html:not(.light) .mc-shell.glass::after {
   .detail-anchornav::-webkit-scrollbar { display: none; }
   .danav-kicker { display: none; }
 }
+
+/* ---------- 全量可交互控件：下拉、成员、行、图片、输入框 ---------- */
+.uiselect-trigger,
+.uicombo-box,
+.assignee-chip,
+.assignpick,
+.amitem,
+.b-pill,
+.b-ghead,
+.pitem,
+.nitem,
+.mc-row,
+.linkbtn,
+.pno,
+.qclear,
+.notif-x,
+.mc-x,
+.issue-image,
+.gimg,
+.folder-link,
+.rowclick {
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, color .16s ease, filter .16s ease, transform .16s ease;
+}
+.uiselect-trigger:hover,
+.uicombo-box:hover {
+  border-color: rgba(125, 211, 252, .42) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, .08), 0 8px 22px rgba(15, 60, 90, .10), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
+}
+.uiselect-trigger:focus-visible,
+.uicombo-box:focus-within {
+  border-color: rgba(56, 189, 248, .58) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, .13), inset 0 1px 0 rgba(255, 255, 255, .7) !important;
+}
+.uiselect-option,
+.uicombo-option,
+.uicombo-free {
+  transition: background .14s ease, color .14s ease, transform .12s ease, box-shadow .14s ease;
+}
+.uiselect-option:hover,
+.uicombo-option:hover,
+.uicombo-free:hover {
+  background: rgba(56, 189, 248, .11) !important;
+  box-shadow: inset 3px 0 0 rgba(56, 189, 248, .55);
+}
+.assignee-chip:hover,
+.assignpick:hover,
+.amitem:hover {
+  border-color: rgba(125, 211, 252, .34) !important;
+  background: rgba(56, 189, 248, .08) !important;
+}
+.b-pill:hover,
+.pitem:hover,
+.nitem:hover {
+  background: rgba(125, 211, 252, .08);
+  color: #08304a;
+}
+.b-ghead:hover {
+  background: rgba(125, 211, 252, .06);
+  border-color: rgba(125, 211, 252, .16);
+}
+.mc-row:hover,
+.linkbtn:hover,
+.pno:hover {
+  filter: brightness(1.04);
+}
+.mc-row:hover {
+  background: rgba(56, 189, 248, .08);
+}
+.notif-card.msg-card { cursor: pointer; }
+.notif-card.msg-card:hover,
+.issue-card:hover {
+  border-color: rgba(125, 211, 252, .26) !important;
+  box-shadow: 0 18px 42px rgba(15, 60, 90, .14), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
+}
+.issue-card:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, .52);
+  outline-offset: 2px;
+}
+.issue-image,
+.gimg,
+.folder-link,
+.rowclick { cursor: pointer; }
+.issue-image img,
+.gimg img { transition: transform .22s cubic-bezier(.22, 1, .36, 1), filter .22s ease; }
+.issue-image:hover img,
+.gimg:hover img { transform: scale(1.035); filter: brightness(1.04); }
+.issue-image:hover,
+.gimg:hover { box-shadow: 0 10px 26px rgba(15, 60, 90, .16); }
+.folder-link:hover { color: #0369a1; }
+.qclear:hover,
+.notif-x:hover,
+.mc-x:hover { background: rgba(56, 189, 248, .14) !important; color: #0369a1 !important; }
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+textarea,
+.admin-input,
+.repoinput,
+.name-input {
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+textarea:hover,
+.admin-input:hover,
+.repoinput:hover,
+.name-input:hover {
+  border-color: rgba(125, 211, 252, .30) !important;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+textarea:focus,
+.admin-input:focus,
+.repoinput:focus-within,
+.name-input:focus {
+  border-color: rgba(56, 189, 248, .58) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, .10), inset 0 1px 0 rgba(255, 255, 255, .7) !important;
+  outline: none;
+}
+html.light .uiselect-trigger:hover,
+html.light .uicombo-box:hover {
+  border-color: #7dd3fc !important;
+  box-shadow: 0 8px 22px rgba(15, 60, 90, .10), inset 0 1px 0 #fff !important;
+}
+html.light .uiselect-option:hover,
+html.light .uicombo-option:hover,
+html.light .uicombo-free:hover {
+  background: #eef9ff !important;
+  color: #0369a1;
+}
+html.light .b-pill:hover,
+html.light .pitem:hover,
+html.light .nitem:hover { background: #eef9ff; color: #0369a1; }
+html.light .issue-card:hover { box-shadow: 0 18px 42px rgba(15, 60, 90, .12), inset 0 1px 0 #fff !important; }
