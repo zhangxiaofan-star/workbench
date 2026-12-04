@@ -689,3 +689,9 @@ html.light .file-req-row{border-top-color:rgba(217,119,6,.12)}
 html.light .file-req-main b{color:#0d3047}
 html.light .file-req-main small{color:#6b8299}
 html.light .permtable tr.perm-row-focus{background:#eff9ff;box-shadow:inset 3px 0 0 #0ea5e9}
+
+/* 管理后台待处理申请角标 */
+.b-tile{position:relative}
+.b-reqbadge{position:absolute;top:5px;right:6px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:linear-gradient(135deg,#fbbf24,#d97706);border:1.5px solid rgba(7,21,34,.9);color:#1f1300;font-size:7.5px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(217,119,6,.35)}
+html.light .b-reqbadge{border-color:#fff;color:#7c2d12}
+.file-req-grant{width:94px;flex:0 0 auto}

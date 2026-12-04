@@ -2114,11 +2114,21 @@ app.post('/api/admin/file-requests/:id', (req, res) => {
   db.prepare('UPDATE file_access_requests SET status = ?, handled_at = ?, handled_by = ? WHERE id = ?')
     .run(status, now, req.user, id);
   if (action === 'approve') {
+    const grantRaw = String(req.body?.grant || 'access');
+    const grant = ['access', 'download', 'all'].includes(grantRaw) ? grantRaw : 'access';
     const existing = db.prepare('SELECT * FROM file_permissions WHERE username = ?').get(username);
+    const flags = {
+      access: 1,
+      download: grant === 'download' || grant === 'all' ? 1 : (existing?.file_download || 0),
+      upload: grant === 'all' ? 1 : (existing?.file_upload || 0),
+      delete: grant === 'all' ? 1 : (existing?.file_delete || 0),
+    };
     if (existing) {
-      db.prepare('UPDATE file_permissions SET file_access = 1, updated_at = ? WHERE username = ?').run(now, username);
+      db.prepare('UPDATE file_permissions SET file_access = ?, file_download = ?, file_upload = ?, file_delete = ?, updated_at = ? WHERE username = ?')
+        .run(flags.access, flags.download, flags.upload, flags.delete, now, username);
     } else {
-      db.prepare('INSERT INTO file_permissions (username, file_access, file_download, file_upload, file_delete, updated_at) VALUES (?, 1, 0, 0, 0, ?)').run(username, now);
+      db.prepare('INSERT INTO file_permissions (username, file_access, file_download, file_upload, file_delete, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(username, flags.access, flags.download, flags.upload, flags.delete, now);
     }
     const perms = db.prepare('SELECT file_access, file_download, file_upload, file_delete FROM file_permissions WHERE username = ?').get(username);
     pushUserEvent(username, 'file-perms', {
@@ -2126,14 +2136,18 @@ app.post('/api/admin/file-requests/:id', (req, res) => {
       upload: perms.file_upload, delete: perms.file_delete,
     });
     const title = '文件柜权限已开通';
-    const body = '管理员已为你开通文件柜访问权限，现在可以打开文件柜查看资料。';
+    const body = grant === 'all'
+      ? '管理员已为你开通文件柜访问、下载、上传和删除权限。'
+      : grant === 'download'
+        ? '管理员已为你开通文件柜访问和下载权限，现在可以打开文件柜查看并下载资料。'
+        : '管理员已为你开通文件柜访问权限，现在可以打开文件柜查看资料。';
     const mr = insertMessage({
       username, category: 'file', actor: req.user, title, body,
       target_type: 'file', target_id: request.path || '', path: request.path || '', created_at: now,
     });
     const msg = mr && mr.lastInsertRowid ? messageById(Number(mr.lastInsertRowid), username) : null;
     if (msg) pushUserEvent(username, 'message', { category: 'file', message: msg });
-    auditLog(req, 'file.access.approve', { filePath: request.path || '', detail: username });
+    auditLog(req, 'file.access.approve', { filePath: request.path || '', detail: username + ' · ' + grant });
   } else {
     const title = '文件柜访问申请未通过';
     const body = '管理员未通过你的文件柜访问申请，你可以补充说明后重新申请。';
@@ -2642,8 +2656,8 @@ app.get('/api/messages', (req, res) => {
   else if (MESSAGE_CATEGORIES.has(category)) { where.push('category = ?'); args.push(category); }
   const keyword = String(req.query.q || '').trim().slice(0, 100);
   if (keyword) {
-    const like = '%' + keyword + '%';
-    where.push('(title LIKE ? OR body LIKE ? OR path LIKE ?)');
+    const like = '%' + keyword.replace(/[!%_]/g, '!$&') + '%';
+    where.push("(title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!' OR path LIKE ? ESCAPE '!')");
     args.push(like, like, like);
   }
   const whereSql = where.join(' AND ');
@@ -3195,16 +3209,20 @@ app.post('/api/files/request-access', (req, res) => {
   if (req.user === ADMIN_USER) return res.json({ ok: true, granted: true });
   const path = String(req.body?.path || '').trim().slice(0, 500);
   const now = nowIso();
+  const body = req.user + ' 申请访问文件柜' + (path ? '（文件：' + path + '）' : '');
   const pending = db.prepare("SELECT id, path FROM file_access_requests WHERE username = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").get(req.user);
   if (pending) {
-    if (path && path !== pending.path) db.prepare('UPDATE file_access_requests SET path = ? WHERE id = ?').run(path, pending.id);
+    if (path && path !== pending.path) {
+      db.prepare('UPDATE file_access_requests SET path = ? WHERE id = ?').run(path, pending.id);
+      db.prepare("UPDATE messages SET path = ?, body = ? WHERE username = ? AND target_type = 'file-access' AND actor = ? AND read_at IS NULL")
+        .run(path, body, ADMIN_USER, req.user);
+    }
     return res.json({ ok: true, pending: true, request_id: pending.id });
   }
   const rr = db.prepare('INSERT INTO file_access_requests (username, path, status, created_at) VALUES (?, ?, ?, ?)')
     .run(req.user, path, 'pending', now);
   const requestId = Number(rr.lastInsertRowid);
   const title = '文件柜访问申请 · ' + req.user;
-  const body = req.user + ' 申请访问文件柜' + (path ? '（文件：' + path + '）' : '');
   const r = insertMessage({
     username: ADMIN_USER, category: 'system', actor: req.user,
     title, body, target_type: 'file-access', target_id: req.user,
