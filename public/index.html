@@ -146,9 +146,9 @@
         <div class="notif-foot"><button type="button" class="notif-viewall" @click="openMessages('all')">查看全部消息 →</button><span>{{ messageCounts.all?.total || 0 }} 条历史</span></div>
       </div>
 
-      <div v-show="banners.length && !notifOpen && view!=='messages'" class="nb-layer" :style="{ top: bannerTop }" aria-live="polite">
+      <div v-show="(banners.length || bannerQueue.length) && !notifOpen && view!=='messages'" class="nb-layer" :style="{ top: bannerTop }" aria-live="polite">
         <div v-for="b in banners" :key="b.key" class="nb-slot" :style="{ '--slot': b.slot }">
-          <article class="nb-card" :class="['nb-'+b.message.category, {paused:b.paused}]" @click="openBanner(b)" @mouseenter="pauseBanner(b)" @mouseleave="resumeBanner(b)" @focusin="pauseBanner(b)" @focusout="resumeBanner(b)">
+          <article class="nb-card" :class="['nb-'+b.message.category, {paused:b.paused}]" tabindex="0" role="button" @click="openBanner(b)" @keydown.enter.prevent="openBanner(b)" @keydown.space.prevent="openBanner(b)" @mouseenter="pauseBanner(b)" @mouseleave="resumeBanner(b)" @focusin="pauseBanner(b)" @focusout="resumeBanner(b)">
             <div class="nb-icon" :class="'nb-icon-'+b.message.category">
               <svg v-if="b.message.category==='file'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 7h6l2 2h8v10H4z"/><path d="M4 11h16"/></svg>
               <svg v-else-if="b.message.category==='announcement'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
@@ -166,6 +166,11 @@
             </div>
             <div class="nb-progress"><i :style="{ animationDuration: '8000ms', animationPlayState: b.paused ? 'paused' : 'running' }"></i></div>
           </article>
+        </div>
+        <div v-if="bannerQueue.length" class="nb-slot nb-more-slot" :style="{ '--slot': banners.length }">
+          <button type="button" class="nb-more" @click="openMessages('all')">
+            <span>还有 {{ bannerQueue.length }} 条新消息</span><b>查看消息中心 →</b>
+          </button>
         </div>
       </div>
 
@@ -1563,6 +1568,6 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261204z1"></script>
+<script src="/app.js?v=20261204z2"></script>
 </body>
 </html>

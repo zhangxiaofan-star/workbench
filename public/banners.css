@@ -123,12 +123,32 @@ html.light .nb-kind-announcement{color:#a16207;background:rgba(251,191,36,.12);b
 html.light .nb-kind-system{color:#547086;background:rgba(13,34,51,.05);border-color:rgba(13,34,51,.08)}
 html.light .nb-open{color:#0369a1}
 
+.nb-more-slot{pointer-events:auto}
+.nb-more{
+  display:flex;align-items:center;gap:10px;width:100%;height:46px;padding:0 15px;
+  border-radius:16px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(17,36,51,.94);
+  -webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);
+  box-shadow:0 18px 44px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.10);
+  color:#a9c0d0;font:inherit;font-size:10px;text-align:left;cursor:pointer;
+  transition:background .16s ease,border-color .16s ease,box-shadow .16s ease;
+  animation:nbMoreIn .3s ease both;
+}
+.nb-more:hover{background:rgba(25,50,70,.98);border-color:rgba(125,211,252,.24);box-shadow:0 22px 50px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.14)}
+.nb-more b{margin-left:auto;color:#7dd3fc;font-size:9px;font-weight:600;white-space:nowrap}
+html.light .nb-more{background:rgba(255,255,255,.94);border-color:rgba(255,255,255,.98);color:#547086;box-shadow:0 18px 44px rgba(15,60,90,.16),inset 0 1px 0 #fff}
+html.light .nb-more:hover{background:#fff;border-color:#bae6fd;box-shadow:0 22px 50px rgba(15,60,90,.20),inset 0 1px 0 #fff}
+html.light .nb-more b{color:#0369a1}
+.nb-card:focus-visible{outline:none;border-color:rgba(125,211,252,.44);box-shadow:0 30px 68px rgba(0,0,0,.40),0 0 0 3px rgba(56,189,248,.16),inset 0 1px 0 rgba(255,255,255,.16)}
+html.light .nb-card:focus-visible{border-color:#7dd3fc;box-shadow:0 30px 68px rgba(15,60,90,.22),0 0 0 3px rgba(56,189,248,.16),inset 0 1px 0 #fff}
+
 @keyframes nbIn{
   0%{opacity:0;transform:translate3d(calc(100% + 42px),0,0) scale(.94);filter:blur(7px)}
   62%{opacity:1;filter:blur(0)}
   100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}
 }
 @keyframes nbDrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes nbMoreIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 @media (prefers-reduced-motion: reduce){
   .nb-card{animation:none}

@@ -138,6 +138,7 @@ const app = createApp({
       banners: [],
       bannerQueue: [],
       bannerPumping: false,
+      bannerTabId: 'wb-' + Math.random().toString(36).slice(2) + Date.now().toString(36),
       mcMessages: [],
       mcSelected: null,
       mcTicket: null,
@@ -725,10 +726,7 @@ const app = createApp({
       await this.loadAnnouncement();
       await this.loadNotifications();
       this.connectNotificationStream();
-      if (!this.notifInitialized) {
-        this.notifInitialized = true;
-        if (this.messageUnread) setTimeout(() => { this.notifOpen = true; }, 450);
-      }
+      this.notifInitialized = true;
     },
     async loadTemplates() {
       if (!this.projectId) {
@@ -930,7 +928,10 @@ const app = createApp({
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         });
-        es.addEventListener('message-read', async () => {
+        es.addEventListener('message-read', async (ev) => {
+          let data = {};
+          try { data = JSON.parse(ev.data || '{}'); } catch {}
+          this.applyBannerRead(data);
           await this.loadNotifications(true);
           if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
         });
@@ -1004,15 +1005,62 @@ const app = createApp({
       this.bannerPumping = false;
     },
     queueBanner(message) {
+      if (!this.user) return;
       if (!message || !message.id) return;
       if (message.category === 'announcement') return;
       if (message.read_at) return;
       if (this.notifOpen || this.view === 'messages') return;
       if (this.banners.some((b) => b.message.id === message.id)) return;
       if (this.bannerQueue.some((m) => m.id === message.id)) return;
+      const enqueue = () => {
+        if (this.notifOpen || this.view === 'messages') return;
+        if (this.banners.some((b) => b.message.id === message.id)) return;
+        if (this.bannerQueue.some((m) => m.id === message.id)) return;
+        if (!this.claimBanner(message.id)) return;
+        this.enqueueBanner(message);
+      };
+      // 多个标签页同时收到同一条 SSE：优先让当前聚焦的标签弹，其余标签延时后让位
+      if (document.hasFocus()) enqueue();
+      else setTimeout(enqueue, 260);
+    },
+    claimBanner(id) {
+      try {
+        const key = 'wb_banner_claim_' + (this.user || '') + '_' + id;
+        const now = Date.now();
+        const prev = localStorage.getItem(key) || '';
+        const [owner, ts] = prev.split('|');
+        if (owner && owner !== this.bannerTabId && now - Number(ts || 0) < 60000) return false;
+        localStorage.setItem(key, this.bannerTabId + '|' + now);
+        if (Math.random() < 0.08) {
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (!k || !k.startsWith('wb_banner_claim_')) continue;
+            const [, t] = String(localStorage.getItem(k) || '').split('|');
+            if (now - Number(t || 0) > 120000) localStorage.removeItem(k);
+          }
+        }
+        const check = localStorage.getItem(key) || '';
+        return check.startsWith(this.bannerTabId + '|');
+      } catch { return true; }
+    },
+    enqueueBanner(message) {
       if (this.bannerQueue.length >= 12) this.bannerQueue.shift();
       this.bannerQueue.push(message);
       this.pumpBanners();
+    },
+    removeBannerMessage(id) {
+      this.bannerQueue = this.bannerQueue.filter((m) => m.id !== id);
+      for (const b of [...this.banners]) if (b.message.id === id) this.removeBanner(b);
+    },
+    removeBannersCategory(category) {
+      this.bannerQueue = this.bannerQueue.filter((m) => m.category !== category);
+      for (const b of [...this.banners]) if (b.message.category === category) this.removeBanner(b);
+    },
+    applyBannerRead(data) {
+      if (!data) return;
+      if (data.all && (!data.category || data.category === 'all')) this.clearBanners();
+      else if (data.all) this.removeBannersCategory(data.category);
+      else if (data.id) this.removeBannerMessage(Number(data.id));
     },
     pumpBanners() {
       if (this.bannerPumping || !this.bannerQueue.length) return;
@@ -1110,6 +1158,7 @@ const app = createApp({
     },
     async openMessages(category = 'all') {
       if (this.view !== 'messages') this.messageReturnView = this.view;
+      this.clearBanners();
       this.view = 'messages';
       this.notifOpen = false;
       this.messageCategory = category;
