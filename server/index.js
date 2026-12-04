@@ -2452,7 +2452,7 @@ app.patch('/api/tickets/:id/status', (req, res) => {
   const status = String(req.body?.status || '');
   if (!Object.prototype.hasOwnProperty.call(STATUS_LABELS, status)) return res.status(400).json({ error: '状态不合法' });
   if (status === row.status) return res.json(ticketView(row));
-  const transitionError = statusTransitionError(row, req.user, status);
+  const transitionError = isProjectAdminUser(row.project_id, req.user) ? null : statusTransitionError(row, req.user, status);
   if (transitionError) return res.status(403).json({ error: transitionError });
   const note = String(req.body?.note || '').trim().slice(0, 500);
   const old = row.status;

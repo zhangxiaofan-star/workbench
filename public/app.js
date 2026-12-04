@@ -2716,6 +2716,7 @@ const app = createApp({
     statusOptionsFor(t) {
       const all = this.statusUiOptions;
       if (!t) return all;
+      if (this.isProjectAdminRole()) return all;
       const s = t.status || 'rework_2';
       const proposer = this.isTicketProposer(t);
       const assignee = this.isTicketAssignee(t);
