@@ -1,0 +1,47 @@
+/* ---------- 液态玻璃 Tab 指示器 ---------- */
+[data-lqtabs]{position:relative}
+[data-lqtabs] .lqt-btn{position:relative;z-index:1}
+/* 药丸接管选中态视觉：原选中背景/边框/阴影让位给滑动药丸 */
+[data-lqtabs] .on{background:none!important;box-shadow:none!important;border-color:transparent!important}
+
+.lqt-box{position:absolute;top:0;left:0;z-index:0;pointer-events:none}
+.lqt-pill{
+  position:absolute;inset:auto;top:0;left:0;
+  border-radius:10px;overflow:hidden;
+  background:linear-gradient(165deg,rgba(255,255,255,.96) 0%,rgba(243,251,255,.80) 48%,rgba(233,247,255,.90) 100%);
+  border:1px solid rgba(255,255,255,.98);
+  box-shadow:
+    0 10px 26px rgba(15,60,90,.18),
+    0 2px 6px rgba(15,60,90,.08),
+    inset 0 1px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(200,235,255,.45);
+  -webkit-backdrop-filter:blur(8px) saturate(180%);
+  backdrop-filter:blur(8px) saturate(180%);
+  will-change:transform,width,height;
+}
+.lqt-sheen{
+  position:absolute;top:-30%;bottom:-30%;width:34%;left:-45%;
+  background:linear-gradient(105deg,transparent 10%,rgba(255,255,255,.65) 50%,transparent 92%);
+  transform:rotate(6deg) translateX(-30px);opacity:0;pointer-events:none;
+}
+.lqt-box.moving .lqt-sheen{animation:lqtSheen .6s ease}
+@keyframes lqtSheen{0%{opacity:0;transform:rotate(6deg) translateX(-30px)}35%{opacity:.9}100%{opacity:0;transform:rotate(6deg) translateX(110px)}}
+.lqt-ghost{
+  position:absolute;top:0;left:0;border-radius:10px;opacity:0;
+  background:rgba(56,189,248,.10);
+  border:1px dashed rgba(56,189,248,.32);
+  transition:opacity .2s ease;pointer-events:none;
+}
+.lqt-ghost.show{opacity:1}
+
+html.dark .lqt-pill{
+  background:linear-gradient(165deg,rgba(50,60,72,.95) 0%,rgba(36,46,58,.8) 48%,rgba(28,38,50,.9) 100%);
+  border-color:rgba(255,255,255,.15);
+  box-shadow:0 12px 30px rgba(0,0,0,.48),0 2px 8px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.13),inset 0 -1px 0 rgba(255,255,255,.04);
+}
+html.dark .lqt-sheen{background:linear-gradient(105deg,transparent 10%,rgba(255,255,255,.22) 50%,transparent 92%)}
+html.dark .lqt-ghost{background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.28)}
+
+@media (prefers-reduced-motion: reduce){
+  .lqt-box.moving .lqt-sheen{animation:none}
+}

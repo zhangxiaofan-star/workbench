@@ -15,7 +15,8 @@
 <link rel="stylesheet" href="/custom.css?v=20261202y12">
 <link rel="stylesheet" href="/messages.css?v=20261204m1">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
-<link rel="stylesheet" href="/liquid-ui.css?v=20261204l4">
+<link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
+<link rel="stylesheet" href="/liquid-tabs.css?v=20261204t1">
 <link rel="stylesheet" href="/banners.css?v=20261204b2">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
@@ -47,7 +48,7 @@
         <div><div class="brand-name">研发工作台</div><div class="brand-sub">R&amp;D WORKBENCH</div></div>
       </div>
       <div class="b-status"><i></i>Gogs 已连接 · {{ enabledProjects.length }} 个仓库</div>
-      <div class="b-tiles">
+      <div class="b-tiles" data-lqtabs data-lqtabs-sel=".b-tile">
         <button type="button" class="b-tile" :class="{on:view==='profile'}" @click="openProfile">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
           <span>个人主页</span>
@@ -104,7 +105,7 @@
             <div class="tc-project-line">
               <b>{{ currentProject?.name || '未选择项目' }}</b>
               <span class="tc-live"><i></i>Gogs 已连接</span>
-              <div class="projecttabs">
+              <div class="projecttabs" data-lqtabs data-lqtabs-sel="button">
                 <button type="button" :class="{on: view==='tickets'}" @click="switchProjectView('tickets')">工单</button>
                 <button type="button" :class="{on: view==='schedule'}" @click="switchProjectView('schedule')">日程</button>
               </div>
@@ -194,7 +195,7 @@
                 <span class="tplbar-desc" :title="templateInfo?.description">{{ templateInfo?.description }}</span>
               </div>
               <div class="ticketbar-sep"></div>
-              <div class="tabs"><div v-for="tab in statusTabs" :key="tab.key" class="tab" :class="{on: statusTab===tab.key}" @click="setStatusTab(tab.key)">{{ tab.label }}<span class="tabcount">{{ tabCount(tab.key) }}</span></div></div>
+              <div class="tabs" data-lqtabs data-lqtabs-sel=".tab"><div v-for="tab in statusTabs" :key="tab.key" class="tab" :class="{on: statusTab===tab.key}" @click="setStatusTab(tab.key)">{{ tab.label }}<span class="tabcount">{{ tabCount(tab.key) }}</span></div></div>
               <div class="grow"></div>
               <button class="linkbtn" @click="openColumnSettings">列设置</button>
               <button v-if="canManageTemplates" class="linkbtn" @click="openTemplates">管理模板</button>
@@ -625,7 +626,7 @@
             </div>
           </div>
           <div class="mc-shell glass">
-            <aside class="mc-rail">
+            <aside class="mc-rail" data-lqtabs data-lqtabs-v data-lqtabs-sel=".mc-cat">
               <div class="mc-rail-title">分类</div>
               <button v-for="tab in messageTabs" :key="tab.key" type="button" class="mc-cat" :class="{on:messageCategory===tab.key}" @click="switchMessageCategory(tab.key)">
                 <span class="mc-catdot" :class="'mc-dot-'+tab.key"></span>
@@ -862,7 +863,7 @@
 
         <section v-if="view==='profile'" class="screen on">
           <div class="pagehead"><div><div class="ptitle">个人主页</div><div class="psub">我的待办 · 账号与安全 · 姓名显示 · 下载设置 · 项目权限</div></div></div>
-          <div class="profile-tabs glass">
+          <div class="profile-tabs glass" data-lqtabs data-lqtabs-sel=".profile-tab">
             <button type="button" class="profile-tab" :class="{on: profileTab==='todo'}" @click="profileTab='todo'">我的待办<span class="ptabcount">{{ todos.length }}</span></button>
             <button type="button" class="profile-tab" :class="{on: profileTab==='account'}" @click="profileTab='account'">账号与安全</button>
             <button type="button" class="profile-tab" :class="{on: profileTab==='download'}" @click="profileTab='download'">下载设置</button>
@@ -1070,7 +1071,7 @@
             <div class="admin-kpi glass"><span class="k">审计日志</span><b>{{ auditTotal }}</b><em>全部留痕</em></div>
           </div>
 
-          <div class="admin-dock glass">
+          <div class="admin-dock glass" data-lqtabs data-lqtabs-sel=".admin-tab">
             <button type="button" class="admin-tab" :class="{on:adminTab==='projects'}" @click="adminTab='projects'">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h6l2 2h10v10H3z"/></svg>项目<span class="admin-tab-n">{{ projects.length }}</span>
             </button>
@@ -1631,7 +1632,8 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/liquid-ui.js?v=20261204l4"></script>
+<script src="/liquid-ui.js?v=20261204l5"></script>
 <script src="/app.js?v=20261204z9"></script>
+<script src="/liquid-tabs.js?v=20261204t2"></script>
 </body>
 </html>

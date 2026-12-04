@@ -8,7 +8,7 @@
   // 磁吸只用于独立的按钮/标签类控件；表格与下拉容器内一律不启用
   // （行内小控件多，且 translate 后 getBoundingClientRect 反馈循环会造成抖动）
   const SELECTOR = '.btn, .b-tile, .iconbtn, .profile-tab, .admin-tab, .mc-cat, .msg-tab, .notif-viewall, .detail-anchornav button, .uiselect-option, .uicombo-option, .assignee-chip, .assignpick, .amitem, .b-pill, .b-ghead, .pitem, .nitem, .sched-pickrow, .sched-personoption';
-  const SKIP = '.nb-card, .notif-card, .assignmenu, .mc-detail, .ticket-table, .minitable, .audittable, .sched-listtable, .ticketrows';
+  const SKIP = '.nb-card, .notif-card, .assignmenu, .mc-detail, .ticket-table, .minitable, .audittable, .sched-listtable, .ticketrows, [data-lqtabs]';
   let active = null;
   let baseRect = null;
 
