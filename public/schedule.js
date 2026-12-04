@@ -427,10 +427,10 @@
       },
       schedulePeopleText(task) {
         const list = task && task.assignees ? task.assignees : [];
-        return list.length ? list.join(' / ') : '未分配人员';
+        return list.length ? list.map((u) => this.dn(u)).join(' / ') : '未分配人员';
       },
       scheduleInitial(name) {
-        return String(name || '?').slice(0, 1).toUpperCase();
+        return name ? this.dnInitial(name) : '?';
       },
       scheduleTaskDuration(task) {
         const days = daysBetween(parseDate(task.start_date), parseDate(task.end_date)) + 1;

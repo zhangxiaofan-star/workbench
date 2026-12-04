@@ -144,6 +144,16 @@ const app = createApp({
       bannerQueue: [],
       bannerPumping: false,
       bannerTabId: 'wb-' + Math.random().toString(36).slice(2) + Date.now().toString(36),
+      displayNames: {},
+      myDisplayName: '',
+      nameForm: '',
+      nameUsers: [],
+      nameDraft: {},
+      nameLoading: false,
+      nameSaving: false,
+      nameMsg: '',
+      nameMsgOk: true,
+      nameSearch: '',
       mcMessages: [],
       mcSelected: null,
       mcTicket: null,
@@ -342,6 +352,15 @@ const app = createApp({
     currentMessageTab() {
       return this.messageTabs.find((t) => t.key === this.messageCategory) || this.messageTabs[1];
     },
+    filteredNameUsers() {
+      const q = String(this.nameSearch || '').trim().toLowerCase();
+      if (!q) return this.nameUsers;
+      return this.nameUsers.filter((u) => {
+        return String(u.username || '').toLowerCase().includes(q)
+          || String(u.display_name || '').toLowerCase().includes(q)
+          || String(u.email || '').toLowerCase().includes(q);
+      });
+    },
     messageGroups() {
       const groups = [];
       let current = null;
@@ -371,7 +390,7 @@ const app = createApp({
     },
     drawerAssigneeOptions() {
       const names = new Set([this.user, this.ticketDrawer?.assignee, ...this.assignMembers.map((m) => m.username)]);
-      return [{ value: '', label: '未指派' }].concat(Array.from(names).filter(Boolean).map((n) => ({ value: n, label: n })));
+      return [{ value: '', label: '未指派' }].concat(Array.from(names).filter(Boolean).map((n) => ({ value: n, label: this.dn(n), desc: this.dn(n) === n ? '' : n })));
     },
     hasFilters() {
       return !!this.assigneeFilter || Object.values(this.filters).some((v) => v !== '' && v != null);
@@ -379,12 +398,12 @@ const app = createApp({
     assigneeFilterOptions() {
       const roleName = { admin: '管理', write: '读写', read: '只读' };
       const options = [{ value: '', label: '全部指派人' }];
-      if (this.user) options.push({ value: this.user, label: '我的任务 · ' + this.user, desc: '只看指派给我' });
+      if (this.user) options.push({ value: this.user, label: '我的任务 · ' + this.dn(this.user), desc: this.user + ' · 只看指派给我' });
       options.push({ value: '__unassigned__', label: '未指派', desc: '还没有指派人' });
       const names = new Set([this.assigneeFilter, ...this.assignMembers.map((m) => m.username)].filter((n) => n && n !== this.user && n !== '__unassigned__'));
       for (const n of names) {
         const m = this.assignMembers.find((x) => x.username === n);
-        options.push({ value: n, label: n, desc: m ? (roleName[m.role] || m.role) : '' });
+        options.push({ value: n, label: this.dn(n), desc: (this.dn(n) === n ? '' : n + ' · ') + (m ? (roleName[m.role] || m.role) : '') });
       }
       return options;
     },
@@ -437,13 +456,13 @@ const app = createApp({
     templateAssigneeOptions() {
       const roleName = { admin: '管理', write: '读写', read: '只读' };
       return [{ value: '', label: '创建人（跟随上传者）', desc: '移除模板默认指派' }].concat(
-        this.assignMembers.map((m) => ({ value: m.username, label: m.username, desc: roleName[m.role] || m.role }))
+        this.assignMembers.map((m) => ({ value: m.username, label: this.dn(m.username), desc: m.username + ' · ' + (roleName[m.role] || m.role) }))
       );
     },
     templateProposerOptions() {
       const roleName = { admin: '管理', write: '读写', read: '只读' };
       return [{ value: '', label: '创建人（跟随上传者）', desc: '移除模板默认提出人' }].concat(
-        this.assignMembers.map((m) => ({ value: m.username, label: m.username, desc: roleName[m.role] || m.role }))
+        this.assignMembers.map((m) => ({ value: m.username, label: this.dn(m.username), desc: m.username + ' · ' + (roleName[m.role] || m.role) }))
       );
     },
     uploadProposerOptions() {
@@ -451,7 +470,7 @@ const app = createApp({
       const names = new Set([this.user, this.uploadProposer, ...this.assignMembers.map((m) => m.username)].filter(Boolean));
       return Array.from(names).map((n) => {
         const m = this.assignMembers.find((x) => x.username === n);
-        return { value: n, label: n, desc: m ? (roleName[m.role] || m.role) : '' };
+        return { value: n, label: this.dn(n), desc: (this.dn(n) === n ? '' : n + ' · ') + (m ? (roleName[m.role] || m.role) : '') };
       });
     },
     uploadAssigneeOptions() {
@@ -459,7 +478,7 @@ const app = createApp({
       const names = new Set([this.user, this.uploadAssignee, ...this.assignMembers.map((m) => m.username)].filter(Boolean));
       return [{ value: '', label: '模板默认 / 创建人', desc: '不额外指定' }].concat(Array.from(names).map((n) => {
         const m = this.assignMembers.find((x) => x.username === n);
-        return { value: n, label: n, desc: m ? (roleName[m.role] || m.role) : '' };
+        return { value: n, label: this.dn(n), desc: (this.dn(n) === n ? '' : n + ' · ') + (m ? (roleName[m.role] || m.role) : '') };
       }));
     },
     drawerProposerOptions() {
@@ -467,7 +486,7 @@ const app = createApp({
       const names = new Set([this.user, this.ticketDrawer?.proposer, this.detail?.proposer, ...this.assignMembers.map((m) => m.username)].filter(Boolean));
       return Array.from(names).map((n) => {
         const m = this.assignMembers.find((x) => x.username === n);
-        return { value: n, label: n, desc: m ? (roleName[m.role] || m.role) : '' };
+        return { value: n, label: this.dn(n), desc: (this.dn(n) === n ? '' : n + ' · ') + (m ? (roleName[m.role] || m.role) : '') };
       });
     },
     reworkLevelOptions() {
@@ -535,12 +554,14 @@ const app = createApp({
         { value: 'template.delete', label: '删除模板' },
         { value: 'schedule.create', label: '新建日程任务' },
         { value: 'announcement.publish', label: '发布公告' },
+        { value: 'display_name.self', label: '修改自己的显示名' },
+        { value: 'display_name.update', label: '维护姓名映射' },
         { value: 'schedule.update', label: '修改日程任务' },
         { value: 'schedule.delete', label: '删除日程任务' },
       ];
     },
     gogsUserOptions() {
-      return this.availableGogsUsers.map((u) => ({ value: u.username, label: u.username, desc: u.email || '' }));
+      return this.availableGogsUsers.map((u) => ({ value: u.username, label: this.dn(u.username), desc: u.username + (u.email ? ' · ' + u.email : '') }));
     },
     filePerms() {
       return this.cabinetPerms;
@@ -724,6 +745,7 @@ const app = createApp({
         this.projectId = enabled.length ? enabled[0].id : null;
       }
       this.profile = await this.api('/api/me/profile');
+      this.applyDisplayNames(this.profile?.display_names || {}, true);
       this.loadAssignMembers();
       this.membersProjectId = this.projectId;
       await this.loadCabinetPerms();
@@ -907,6 +929,110 @@ const app = createApp({
       const md = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
       return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}-${md}`;
     },
+    applyDisplayNames(names, resetForm = false) {
+      this.displayNames = names || {};
+      this.myDisplayName = this.displayNames[this.user] || '';
+      if (resetForm || !this.nameForm) this.nameForm = this.myDisplayName;
+    },
+    dn(username) {
+      if (!username) return '';
+      return this.displayNames[username] || username;
+    },
+    dnInitial(username) {
+      const name = this.dn(username);
+      return name ? Array.from(name)[0].toUpperCase() : '?';
+    },
+    dnLabel(username) {
+      const name = this.dn(username);
+      return name === username ? username : name + ' · ' + username;
+    },
+    msgText(text, actor) {
+      const value = String(text || '');
+      if (!actor || !value.startsWith(actor + ' ')) return value;
+      const name = this.dn(actor);
+      return name === actor ? value : name + value.slice(actor.length);
+    },
+    async openNameTab() {
+      this.profileTab = 'names';
+      this.nameMsg = '';
+      if (this.profile?.is_admin) await this.loadNameUsers();
+    },
+    async loadNameUsers() {
+      this.nameLoading = true;
+      try {
+        const res = await this.api('/api/admin/display-names');
+        this.nameUsers = res.items || [];
+        this.applyDisplayNames(res.names || {}, false);
+        const drafts = {};
+        for (const u of this.nameUsers) drafts[u.username] = u.display_name || '';
+        this.nameDraft = drafts;
+      } catch (e) {
+        this.nameMsg = e.message;
+        this.nameMsgOk = false;
+      } finally {
+        this.nameLoading = false;
+      }
+    },
+    async saveMyName() {
+      this.nameSaving = true;
+      this.nameMsg = '';
+      try {
+        const res = await this.api('/api/me/display-name', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ display_name: this.nameForm }),
+        });
+        this.applyDisplayNames(res.names || {}, false);
+        this.nameForm = this.myDisplayName;
+        if (this.profile) this.profile.display_name = this.myDisplayName;
+        if (this.nameUsers.length) {
+          const row = this.nameUsers.find((u) => u.username === this.user);
+          if (row) row.display_name = this.myDisplayName;
+          this.nameDraft[this.user] = this.myDisplayName;
+        }
+        this.nameMsg = this.myDisplayName ? '显示名已更新，全站优先显示这个名称' : '已清除显示名，恢复显示 Gogs 用户名';
+        this.nameMsgOk = true;
+        this.toastMsg('显示名已保存');
+      } catch (e) {
+        this.nameMsg = e.message;
+        this.nameMsgOk = false;
+      } finally {
+        this.nameSaving = false;
+      }
+    },
+    async saveNameMappings(list, successText) {
+      this.nameSaving = true;
+      this.nameMsg = '';
+      try {
+        const res = await this.api('/api/admin/display-names', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ names: list }),
+        });
+        this.applyDisplayNames(res.names || {}, false);
+        for (const u of this.nameUsers) {
+          if (Object.prototype.hasOwnProperty.call(this.nameDraft, u.username)) u.display_name = this.nameDraft[u.username] || '';
+        }
+        const mine = this.nameUsers.find((u) => u.username === this.user);
+        if (mine) this.nameForm = mine.display_name || '';
+        this.nameMsg = successText;
+        this.nameMsgOk = true;
+        this.toastMsg('姓名映射已保存');
+      } catch (e) {
+        this.nameMsg = e.message;
+        this.nameMsgOk = false;
+      } finally {
+        this.nameSaving = false;
+      }
+    },
+    async saveUserName(u) {
+      if (!u) return;
+      const name = String(this.nameDraft[u.username] || '').trim();
+      await this.saveNameMappings([{ username: u.username, display_name: name }], `已保存 ${u.username} 的显示名`);
+    },
+    async saveAllNames() {
+      if (!this.nameUsers.length) return;
+      const list = this.nameUsers.map((u) => ({ username: u.username, display_name: String(this.nameDraft[u.username] || '').trim() }));
+      await this.saveNameMappings(list, `已保存 ${list.length} 个用户的姓名映射`);
+    },
     notifStatus(n) {
       return this.statusMeta(n.status);
     },
@@ -942,7 +1068,10 @@ const app = createApp({
           try { payload = JSON.parse(ev.data || '{}'); } catch {}
           await this.loadNotifications(true);
           if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
-          if (payload && payload.message) this.queueBanner(payload.message);
+          if (payload && payload.message) {
+            this.queueBanner(payload.message);
+            if (payload.message.target_type === 'file-access' && this.profile?.is_admin) this.loadFileRequests();
+          }
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         });
@@ -967,9 +1096,16 @@ const app = createApp({
         });
         es.addEventListener('file-request', async () => {
           await this.loadFileRequestStatus();
+          if (this.profile?.is_admin) await this.loadFileRequests();
         });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
+        es.addEventListener('names', async () => {
+          try {
+            const res = await this.api('/api/display-names');
+            this.applyDisplayNames(res.names || {}, false);
+          } catch {}
+        });
         es.onerror = () => {};
         this.notifSource = es;
       } catch {}
@@ -1431,7 +1567,7 @@ const app = createApp({
       await this.openDetail({ id: n.ticket_id });
     },
     assigneeInitial(name) {
-      return name ? name.slice(0, 1).toUpperCase() : '?';
+      return name ? this.dnInitial(name) : '?';
     },
     assigneeRole(name) {
       const m = this.assignMembers.find((x) => x.username === name);
@@ -1450,6 +1586,9 @@ const app = createApp({
       const list = Array.isArray(t.assignees) ? t.assignees.filter(Boolean) : [];
       if (t.assignee && !list.includes(t.assignee)) list.unshift(t.assignee);
       return list;
+    },
+    assigneeText(t) {
+      return this.assigneeList(t).map((u) => this.dn(u)).join('、');
     },
     openAssignEditor(t) {
       if (!t || !this.canWriteProject) return;
@@ -2657,7 +2796,10 @@ const app = createApp({
       this.view = 'profile';
       this.passwordForm = { old: '', new: '', confirm: '' };
       this.passwordMsg = '';
-      try { this.profile = await this.api('/api/me/profile'); } catch {}
+      try {
+        this.profile = await this.api('/api/me/profile');
+        this.applyDisplayNames(this.profile?.display_names || {}, true);
+      } catch {}
       await this.loadTodos();
     },
     async changePassword() {
@@ -3405,6 +3547,8 @@ const app = createApp({
         'template.delete': '删除模板',
         'schedule.create': '新建日程任务',
         'announcement.publish': '发布公告',
+        'display_name.self': '修改显示名',
+        'display_name.update': '维护姓名映射',
         'schedule.update': '修改日程任务',
         'schedule.delete': '删除日程任务',
       }[action] || action;

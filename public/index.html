@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
 <link rel="stylesheet" href="/custom.css?v=20261202y10">
 <link rel="stylesheet" href="/messages.css?v=20261204m1">
+<link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/banners.css?v=20261204b2">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
@@ -71,8 +72,8 @@
       <div class="navmain b-navmain">
         <div v-for="g in projectGroups" :key="g.owner" class="b-group">
           <button type="button" class="b-ghead" :class="{self:g.owner===user, folded:isOwnerCollapsed(g.owner)}" title="Gogs 创建人 / 仓库所有者" :aria-expanded="!isOwnerCollapsed(g.owner)" @click="toggleOwner(g.owner)">
-            <span class="b-av">{{ g.owner.slice(0,1).toUpperCase() }}</span>
-            <span class="b-owner">{{ g.owner }}</span>
+            <span class="b-av">{{ dnInitial(g.owner) }}</span>
+            <span class="b-owner">{{ dn(g.owner) }}</span>
             <span class="b-gcount">{{ g.projects.length }}</span>
             <svg class="b-chev" :class="{open:!isOwnerCollapsed(g.owner)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
           </button>
@@ -85,8 +86,8 @@
       </div>
       <div class="railfoot b-foot">
         <div class="b-user" @click="openProfile">
-          <span class="avatar">{{ user.slice(0,1).toUpperCase() }}</span>
-          <div><div class="who">{{ user }}</div><div class="role">{{ profile?.is_admin ? '管理员' : '成员' }} · Gogs 账号</div></div>
+          <span class="avatar">{{ dnInitial(user) }}</span>
+          <div><div class="who">{{ dn(user) }}</div><div class="role">{{ profile?.is_admin ? '管理员' : '成员' }} · Gogs 账号</div></div>
           <button type="button" class="b-gear" @click.stop="openProfile" title="个人主页">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
           </button>
@@ -117,7 +118,7 @@
             <button v-if="view==='tickets' && canWriteProject" type="button" class="btn small primary" @click="openUpload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V7"/><path d="M7 12l5-5 5 5"/><path d="M4 20h16"/></svg>上传任务</button>
             <button v-if="view==='schedule' && scheduleWriteAllowed" type="button" class="btn small primary" @click="scheduleOpenCreate()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>新建任务</button>
           </div>
-        <div class="topr"><div class="iconbtn" title="切换主题" @click="toggleTheme" style="cursor:pointer"><svg v-if="theme==='dark'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg><svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg></div><div class="iconbtn bell" :class="{active:notifOpen || view==='messages',pulse:notifPulse}" title="消息" @click="toggleNotifications" style="cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span v-if="messageUnread" class="notif-badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></div><div class="iconbtn" title="退出" @click="logout" style="cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></div><div class="avatar" style="cursor:pointer" @click="openProfile">{{ user.slice(0,1).toUpperCase() }}</div></div>
+        <div class="topr"><div class="iconbtn" title="切换主题" @click="toggleTheme" style="cursor:pointer"><svg v-if="theme==='dark'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg><svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg></div><div class="iconbtn bell" :class="{active:notifOpen || view==='messages',pulse:notifPulse}" title="消息" @click="toggleNotifications" style="cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span v-if="messageUnread" class="notif-badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></div><div class="iconbtn" title="退出" @click="logout" style="cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></div><div class="avatar" style="cursor:pointer" @click="openProfile">{{ dnInitial(user) }}</div></div>
         </div>
       </div>
 
@@ -131,8 +132,8 @@
             <div class="appico" :class="'appico-'+n.category"></div>
             <div class="notif-body">
               <div class="notif-appline"><b>研发工作台</b><time>{{ notifTime(n.created_at) }}</time><button type="button" class="notif-x" title="标为已读" @click.stop="dismissNotification(n)">×</button></div>
-              <div class="notif-title">{{ n.title }}</div>
-              <div class="notif-copy">{{ n.body }}</div>
+              <div class="notif-title">{{ msgText(n.title, n.actor) }}</div>
+              <div class="notif-copy">{{ msgText(n.body, n.actor) }}</div>
               <div class="notif-meta"><span class="notif-st" :class="'st-'+n.category">{{ messageCategoryLabel(n.category) }}</span><span class="notif-path">{{ n.path }}</span></div>
               <div class="notif-actions" @click.stop>
                 <button type="button" :disabled="notifActionDisabled(n)" @click="openNotification(n)">{{ notifActionLabel(n) }}</button>
@@ -157,8 +158,8 @@
             </div>
             <div class="nb-body">
               <div class="nb-head"><b>研发工作台</b><span class="nb-dot"></span><span class="nb-now">现在</span><button type="button" class="nb-x" title="关闭" @click.stop="removeBanner(b)">×</button></div>
-              <div class="nb-title">{{ b.message.title }}</div>
-              <div class="nb-copy">{{ b.message.body || b.message.path || '有新消息' }}</div>
+              <div class="nb-title">{{ msgText(b.message.title, b.message.actor) }}</div>
+              <div class="nb-copy">{{ msgText(b.message.body, b.message.actor) || b.message.path || '有新消息' }}</div>
               <div class="nb-foot">
                 <span class="nb-kind" :class="'nb-kind-'+b.message.category">{{ messageCategoryLabel(b.message.category) }}</span>
                 <span v-if="b.message.path" class="nb-path">{{ b.message.path }}</span>
@@ -255,11 +256,11 @@
                           <div class="labelcell"><img v-if="latestIssue(t)?.images?.length" class="thumb" :src="latestIssue(t).images[0].url" alt=""><span v-else class="thumb-empty"></span><span class="lbl">{{ t.images.length }} 张</span></div>
                         </template>
                         <template v-else-if="col.kind==='proposer'">
-                          <div v-if="t.proposer" class="assigncell proposercell"><span class="assign-avatar proposer-avatar">{{ assigneeInitial(t.proposer) }}</span><span>{{ t.proposer }}</span></div>
+                          <div v-if="t.proposer" class="assigncell proposercell"><span class="assign-avatar proposer-avatar">{{ assigneeInitial(t.proposer) }}</span><span>{{ dn(t.proposer) }}</span></div>
                           <span v-else class="muted" style="font-size:10.5px">未设置</span>
                         </template>
                         <template v-else-if="col.kind==='assignee'">
-                          <div v-if="t.assignee" class="assigncell" :title="assigneeList(t).join('、')"><span class="assign-avatar">{{ assigneeInitial(t.assignee) }}</span><span>{{ t.assignee }}</span><span v-if="assigneeList(t).length > 1" class="assignee-more">+{{ assigneeList(t).length - 1 }}</span></div>
+                          <div v-if="t.assignee" class="assigncell" :title="assigneeText(t)"><span class="assign-avatar">{{ assigneeInitial(t.assignee) }}</span><span>{{ dn(t.assignee) }}</span><span v-if="assigneeList(t).length > 1" class="assignee-more">+{{ assigneeList(t).length - 1 }}</span></div>
                           <span v-else class="muted" style="font-size:10.5px">未指派</span>
                         </template>
                         <template v-else-if="col.kind==='status'">
@@ -353,7 +354,7 @@
                 <button type="button" v-for="m in scheduleMembers" :key="m.username" class="sched-pickrow member" :class="{on: scheduleAssigneeFilter.includes(m.username)}" @click="scheduleTogglePerson(m.username)">
                   <span class="sched-check"><svg v-if="scheduleAssigneeFilter.includes(m.username)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
                   <span class="sched-av">{{ scheduleInitial(m.username) }}</span>
-                  <span class="sched-pickmain"><b>{{ m.username }}</b><small>{{ m.role === 'admin' ? '项目管理员' : m.role === 'write' ? '可编辑' : '只读' }}</small></span>
+                  <span class="sched-pickmain"><b>{{ dn(m.username) }}</b><small>{{ m.role === 'admin' ? '项目管理员' : m.role === 'write' ? '可编辑' : '只读' }}</small></span>
                 </button>
                 <div v-if="!scheduleMembers.length" class="sched-menuempty">项目还没有成员</div>
               </div>
@@ -464,7 +465,7 @@
                   <h4>人员安排</h4>
                   <div class="sched-prow" v-for="p in schedulePeopleStats" :key="p.username">
                     <span class="sched-av">{{ scheduleInitial(p.username) }}</span>
-                    <b>{{ p.username }}</b>
+                    <b>{{ dn(p.username) }}</b>
                     <span class="sched-pbar"><i :style="{width:p.pct+'%'}"></i></span>
                     <small>{{ p.count }} 项</small>
                   </div>
@@ -501,7 +502,7 @@
                   <div class="sd-section">
                     <h4>人员</h4>
                     <div class="sd-people">
-                      <span v-for="m in scheduleDetailPeople" :key="m.username" class="sd-person"><span class="sched-av">{{ scheduleInitial(m.username) }}</span>{{ m.username }}</span>
+                      <span v-for="m in scheduleDetailPeople" :key="m.username" class="sd-person"><span class="sched-av">{{ scheduleInitial(m.username) }}</span>{{ dn(m.username) }}</span>
                       <span v-if="!scheduleDetailPeople.length" class="sd-emptytext">未分配人员</span>
                     </div>
                   </div>
@@ -525,7 +526,7 @@
                     <h4>项目信息</h4>
                     <div class="sd-kv">
                       <span>所属项目</span><b>{{ currentProject?.name }}</b>
-                      <span>创建人</span><b>{{ scheduleActiveTask.created_by || '-' }}</b>
+                      <span>创建人</span><b>{{ dn(scheduleActiveTask.created_by) || '-' }}</b>
                       <span>更新时间</span><b>{{ timeText(scheduleActiveTask.updated_at) }}</b>
                     </div>
                   </div>
@@ -549,13 +550,13 @@
                   <div class="sd-field">
                     <label>人员</label>
                     <div class="sd-peoplepick">
-                      <span v-for="m in scheduleFormSelected" :key="m.username" class="sd-personchip"><span class="sched-av">{{ scheduleInitial(m.username) }}</span>{{ m.username }}<button type="button" @click="scheduleToggleFormPerson(m.username)">×</button></span>
+                      <span v-for="m in scheduleFormSelected" :key="m.username" class="sd-personchip"><span class="sched-av">{{ scheduleInitial(m.username) }}</span>{{ dn(m.username) }}<button type="button" @click="scheduleToggleFormPerson(m.username)">×</button></span>
                       <button v-if="scheduleFormAssignable.length" type="button" class="sd-addperson" @click="schedulePersonPickerOpen = !schedulePersonPickerOpen">+ 添加人员</button>
                       <span v-if="!scheduleMembers.length" class="sd-emptytext">项目还没有成员</span>
                     </div>
                     <div v-if="schedulePersonPickerOpen" class="sd-personlist">
                       <div class="sd-personlisthead"><b>选择项目成员</b><button type="button" @click="schedulePersonPickerOpen=false">收起</button></div>
-                      <button type="button" v-for="m in scheduleFormAssignable" :key="m.username" class="sd-personoption" @click="scheduleToggleFormPerson(m.username)"><span class="sched-av">{{ scheduleInitial(m.username) }}</span><span>{{ m.username }}</span><small>{{ m.role === 'admin' ? '项目管理员' : m.role === 'write' ? '可编辑' : '只读' }}</small><b>+</b></button>
+                      <button type="button" v-for="m in scheduleFormAssignable" :key="m.username" class="sd-personoption" @click="scheduleToggleFormPerson(m.username)"><span class="sched-av">{{ scheduleInitial(m.username) }}</span><span>{{ dn(m.username) }}</span><small>{{ m.role === 'admin' ? '项目管理员' : m.role === 'write' ? '可编辑' : '只读' }}</small><b>+</b></button>
                       <div v-if="!scheduleFormAssignable.length" class="sd-emptytext">所有成员都已添加</div>
                     </div>
                   </div>
@@ -651,7 +652,7 @@
                   <div class="mc-date">{{ g.label }}</div>
                   <button v-for="m in g.items" :key="m.id" type="button" class="mc-row" :class="{on:mcSelected && mcSelected.id===m.id, read:m.read_at}" @click="selectMessage(m)">
                     <span class="mc-rowico" :class="'mc-ico-'+m.category"></span>
-                    <span class="mc-rowmain"><b>{{ m.title }}</b><small>{{ m.body || m.path || '无详细内容' }}</small></span>
+                    <span class="mc-rowmain"><b>{{ msgText(m.title, m.actor) }}</b><small>{{ msgText(m.body, m.actor) || m.path || '无详细内容' }}</small></span>
                     <span class="mc-rowmeta"><time>{{ notifTime(m.created_at) }}</time><i v-if="!m.read_at"></i></span>
                   </button>
                 </template>
@@ -671,16 +672,16 @@
                   <div><div class="mc-detailkind">{{ messageCategoryLabel(mcSelected.category) }}</div><div class="mc-detailtime">{{ notifTime(mcSelected.created_at) }}</div></div>
                   <button type="button" class="mc-x" title="关闭详情" @click="mcSelected=null; mcTicket=null">×</button>
                 </div>
-                <h3>{{ mcSelected.title }}</h3>
-                <div class="mc-detailbody">{{ mcSelected.body || '这条消息没有附加说明。' }}</div>
+                <h3>{{ msgText(mcSelected.title, mcSelected.actor) }}</h3>
+                <div class="mc-detailbody">{{ msgText(mcSelected.body, mcSelected.actor) || '这条消息没有附加说明。' }}</div>
                 <div class="mc-facts">
-                  <div><span>来源</span><b>{{ mcSelected.actor || '系统' }}</b></div>
+                  <div><span>来源</span><b>{{ dn(mcSelected.actor) || '系统' }}</b></div>
                   <div><span>分类</span><b>{{ messageCategoryLabel(mcSelected.category) }}</b></div>
                   <div v-if="mcSelected.path"><span>路径</span><b class="mono">{{ mcSelected.path }}</b></div>
                   <div v-if="mcSelected.ticket_id"><span>工单</span><b>#T-{{ String(mcSelected.ticket_id).padStart(3,'0') }}</b></div>
                   <div v-if="mcTicket"><span>状态</span><b>{{ statusMeta(mcTicket.status).label }}</b></div>
-                  <div v-if="mcTicket?.assignee"><span>指派人</span><b>{{ mcTicket.assignee }}</b></div>
-                  <div v-if="mcTicket?.proposer"><span>提出人</span><b>{{ mcTicket.proposer }}</b></div>
+                  <div v-if="mcTicket?.assignee"><span>指派人</span><b>{{ dn(mcTicket.assignee) }}</b></div>
+                  <div v-if="mcTicket?.proposer"><span>提出人</span><b>{{ dn(mcTicket.proposer) }}</b></div>
                 </div>
                 <div class="mc-detailactions">
                   <button type="button" class="btn small primary" :disabled="notifActionDisabled(mcSelected)" @click="openNotification(mcSelected)">{{ notifActionLabel(mcSelected) }}</button>
@@ -738,7 +739,7 @@
                 <div class="assignwrap" v-if="detail">
                   <button type="button" class="assignee-chip proposer-chip" :class="{readonly:!canEditProposer(detail)}" @click.stop="toggleProposer">
                     <span class="assign-avatar proposer-avatar">{{ assigneeInitial(detail.proposer) }}</span>
-                    <span>{{ detail.proposer || '未设置' }}</span>
+                    <span>{{ dn(detail.proposer) || '未设置' }}</span>
                     <small>提出人</small>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 10l5 5 5-5"/></svg>
                   </button>
@@ -746,16 +747,16 @@
                     <div class="amhead">选择提出人</div>
                     <button type="button" class="amitem" v-for="m in assignMembers" :key="'p-'+m.username" @click="setProposer(m.username)">
                       <span class="assign-avatar proposer-avatar">{{ assigneeInitial(m.username) }}</span>
-                      <b>{{ m.username }}</b><small>{{ m.role }}</small>
+                      <b>{{ dn(m.username) }}</b><small>{{ dn(m.username) }} · {{ m.role }}</small>
                       <span v-if="detail.proposer===m.username" class="amcheck">✓</span>
                     </button>
                     <div class="amnote">提出人负责验收；变更后会通知对方。名单来自项目成员与 Gogs 仓库协作者；只有当前提出人或项目管理员可以修改。</div>
                   </div>
                 </div>
                 <div class="assignwrap" v-if="detail">
-                  <button type="button" class="assignee-chip" :class="{readonly:!canWriteProject}" :title="assigneeList(detail).join('、')" @click.stop="openAssignEditor(detail)">
+                  <button type="button" class="assignee-chip" :class="{readonly:!canWriteProject}" :title="assigneeText(detail)" @click.stop="openAssignEditor(detail)">
                     <span class="assign-avatar">{{ assigneeInitial(detail.assignee) }}</span>
-                    <span>{{ detail.assignee || '未指派' }}</span>
+                    <span>{{ dn(detail.assignee) || '未指派' }}</span>
                     <small v-if="assigneeList(detail).length > 1">主负责人 +{{ assigneeList(detail).length - 1 }}</small>
                     <small v-else>指派人</small>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 10l5 5 5-5"/></svg>
@@ -796,7 +797,7 @@
                   <div v-for="(iss, idx) in detailIssues" :key="iss.id" class="issue-card" tabindex="0" @paste="pasteIssueImage(iss, $event)">
                     <div class="issue-card-head">
                       <div class="issue-title-static">说明 {{ idx + 1 }}</div>
-                      <span class="issue-meta">{{ iss.created_by || '-' }} · {{ (iss.updated_at || '').slice(0,16).replace('T',' ') }}</span>
+                      <span class="issue-meta">{{ dn(iss.created_by) || '-' }} · {{ (iss.updated_at || '').slice(0,16).replace('T',' ') }}</span>
                       <div class="issue-actions">
                         <button v-if="canWriteProject" class="btn small primary" @click="saveIssue(iss)">保存</button>
                         <button v-if="canWriteProject" class="linkbtn del-link" @click="deleteIssue(iss)">删除</button>
@@ -831,7 +832,7 @@
               </div>
             </div>
             <div class="dcol">
-              <div class="sidecard glass"><h4>项目信息</h4><div class="kv"><span class="k">所属项目</span><span>{{ currentProject?.name }}</span></div><div class="kv"><span class="k">Gogs 仓库</span><span class="mono">{{ currentProject?.gogs_repo }}</span></div><div class="kv"><span class="k">可见范围</span><span>仓库协作者</span></div><div class="kv"><span class="k">工单编号</span><span>#T-{{ String(detail.id).padStart(3,'0') }}</span></div><div class="kv"><span class="k">提出 / 指派</span><span>{{ detail.proposer || '-' }} / {{ detail.assignee || '-' }}</span></div></div>
+              <div class="sidecard glass"><h4>项目信息</h4><div class="kv"><span class="k">所属项目</span><span>{{ currentProject?.name }}</span></div><div class="kv"><span class="k">Gogs 仓库</span><span class="mono">{{ currentProject?.gogs_repo }}</span></div><div class="kv"><span class="k">可见范围</span><span>仓库协作者</span></div><div class="kv"><span class="k">工单编号</span><span>#T-{{ String(detail.id).padStart(3,'0') }}</span></div><div class="kv"><span class="k">提出 / 指派</span><span>{{ dn(detail.proposer) || '-' }} / {{ dn(detail.assignee) || '-' }}</span></div></div>
               <div class="sidecard glass flowhistory">
                 <h4>流程记录</h4>
                 <div class="flowhistory-list" v-if="(detail.status_history || []).length">
@@ -839,7 +840,7 @@
                     <span class="flowevent-dot" :style="{ background: statusMeta(e.to_status).dot }"></span>
                     <div class="flowevent-main">
                       <div class="flowevent-head"><b>{{ flowEventLabel(e) }}</b><span class="flowevent-status" :style="statusStyle(e.to_status)">{{ statusMeta(e.to_status).label }}</span></div>
-                      <div class="flowevent-meta">{{ e.actor || '-' }} · {{ (e.created_at || '').slice(0,16).replace('T',' ') }}</div>
+                      <div class="flowevent-meta">{{ dn(e.actor) || '-' }} · {{ (e.created_at || '').slice(0,16).replace('T',' ') }}</div>
                       <div v-if="e.note" class="flowevent-note">{{ e.note }}</div>
                     </div>
                   </div>
@@ -852,12 +853,13 @@
         </section>
 
         <section v-if="view==='profile'" class="screen on">
-          <div class="pagehead"><div><div class="ptitle">个人主页</div><div class="psub">我的待办 · 账号与安全 · 下载设置 · 项目权限</div></div></div>
+          <div class="pagehead"><div><div class="ptitle">个人主页</div><div class="psub">我的待办 · 账号与安全 · 姓名显示 · 下载设置 · 项目权限</div></div></div>
           <div class="profile-tabs glass">
             <button type="button" class="profile-tab" :class="{on: profileTab==='todo'}" @click="profileTab='todo'">我的待办<span class="ptabcount">{{ todos.length }}</span></button>
             <button type="button" class="profile-tab" :class="{on: profileTab==='account'}" @click="profileTab='account'">账号与安全</button>
             <button type="button" class="profile-tab" :class="{on: profileTab==='download'}" @click="profileTab='download'">下载设置</button>
             <button type="button" class="profile-tab" :class="{on: profileTab==='projects'}" @click="profileTab='projects'">我的项目</button>
+            <button type="button" class="profile-tab" :class="{on: profileTab==='names'}" @click="openNameTab">姓名显示</button>
           </div>
           <div class="profile-grid">
             <div class="panel glass todo-card" v-show="profileTab==='todo'">
@@ -869,7 +871,7 @@
                 <div v-if="todos.length" class="todolist">
                   <button type="button" class="todo-item" v-for="t in todos" :key="t.id" @click="openTodo(t)">
                     <span class="todo-proj">{{ t.project_name }}</span>
-                    <span class="todo-main"><b>{{ t.path || ('#T-' + t.id) }}</b><small>{{ t.template_name }} · 提出人 {{ t.proposer || '-' }} · {{ t.is_primary ? '主负责人' : '协办' }}<template v-if="t.status_at"> · {{ timeText(t.status_at) }}</template></small></span>
+                    <span class="todo-main"><b>{{ t.path || ('#T-' + t.id) }}</b><small>{{ t.template_name }} · 提出人 {{ dn(t.proposer) || '-' }} · {{ t.is_primary ? '主负责人' : '协办' }}<template v-if="t.status_at"> · {{ timeText(t.status_at) }}</template></small></span>
                     <span class="todo-status" :style="statusStyle(t.status)">{{ statusMeta(t.status).label }}</span>
                     <span class="todo-go">去处理 →</span>
                   </button>
@@ -879,7 +881,7 @@
             </div>
             <div class="panel glass" v-show="profileTab==='account'">
               <div class="block">
-                <div class="profile-top"><div class="profile-avatar">{{ user.slice(0,1).toUpperCase() }}</div><div><div class="profile-name">{{ user }}</div><div class="profile-role">{{ profile?.is_admin ? '管理员' : '成员' }} · Gogs 账号</div></div></div>
+                <div class="profile-top"><div class="profile-avatar">{{ dnInitial(user) }}</div><div><div class="profile-name">{{ dn(user) }}</div><div class="profile-role">{{ profile?.is_admin ? '管理员' : '成员' }} · Gogs 账号</div></div></div>
                 <div class="kv"><span class="k">Gogs 地址</span><span class="mono">{{ profile?.gogs_url }}</span></div>
                 <div class="kv"><span class="k">可访问项目</span><span>{{ profileProjectCount }} 个</span></div>
                 <div class="kv"><span class="k">文件柜权限</span><span>{{ filePermLabel }}</span></div>
@@ -925,10 +927,44 @@
             <div class="panel glass profile-projects" v-show="profileTab==='projects'">
               <div class="block"><h3>我的项目与权限</h3><div class="desc">能看哪些项目、在其中是什么角色；文件柜权限由管理员单独分配，与项目无关</div>
                 <div v-for="g in profileProjectGroups" :key="g.owner" class="profilegroup">
-                  <div class="profilegrouphead"><span class="pavatar">{{ g.owner.slice(0,1).toUpperCase() }}</span><span>创建人 · {{ g.owner }}</span><em>{{ g.projects.length }} 个仓库</em></div>
+                  <div class="profilegrouphead"><span class="pavatar">{{ dnInitial(g.owner) }}</span><span>创建人 · {{ dn(g.owner) }}</span><em>{{ g.projects.length }} 个仓库</em></div>
                   <div class="maprow" v-for="p in g.projects" :key="p.id"><span class="proj">{{ p.name }}</span><span class="reply repo">{{ p.gogs_repo }}</span><span class="grow"></span><span class="rolebadge">{{ p.role }}</span></div>
                 </div>
                 <div v-if="!profile?.projects?.length" class="empty">还没有可访问的项目</div>
+              </div>
+            </div>
+            <div class="panel glass name-card" v-show="profileTab==='names'">
+              <div class="block">
+                <div class="name-head"><div><h3>我的显示名</h3><div class="desc">全站优先显示这个名字；留空则显示 Gogs 用户名。只影响工作台展示，不修改登录名。</div></div><span class="name-current">{{ myDisplayName || '未设置' }}</span></div>
+                <div class="name-selfrow">
+                  <span class="name-avatar">{{ dnInitial(user) }}</span>
+                  <div class="name-selfmain"><b>{{ dn(user) }}</b><small class="mono">{{ user }}</small></div>
+                  <input v-model="nameForm" class="name-input" maxlength="40" placeholder="例如 张承伟">
+                  <button class="btn primary" :disabled="nameSaving" @click="saveMyName">{{ nameSaving ? '保存中…' : '保存' }}</button>
+                </div>
+                <div v-if="nameMsg" class="name-msg" :class="{ok:nameMsgOk}">{{ nameMsg }}</div>
+                <div class="note">姓名映射会实时同步给所有在线用户；工单、成员、消息、日程中的用户名都会优先显示姓名。</div>
+              </div>
+            </div>
+            <div v-if="profile?.is_admin" class="panel glass name-card name-admin" v-show="profileTab==='names'">
+              <div class="block">
+                <div class="name-head"><div><h3>全部用户姓名映射</h3><div class="desc">管理员可统一维护所有 Gogs 用户；输入中文姓名后，工单提出人/指派人、成员、消息都会优先显示姓名</div></div><span class="name-current">{{ nameUsers.length }} 个用户</span></div>
+                <div class="name-toolbar">
+                  <input v-model="nameSearch" class="name-input" placeholder="搜索用户名、姓名或邮箱">
+                  <button class="btn small ghost" :disabled="nameLoading" @click="loadNameUsers">{{ nameLoading ? '读取中…' : '刷新用户' }}</button>
+                  <button class="btn small primary" :disabled="nameSaving || !nameUsers.length" @click="saveAllNames">{{ nameSaving ? '保存中…' : '保存全部' }}</button>
+                </div>
+                <div v-if="nameLoading" class="empty">正在读取 Gogs 用户…</div>
+                <div v-else class="name-list">
+                  <div class="name-row" v-for="u in filteredNameUsers" :key="u.username">
+                    <span class="name-avatar">{{ dnInitial(u.username) }}</span>
+                    <span class="name-user"><b>{{ dn(u.username) }}</b><small>{{ u.username }}<template v-if="u.email"> · {{ u.email }}</template></small></span>
+                    <span v-if="u.admin" class="rolebadge">管理员</span>
+                    <input v-model="nameDraft[u.username]" class="name-input" maxlength="40" :placeholder="u.username">
+                    <button class="btn small ghost" :disabled="nameSaving" @click="saveUserName(u)">保存</button>
+                  </div>
+                  <div v-if="!filteredNameUsers.length" class="empty">没有匹配的用户</div>
+                </div>
               </div>
             </div>
           </div>
@@ -1044,7 +1080,7 @@
                 <div class="block">
                   <div class="admin-panelhead"><div><h3>项目</h3><div class="desc">Gogs 仓库映射 · 按创建人分组；点击右侧状态可启用 / 停用，停用后普通成员不可见，数据保留</div></div></div>
                   <div v-for="g in adminProjectGroups" :key="g.owner" class="admingroup">
-                    <div class="admingrouphead"><span class="pavatar">{{ g.owner.slice(0,1).toUpperCase() }}</span>创建人 · {{ g.owner }}<em>{{ g.projects.length }}</em></div>
+                    <div class="admingrouphead"><span class="pavatar">{{ dnInitial(g.owner) }}</span>创建人 · {{ dn(g.owner) }}<em>{{ g.projects.length }}</em></div>
                     <div class="maprow" v-for="p in g.projects" :key="p.id" :class="{projoff:p.enabled===0}">
                       <span class="repo">{{ p.gogs_repo }}</span><span class="arrow">→</span><span class="proj">{{ p.name }}</span><span class="grow"></span>
                       <button type="button" class="projswitch" :class="{off:p.enabled===0}" :aria-pressed="p.enabled!==0" :title="p.enabled===0 ? '点击启用' : '点击停用'" @click="toggleProject(p)"><i></i>{{ p.enabled===0 ? '已停用' : '已启用' }}</button>
@@ -1066,7 +1102,7 @@
                 <div class="block">
                   <h3>Gogs 用户</h3><div class="desc">账号统一存在 Gogs；这里创建的用户可直接登录工作台</div>
                   <table class="minitable admin-users-table"><thead><tr><th>用户</th><th>邮箱</th><th>状态</th><th></th></tr></thead><tbody>
-                    <tr v-for="u in gogsUsers" :key="u.id"><td>{{ u.username }}</td><td class="muted" style="font-size:10.5px">{{ u.email }}</td><td><span v-if="u.admin" class="rolebadge">管理员</span> <span v-if="!u.activated" class="rolebadge" style="color:#fda4af">已禁用</span></td><td style="white-space:nowrap"><button class="linkbtn" @click.stop="pickUserForPerm(u)">项目角色</button><button class="linkbtn" style="margin-left:8px" @click="resetGogsPassword(u)">重置密码</button><button class="linkbtn muted" style="margin-left:8px" @click="toggleGogsAdmin(u)">{{ u.admin ? '取消管理员' : '设为管理员' }}</button><button class="linkbtn muted" style="margin-left:8px" @click="toggleGogsActive(u)">{{ u.activated ? '禁用' : '启用' }}</button></td></tr>
+                    <tr v-for="u in gogsUsers" :key="u.id"><td><b>{{ dn(u.username) }}</b><div class="muted mono" style="font-size:9px">{{ u.username }}</div></td><td class="muted" style="font-size:10.5px">{{ u.email }}</td><td><span v-if="u.admin" class="rolebadge">管理员</span> <span v-if="!u.activated" class="rolebadge" style="color:#fda4af">已禁用</span></td><td style="white-space:nowrap"><button class="linkbtn" @click.stop="pickUserForPerm(u)">项目角色</button><button class="linkbtn" style="margin-left:8px" @click="resetGogsPassword(u)">重置密码</button><button class="linkbtn muted" style="margin-left:8px" @click="toggleGogsAdmin(u)">{{ u.admin ? '取消管理员' : '设为管理员' }}</button><button class="linkbtn muted" style="margin-left:8px" @click="toggleGogsActive(u)">{{ u.activated ? '禁用' : '启用' }}</button></td></tr>
                     <tr v-if="!gogsUsers.length"><td colspan="4" class="muted" style="font-size:10.5px">{{ gogsUserMsg || '还没有读取到用户' }}</td></tr>
                   </tbody></table>
                   <div v-if="gogsUserMsg" class="mini-note">{{ gogsUserMsg }}</div>
@@ -1097,7 +1133,7 @@
                   <ui-select v-model="membersProjectId" class="admin-block-select" :options="projectOptions" @change="loadMembers(true)"></ui-select>
                   <table class="minitable permtable" style="margin-top:10px"><thead><tr><th>用户</th><th>工单角色</th><th class="tplpermcol" title="创建 / 修改 / 删除工单模板">工单模板权限</th><th></th></tr></thead><tbody>
                     <tr v-for="m in members" :key="m.username" :class="{permfocus: highlightUser===m.username}">
-                      <td>{{ m.username }}</td>
+                      <td>{{ dn(m.username) }}</td>
                       <td><ui-select v-model="m.role" class="role-select" size="xs" :options="roleOptions" @change="updateMember(m)"></ui-select></td>
                       <td class="tplpermcell"><label class="permcheckwrap"><input type="checkbox" class="permcheck" v-model="m.can_manage_templates" @change="updateMember(m)"><span>可管理</span></label></td>
                       <td><button class="linkbtn muted" @click="removeMember(m)">移除</button></td>
@@ -1120,7 +1156,7 @@
                   <div v-if="fileRequests.length" class="file-req-box">
                     <div class="file-req-head"><b>待处理申请</b><span>{{ fileRequests.length }}</span></div>
                     <div v-for="r in fileRequests" :key="r.id" class="file-req-row">
-                      <div class="file-req-main"><b>{{ r.username }}</b><small>{{ r.path || '未指定文件' }} · {{ timeText(r.created_at) }}</small></div>
+                      <div class="file-req-main"><b>{{ dn(r.username) }}</b><small>{{ r.path || '未指定文件' }} · {{ timeText(r.created_at) }}</small></div>
                       <button type="button" class="btn small primary" :disabled="fileRequestBusy===r.id" @click="handleFileRequest(r,'approve')">批准</button>
                       <button type="button" class="btn small ghost" :disabled="fileRequestBusy===r.id" @click="handleFileRequest(r,'ignore')">忽略</button>
                     </div>
@@ -1160,7 +1196,7 @@
                     <table class="minitable audittable"><thead><tr><th style="width:112px">时间</th><th style="width:74px">用户</th><th style="width:90px">项目</th><th style="width:84px">动作</th><th>路径</th><th style="width:70px">大小</th></tr></thead><tbody>
                       <tr v-for="l in auditLogs" :key="l.id" v-memo="[l.id]">
                         <td class="mono" style="font-size:10px;white-space:nowrap">{{ auditTime(l.ts) }}</td>
-                        <td>{{ l.username }}</td>
+                        <td>{{ dn(l.username) }}</td>
                         <td class="muted" style="font-size:10.5px">{{ auditScope(l) }}</td>
                         <td><span class="auditbadge" :class="auditTone(l.action)">{{ auditLabel(l.action) }}</span></td>
                         <td class="auditpath" :title="l.path || ''">{{ l.path || '—' }}</td>
@@ -1404,7 +1440,7 @@
           <button type="button" class="assignpick" :class="{ on: assignDraft.includes(m.username) }" v-for="m in assignMembers" :key="'ap-'+m.username" @click="toggleAssignDraft(m.username)">
             <span class="assignpick-check">{{ assignDraft.includes(m.username) ? '✓' : '' }}</span>
             <span class="assign-avatar">{{ assigneeInitial(m.username) }}</span>
-            <span class="assignpick-name"><b>{{ m.username }}</b><small>{{ m.role }}</small></span>
+            <span class="assignpick-name"><b>{{ dn(m.username) }}</b><small>{{ dn(m.username) }} · {{ m.role }}</small></span>
             <span v-if="assignDraft.includes(m.username)" class="primarypick" :class="{ on: assignPrimary === m.username }" @click.stop="setAssignPrimary(m.username)">{{ assignPrimary === m.username ? '主负责人' : '设为主负责人' }}</span>
           </button>
           <div v-if="!assignMembers.length" class="empty" style="padding:16px 0">正在读取项目成员…</div>
@@ -1458,13 +1494,13 @@
         </div>
         <div class="drawer-assignrow">
           <span class="drawer-assignlabel">指派人</span>
-          <button v-if="canWriteProject" type="button" class="drawer-assignbtn" :title="assigneeList(ticketDrawer).join('、')" @click="openAssignEditor(ticketDrawer)">
+          <button v-if="canWriteProject" type="button" class="drawer-assignbtn" :title="assigneeText(ticketDrawer)" @click="openAssignEditor(ticketDrawer)">
             <span class="assign-avatar">{{ assigneeInitial(ticketDrawer.assignee) }}</span>
-            <span class="drawer-assignname">{{ ticketDrawer.assignee || '未指派' }}</span>
+            <span class="drawer-assignname">{{ dn(ticketDrawer.assignee) || '未指派' }}</span>
             <small v-if="assigneeList(ticketDrawer).length > 1">主负责人 +{{ assigneeList(ticketDrawer).length - 1 }}</small>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 10l5 5 5-5"/></svg>
           </button>
-          <span v-else class="drawer-assignread">{{ assigneeList(ticketDrawer).join('、') || '未指派' }}</span>
+          <span v-else class="drawer-assignread">{{ assigneeText(ticketDrawer) || '未指派' }}</span>
         </div>
         <div class="drawer-actions">
           <button v-if="canSubmitTesting(ticketDrawer) || canVerify(ticketDrawer) || canReopen(ticketDrawer)" class="btn small primary" @click="openDetail(ticketDrawer)">{{ canVerify(ticketDrawer) ? '去验收' : (canSubmitTesting(ticketDrawer) ? '去提交' : '去处理') }}</button>
@@ -1483,7 +1519,7 @@
       <div class="perm-head">
         <div>
           <div class="perm-title">分配项目角色</div>
-          <div class="perm-sub">用户 <b>{{ permDialog.username }}</b> · 选择项目与工单角色</div>
+          <div class="perm-sub">用户 <b>{{ dn(permDialog.username) }}</b> · 选择项目与工单角色</div>
         </div>
         <button class="preview-close" title="关闭" @click="closePermDialog">×</button>
       </div>
@@ -1577,6 +1613,6 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261204z4"></script>
+<script src="/app.js?v=20261204z5"></script>
 </body>
 </html>

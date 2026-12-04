@@ -1,0 +1,47 @@
+/* ---------- 姓名显示 / 映射 ---------- */
+.name-card{grid-column:1/-1}
+.name-head{display:flex;align-items:flex-start;gap:12px}
+.name-head>div{flex:1;min-width:0}
+.name-head h3{margin:0 0 4px}
+.name-current{flex:0 0 auto;font-size:9px;color:#7896a9;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.04);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.name-selfrow{display:flex;align-items:center;gap:10px;margin-top:14px;padding:11px 12px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.025)}
+.name-avatar{width:32px;height:32px;border-radius:9px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#075985;background:linear-gradient(140deg,#a5f3ff,#38bdf8);border:1px solid rgba(255,255,255,.4);box-shadow:0 4px 12px rgba(56,189,248,.18)}
+.name-selfmain{display:flex;flex-direction:column;gap:2px;min-width:110px}
+.name-selfmain b{font-size:11.5px;color:#e8f6fd;font-weight:650}
+.name-selfmain small{font-size:8.5px;color:#7896a9}
+.name-input{height:32px;min-width:0;flex:1;border-radius:9px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.04);color:#dff7ff;font:inherit;font-size:10.5px;padding:0 10px;outline:none;transition:border-color .15s ease,background .15s ease}
+.name-input:focus{border-color:rgba(56,189,248,.42);background:rgba(56,189,248,.06)}
+.name-input::placeholder{color:#6b8299}
+.name-msg{margin-top:10px;font-size:9.5px;line-height:1.5;color:#fda4af;border:1px solid rgba(251,113,133,.20);background:rgba(251,113,133,.06);border-radius:9px;padding:7px 10px}
+.name-msg.ok{color:#5eead4;border-color:rgba(45,212,191,.20);background:rgba(45,212,191,.06)}
+.name-toolbar{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
+.name-toolbar .name-input{flex:1;min-width:180px}
+.name-list{margin-top:10px;max-height:380px;overflow-y:auto;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.018);scrollbar-width:thin}
+.name-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.055)}
+.name-row:last-child{border-bottom:0}
+.name-row:hover{background:rgba(125,211,252,.045)}
+.name-user{flex:1;min-width:130px;display:flex;flex-direction:column;gap:1px;overflow:hidden}
+.name-user b{font-size:10.5px;color:#e8f6fd;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name-user small{font-size:8px;color:#7896a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name-row .name-input{flex:0 1 200px;min-width:120px}
+.name-row .rolebadge{flex:0 0 auto}
+
+html.light .name-current{color:#6b8299;border-color:rgba(13,34,51,.07);background:rgba(13,34,51,.025)}
+html.light .name-selfrow{border-color:rgba(13,34,51,.07);background:rgba(255,255,255,.35)}
+html.light .name-selfmain b{color:#173246}
+html.light .name-selfmain small{color:#7e95a8}
+html.light .name-input{border-color:rgba(13,34,51,.09);background:rgba(255,255,255,.55);color:#0d3047}
+html.light .name-input:focus{border-color:#7dd3fc;background:#fff}
+html.light .name-input::placeholder{color:#8aa1b3}
+html.light .name-list{border-color:rgba(13,34,51,.07);background:rgba(255,255,255,.26)}
+html.light .name-row{border-bottom-color:rgba(13,34,51,.055)}
+html.light .name-row:hover{background:#f4fbff}
+html.light .name-user b{color:#173246}
+html.light .name-user small{color:#7e95a8}
+
+@media(max-width:900px){
+  .name-selfrow{flex-wrap:wrap}
+  .name-selfrow .name-input{flex:1 1 100%}
+  .name-row{flex-wrap:wrap}
+  .name-row .name-input{flex:1 1 100%}
+}

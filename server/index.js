@@ -237,6 +237,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS announcements (
   created_at TEXT NOT NULL
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_announcements_active ON announcements(active, id)');
+db.exec(`CREATE TABLE IF NOT EXISTS user_names (
+  username TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+)`);
 db.exec(`CREATE TABLE IF NOT EXISTS project_tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL,
@@ -1245,15 +1251,43 @@ function broadcastEvent(eventName = 'todos', data = {}) {
   }
 }
 function broadcastTodos() { broadcastEvent('todos'); }
+function normalizeDisplayName(value) {
+  return String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+function displayNamesMap() {
+  const out = {};
+  for (const row of db.prepare('SELECT username, display_name FROM user_names').all()) {
+    if (row.display_name && !['__proto__', 'constructor', 'prototype'].includes(row.username)) out[row.username] = row.display_name;
+  }
+  return out;
+}
+function displayNameFor(username) {
+  if (!username) return '';
+  const row = db.prepare('SELECT display_name FROM user_names WHERE username = ?').get(username);
+  return row && row.display_name ? row.display_name : username;
+}
+function saveDisplayName(username, value, actor) {
+  const clean = normalizeDisplayName(value);
+  if (clean) {
+    db.prepare('INSERT INTO user_names (username, display_name, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(username) DO UPDATE SET display_name = excluded.display_name, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
+      .run(username, clean, actor || '', nowIso());
+  } else {
+    db.prepare('DELETE FROM user_names WHERE username = ?').run(username);
+  }
+  return clean;
+}
 function notifyUser(username, ticketId, projectId, actor, type, body) {
   if (!username || username === actor) return;
   const now = nowIso();
   const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId);
   const project = db.prepare('SELECT name FROM projects WHERE id = ?').get(projectId);
+  const actorName = displayNameFor(actor);
+  let shownBody = body || '';
+  if (actor && actorName !== actor && shownBody.startsWith(actor + ' ')) shownBody = actorName + shownBody.slice(actor.length);
   const r = insertMessage({
     username, category: 'ticket', actor,
     title: (project ? project.name : '工单') + ' · #T-' + String(ticketId).padStart(3, '0'),
-    body: body || '', target_type: 'ticket', target_id: String(ticketId),
+    body: shownBody, target_type: 'ticket', target_id: String(ticketId),
     path: ticket ? ticketPath(ticket) : '', project_id: projectId, ticket_id: ticketId,
     created_at: now,
   });
@@ -1527,7 +1561,61 @@ app.get('/api/me/profile', (req, res) => {
   const projects = isAdmin(req.user)
     ? db.prepare('SELECT id, name, gogs_repo, enabled FROM projects ORDER BY id').all().map((p) => ({ ...p, role: 'admin' }))
     : memberships;
-  res.json({ username: req.user, is_admin: isAdminReq(req), admin_user: ADMIN_USER, gogs_url: GOGS_URL, projects, file: filePermsFor(req) });
+  const names = displayNamesMap();
+  res.json({
+    username: req.user, is_admin: isAdminReq(req), admin_user: ADMIN_USER, gogs_url: GOGS_URL, projects,
+    file: filePermsFor(req), display_name: names[req.user] || '', display_names: names,
+  });
+});
+
+app.get('/api/display-names', (req, res) => {
+  const names = displayNamesMap();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ names, display_name: names[req.user] || '' });
+});
+
+app.post('/api/me/display-name', (req, res) => {
+  const raw = String(req.body?.display_name || '').trim();
+  if (raw.length > 40) return res.status(400).json({ error: '显示名不能超过 40 个字符' });
+  const clean = saveDisplayName(req.user, raw, req.user);
+  auditLog(req, 'display_name.self', { detail: clean || '清除显示名' });
+  broadcastEvent('names', { username: req.user, display_name: clean });
+  res.json({ ok: true, username: req.user, display_name: clean, names: displayNamesMap() });
+});
+
+app.get('/api/admin/display-names', async (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const names = displayNamesMap();
+  let gogsUsers = [];
+  try { gogsUsers = await fetchGogsUsers(req); } catch (e) { console.error('[names] gogs users', e.message); }
+  const map = new Map();
+  for (const u of gogsUsers) {
+    map.set(u.username, { username: u.username, email: u.email || '', admin: !!u.admin, activated: !!u.activated, source: 'gogs' });
+  }
+  for (const username of knownUsernames()) {
+    if (!map.has(username)) map.set(username, { username, email: '', admin: username === ADMIN_USER, activated: true, source: 'local' });
+  }
+  const items = [...map.values()].map((u) => ({ ...u, display_name: names[u.username] || '' }));
+  items.sort((a, b) => (a.display_name || a.username).localeCompare(b.display_name || b.username, 'zh-CN'));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ items, names });
+});
+
+app.post('/api/admin/display-names', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const list = Array.isArray(req.body?.names) ? req.body.names : [];
+  if (!list.length) return res.status(400).json({ error: '没有需要保存的姓名映射' });
+  if (list.length > 500) return res.status(400).json({ error: '一次最多保存 500 个用户' });
+  let changed = 0;
+  for (const item of list) {
+    const username = String(item?.username || '').trim();
+    if (!/^[A-Za-z0-9_.-]{1,39}$/.test(username)) continue;
+    saveDisplayName(username, item?.display_name, req.user);
+    changed++;
+  }
+  auditLog(req, 'display_name.update', { detail: changed + ' 个用户' });
+  broadcastEvent('names');
+  res.json({ ok: true, changed, names: displayNamesMap() });
 });
 
 app.post('/api/me/password', async (req, res) => {
@@ -2055,6 +2143,7 @@ app.post('/api/admin/file-requests/:id', (req, res) => {
     auditLog(req, 'file.access.ignore', { filePath: request.path || '', detail: username });
   }
   pushUserEvent(username, 'file-request', { status, request_id: id });
+  if (username !== ADMIN_USER) pushUserEvent(ADMIN_USER, 'file-request', { status, request_id: id });
   db.prepare("UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE username = ? AND target_type = 'file-access' AND actor = ? AND read_at IS NULL")
     .run(now, ADMIN_USER, username);
   res.json({ ok: true, status });
@@ -3162,7 +3251,7 @@ app.post('/api/files/note', (req, res) => {
   db.prepare('INSERT INTO file_descriptions (path, description, uploader, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET description = excluded.description, uploader = excluded.uploader, updated_at = excluded.updated_at')
     .run(rel, description, req.user, now);
   const isDir = st.isDirectory();
-  const title = req.user + ' 上传了' + (isDir ? '文件夹' : '文件') + '「' + path.basename(target) + '」';
+  const title = displayNameFor(req.user) + ' 上传了' + (isDir ? '文件夹' : '文件') + '「' + path.basename(target) + '」';
   for (const username of knownUsernames()) {
     const r = insertMessage({
       username, category: 'file', actor: req.user, title, body: description,
