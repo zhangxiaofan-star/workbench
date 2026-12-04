@@ -181,7 +181,6 @@ const app = createApp({
       todosCounts: { all: 0, rework: 0, testing: 0 },
       todosLoading: false,
       notifOpen: false,
-      notifFoldOpen: false,
       notifPulse: false,
       notifInitialized: false,
       notifPoll: null,
@@ -388,15 +387,6 @@ const app = createApp({
         current.items.push(m);
       }
       return groups;
-    },
-    notifVisible() {
-      return this.notifications.length > 3 ? this.notifications.slice(0, 2) : this.notifications;
-    },
-    notifOlder() {
-      return this.notifications.length > 3 ? this.notifications.slice(2) : [];
-    },
-    notifUnreadCount() {
-      return this.messageUnread || 0;
     },
     bannerTop() {
       if (this.folderUpload.active || this.fileUpload.active) return '204px';
@@ -1079,12 +1069,6 @@ const app = createApp({
       if (this.notifSource || !this.user || typeof EventSource === 'undefined') return;
       try {
         const es = new EventSource('/api/events');
-        es.addEventListener('notification', async () => {
-          await this.loadNotifications(true);
-          await this.loadTodos(true);
-          this.notifPulse = true;
-          setTimeout(() => { this.notifPulse = false; }, 1800);
-        });
         es.addEventListener('message', async (ev) => {
           let payload = {};
           try { payload = JSON.parse(ev.data || '{}'); } catch {}
@@ -1265,12 +1249,10 @@ const app = createApp({
       if (message.category === 'announcement') return;
       if (message.read_at) return;
       if (this.notifOpen || this.view === 'messages') return;
-      if (this.banners.some((b) => b.message.id === message.id)) return;
-      if (this.bannerQueue.some((m) => m.id === message.id)) return;
+      if (this.upsertBannerMessage(message)) return;
       const enqueue = () => {
         if (this.notifOpen || this.view === 'messages') return;
-        if (this.banners.some((b) => b.message.id === message.id)) return;
-        if (this.bannerQueue.some((m) => m.id === message.id)) return;
+        if (this.upsertBannerMessage(message)) return;
         if (!this.claimBanner(message.id)) return;
         this.enqueueBanner(message);
       };
@@ -1280,6 +1262,26 @@ const app = createApp({
         if (document.visibilityState !== 'visible') return;
         enqueue();
       }, 260);
+    },
+    // 同一条消息被服务端更新（工单通知合并）时，刷新内容并置顶，不重复弹
+    upsertBannerMessage(message) {
+      const b = this.banners.find((x) => x.message.id === message.id);
+      if (b) {
+        b.message = message;
+        b.paused = false;
+        b.remaining = 8000;
+        this.startBannerTimer(b);
+        const i = this.banners.indexOf(b);
+        if (i > 0) {
+          this.banners.splice(i, 1);
+          this.banners.unshift(b);
+          this.banners.forEach((x, j) => { x.slot = j; });
+        }
+        return true;
+      }
+      const q = this.bannerQueue.find((m) => m.id === message.id);
+      if (q) { Object.assign(q, message); return true; }
+      return false;
     },
     claimBanner(id) {
       try {
@@ -1519,7 +1521,6 @@ const app = createApp({
     },
     async toggleNotifications() {
       this.notifOpen = !this.notifOpen;
-      this.notifFoldOpen = false;
       if (this.notifOpen) await this.loadNotifications(true);
     },
     async markNotificationRead(n) {

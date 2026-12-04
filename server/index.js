@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS messages (
   project_id INTEGER,
   ticket_id INTEGER,
   is_dir INTEGER NOT NULL DEFAULT 0,
+  type TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   read_at TEXT,
   source_key TEXT UNIQUE
@@ -192,6 +193,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   detail TEXT
 );
 `);
+try { db.exec("ALTER TABLE messages ADD COLUMN type TEXT NOT NULL DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE sessions ADD COLUMN gogs_cookie TEXT DEFAULT ''"); } catch {}
 try { db.exec('ALTER TABLE sessions ADD COLUMN gogs_admin INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE projects ADD COLUMN enabled INTEGER DEFAULT 1'); } catch {}
@@ -1284,12 +1286,12 @@ function notifyUser(username, ticketId, projectId, actor, type, body) {
   const actorName = displayNameFor(actor);
   let shownBody = body || '';
   if (actor && actorName !== actor && shownBody.startsWith(actor + ' ')) shownBody = actorName + shownBody.slice(actor.length);
-  const r = insertMessage({
-    username, category: 'ticket', actor,
+  const r = upsertTicketMessage({
+    username, category: 'ticket', actor, type: type || '',
     title: (project ? project.name : '工单') + ' · #T-' + String(ticketId).padStart(3, '0'),
     body: shownBody, target_type: 'ticket', target_id: String(ticketId),
     path: ticket ? ticketPath(ticket) : '', project_id: projectId, ticket_id: ticketId,
-    created_at: now,
+    created_at: now, source_key: 'ticket:' + ticketId + ':' + (type || '') + ':' + username,
   });
   const message = r && r.lastInsertRowid ? messageById(Number(r.lastInsertRowid), username) : null;
   pushUserEvent(username, 'message', { category: 'ticket', message: message || null });
@@ -1328,16 +1330,48 @@ function knownUsernames() {
 }
 function insertMessage(m) {
   return db.prepare(`INSERT OR IGNORE INTO messages
-    (username, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, created_at, read_at, source_key)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    (username, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, type, created_at, read_at, source_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     m.username, m.category || 'system', m.actor || '', m.title || '', m.body || '',
     m.target_type || '', m.target_id || '', m.path || '', m.project_id ?? null, m.ticket_id ?? null,
-    m.is_dir ? 1 : 0, m.created_at || nowIso(), m.read_at || null, m.source_key || null
+    m.is_dir ? 1 : 0, m.type || '', m.created_at || nowIso(), m.read_at || null, m.source_key || null
   );
 }
 function messageById(id, username) {
-  return db.prepare(`SELECT id, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, created_at, read_at
+  return db.prepare(`SELECT id, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, type, created_at, read_at
     FROM messages WHERE id = ? AND username = ?`).get(id, username);
+}
+function ticketRecipients(row) {
+  const list = [];
+  const push = (u) => { const v = String(u || '').trim(); if (v && !list.includes(v)) list.push(v); };
+  if (row) {
+    push(row.assignee);
+    for (const u of parseStringArray(row.assignees)) push(u);
+    push(row.proposer);
+  }
+  return list;
+}
+// 同一工单 + 同一类型 + 同一用户只保留一条消息，重复事件更新内容并重新置为未读
+function upsertTicketMessage(m) {
+  const existing = m.source_key ? db.prepare('SELECT id FROM messages WHERE source_key = ?').get(m.source_key) : null;
+  if (existing) {
+    db.prepare(`UPDATE messages SET actor = ?, title = ?, body = ?, path = ?, project_id = ?, ticket_id = ?, type = ?, created_at = ?, read_at = NULL
+      WHERE id = ?`).run(
+      m.actor || '', m.title || '', m.body || '', m.path || '', m.project_id ?? null, m.ticket_id ?? null,
+      m.type || '', m.created_at || nowIso(), existing.id
+    );
+    return { lastInsertRowid: existing.id, updated: true };
+  }
+  return insertMessage(m);
+}
+function deleteTicketMessages(username, ticketId, keepTypes) {
+  const keep = (keepTypes || []).filter(Boolean);
+  if (keep.length) {
+    const marks = keep.map(() => '?').join(',');
+    db.prepare(`DELETE FROM messages WHERE username = ? AND ticket_id = ? AND (type = '' OR type NOT IN (${marks}))`).run(username, ticketId, ...keep);
+  } else {
+    db.prepare('DELETE FROM messages WHERE username = ? AND ticket_id = ?').run(username, ticketId);
+  }
 }
 function announcementMessageRow(username, announcement) {
   if (!announcement) return null;
@@ -2422,18 +2456,25 @@ app.patch('/api/tickets/:id/status', (req, res) => {
     throw e;
   }
   const shortNote = note ? '：' + note.slice(0, 160) : '';
+  const label = STATUS_LABELS[status] || status;
+  const recipients = ticketRecipients(row);
+  const notifyAll = (type, textFor) => {
+    for (const u of recipients) {
+      if (!u || u === req.user) continue;
+      notifyUser(u, id, row.project_id, req.user, type, textFor(u));
+    }
+  };
   if (status === 'testing') {
-    notifyUser(row.proposer, id, row.project_id, req.user, 'testing', req.user + ' 已提交测试，请验收' + shortNote);
+    notifyAll('testing', (u) => (u === row.proposer ? req.user + ' 已提交测试，请验收' : req.user + ' 已提交测试，等待提出人验收') + shortNote);
   } else if (status === 'done') {
-    notifyUser(row.assignee, id, row.project_id, req.user, 'done', req.user + ' 已验收通过，工单闭环' + shortNote);
+    notifyAll('done', () => req.user + ' 已验收通过，工单闭环' + shortNote);
   } else if (status.startsWith('rework')) {
     if (old === 'testing') {
-      notifyUser(row.assignee, id, row.project_id, req.user, 'rework', req.user + ' 验收退回为「' + STATUS_LABELS[status] + '」，请继续修改' + shortNote);
+      notifyAll('rework', (u) => (u === row.assignee ? req.user + ' 验收退回为「' + label + '」，请继续修改' : req.user + ' 验收退回为「' + label + '」，待修改') + shortNote);
     } else if (old === 'done') {
-      notifyUser(row.assignee, id, row.project_id, req.user, 'reopened', req.user + ' 重新打开工单，请继续修改' + shortNote);
+      notifyAll('reopened', (u) => (u === row.assignee ? req.user + ' 重新打开工单，请继续修改' : req.user + ' 重新打开工单，待修改') + shortNote);
     } else {
-      const target = req.user === row.assignee ? row.proposer : row.assignee;
-      notifyUser(target, id, row.project_id, req.user, 'status', req.user + ' 将待修改等级调整为「' + STATUS_LABELS[status] + '」' + shortNote);
+      notifyAll('status', () => req.user + ' 将待修改等级调整为「' + label + '」' + shortNote);
     }
   }
   auditLog(req, 'ticket.status', { projectId: row.project_id, filePath: STATUS_LABELS[status], detail: '工单 #' + id + '：' + (STATUS_LABELS[old] || old) + ' → ' + STATUS_LABELS[status] });
@@ -2453,9 +2494,8 @@ app.patch('/api/tickets/:id/assignee', (req, res) => {
   db.prepare('UPDATE tickets SET assignee = ?, assignees = ? WHERE id = ?').run(username, JSON.stringify(nextList), id);
   for (const old of oldList) {
     if (nextList.includes(old)) continue;
-    if (old === row.proposer) db.prepare("DELETE FROM notifications WHERE username = ? AND ticket_id = ? AND type NOT IN ('proposer','testing')").run(old, id);
-    else db.prepare('DELETE FROM notifications WHERE username = ? AND ticket_id = ?').run(old, id);
-    pushUserEvent(old);
+    deleteTicketMessages(old, id, old === row.proposer ? ['proposer', 'testing'] : []);
+    pushUserEvent(old, 'message', { category: 'ticket', removed: true });
   }
   if (username && username !== req.user) notifyUser(username, id, row.project_id, req.user, 'assigned', req.user + ' 把工单指派给你');
   auditLog(req, 'ticket.assign', { projectId: row.project_id, filePath: username || '未指派', detail: '工单 #' + id });
@@ -2481,9 +2521,8 @@ app.patch('/api/tickets/:id/assignees', (req, res) => {
   db.prepare('UPDATE tickets SET assignee = ?, assignees = ? WHERE id = ?').run(primary, JSON.stringify(nextList), id);
   for (const old of oldList) {
     if (nextList.includes(old)) continue;
-    if (old === row.proposer) db.prepare("DELETE FROM notifications WHERE username = ? AND ticket_id = ? AND type NOT IN ('proposer','testing')").run(old, id);
-    else db.prepare('DELETE FROM notifications WHERE username = ? AND ticket_id = ?').run(old, id);
-    pushUserEvent(old);
+    deleteTicketMessages(old, id, old === row.proposer ? ['proposer', 'testing'] : []);
+    pushUserEvent(old, 'message', { category: 'ticket', removed: true });
   }
   for (const username of nextList) {
     if (oldList.includes(username)) continue;
@@ -2512,19 +2551,12 @@ app.patch('/api/tickets/:id/proposer', (req, res) => {
   if (old === username) return res.json(ticketView(row));
   db.prepare('UPDATE tickets SET proposer = ? WHERE id = ?').run(username, id);
   if (old && old !== username) {
-    if (old === row.assignee) db.prepare("DELETE FROM notifications WHERE username = ? AND ticket_id = ? AND type NOT IN ('assigned','rework','done','reopened')").run(old, id);
-    else db.prepare('DELETE FROM notifications WHERE username = ? AND ticket_id = ?').run(old, id);
+    deleteTicketMessages(old, id, old === row.assignee ? ['assigned', 'rework', 'done', 'reopened'] : []);
+    pushUserEvent(old, 'message', { category: 'ticket', removed: true });
   }
   if (username !== req.user) notifyUser(username, id, row.project_id, req.user, 'proposer', req.user + ' 把你设为工单提出人，待测试时由你验收');
   auditLog(req, 'ticket.proposer', { projectId: row.project_id, filePath: username, detail: '工单 #' + id + '：' + (old || '未设置') + ' → ' + username });
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
-});
-
-app.get('/api/notifications', (req, res) => {
-  const rows = db.prepare('SELECT * FROM notifications WHERE username = ? AND read_at IS NULL ORDER BY updated_at DESC LIMIT 50').all(req.user);
-  const items = rows.map(notificationView).filter(Boolean);
-  const unread = db.prepare('SELECT COUNT(*) AS c FROM notifications WHERE username = ? AND read_at IS NULL').get(req.user).c;
-  res.json({ items, unread });
 });
 
 app.get('/api/my/todos', (req, res) => {
@@ -2662,7 +2694,7 @@ app.get('/api/messages', (req, res) => {
   }
   const whereSql = where.join(' AND ');
   const total = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE ' + whereSql).get(...args).c;
-  const items = db.prepare(`SELECT id, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, created_at, read_at
+  const items = db.prepare(`SELECT id, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, type, created_at, read_at
     FROM messages WHERE ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
     .all(...args, pageSize, (page - 1) * pageSize);
   const counts = messageCountsFor(req.user);
@@ -2702,21 +2734,6 @@ app.post('/api/messages/read-all', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/notifications/:id/read', (req, res) => {
-  db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND username = ?').run(nowIso(), Number(req.params.id), req.user);
-  res.json({ ok: true });
-});
-
-app.post('/api/notifications/read-all', (req, res) => {
-  db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE username = ?').run(nowIso(), req.user);
-  res.json({ ok: true });
-});
-
-app.post('/api/notifications/ticket/:ticketId/read', (req, res) => {
-  db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE username = ? AND ticket_id = ?').run(nowIso(), req.user, Number(req.params.ticketId));
-  res.json({ ok: true });
-});
-
 function issueView(row) {
   if (!row) return null;
   return { id: row.id, ticket_id: row.ticket_id, title: row.title, description: row.description || '', created_by: row.created_by || '', created_at: row.created_at, updated_at: row.updated_at, images: issueImages(row.id) };
@@ -2731,7 +2748,7 @@ app.post('/api/tickets/:id/issues', (req, res) => {
   const issue = createTicketIssue(ticket.id, title, req.user, nowIso());
   if (description) db.prepare('UPDATE ticket_issues SET description = ? WHERE id = ?').run(description, issue.id);
   auditLog(req, 'issue.create', { projectId: ticket.project_id, filePath: title, detail: '工单 #' + ticket.id });
-  if (ticket.assignee) notifyUser(ticket.assignee, ticket.id, ticket.project_id, req.user, 'issue', req.user + ' 添加了说明');
+  for (const u of ticketRecipients(ticket)) notifyUser(u, ticket.id, ticket.project_id, req.user, 'issue', req.user + ' 添加了说明');
   res.json(issueView(db.prepare('SELECT * FROM ticket_issues WHERE id = ?').get(issue.id)));
 });
 
@@ -2745,7 +2762,7 @@ app.patch('/api/issues/:id', (req, res) => {
   const description = req.body?.description === undefined ? issue.description : String(req.body.description || '').trim().slice(0, 4000);
   db.prepare('UPDATE ticket_issues SET title = ?, description = ?, updated_at = ? WHERE id = ?').run(title, description, nowIso(), issue.id);
   auditLog(req, 'issue.update', { projectId: ticket.project_id, filePath: title, detail: '工单 #' + ticket.id });
-  if (ticket.assignee) notifyUser(ticket.assignee, ticket.id, ticket.project_id, req.user, 'issue', req.user + ' 更新了说明');
+  for (const u of ticketRecipients(ticket)) notifyUser(u, ticket.id, ticket.project_id, req.user, 'issue', req.user + ' 更新了说明');
   res.json(issueView(db.prepare('SELECT * FROM ticket_issues WHERE id = ?').get(issue.id)));
 });
 
@@ -2775,7 +2792,7 @@ app.put('/api/issues/:id/images', async (req, res) => {
     await saveRaw(req, path.join(DATA_DIR, rel));
     db.prepare('INSERT INTO ticket_issue_images (issue_id, path, created_at) VALUES (?, ?, ?)').run(issue.id, rel, nowIso());
     auditLog(req, 'issue.image.upload', { projectId: ticket.project_id, filePath: rel });
-    if (ticket.assignee) notifyUser(ticket.assignee, ticket.id, ticket.project_id, req.user, 'issue', req.user + ' 在说明里上传了图片');
+    for (const u of ticketRecipients(ticket)) notifyUser(u, ticket.id, ticket.project_id, req.user, 'issue', req.user + ' 在说明里上传了图片');
     res.json(issueView(db.prepare('SELECT * FROM ticket_issues WHERE id = ?').get(issue.id)));
   } catch (e) {
     console.error('[issue-image]', e);
@@ -2810,8 +2827,7 @@ app.delete('/api/tickets/:id', (req, res) => {
   db.prepare('DELETE FROM messages WHERE ticket_id = ?').run(id);
   db.prepare('DELETE FROM ticket_status_events WHERE ticket_id = ?').run(id);
   db.prepare('DELETE FROM tickets WHERE id = ?').run(id);
-  pushUserEvent(row.assignee);
-  pushUserEvent(row.proposer);
+  for (const u of ticketRecipients(row)) pushUserEvent(u, 'message', { category: 'ticket', removed: true });
   try { fs.rmSync(path.join(DATA_DIR, 'tickets', String(id)), { recursive: true, force: true }); } catch {}
   auditLog(req, 'ticket.delete', { projectId: row.project_id, filePath: '#' + id, detail: row.workpiece_type + ' · ' + row.operation_id });
   res.json({ ok: true });
