@@ -1019,7 +1019,7 @@ function projectActive(projectId) {
 }
 function canRead(projectId, user) { return ['read', 'write', 'admin'].includes(roleFor(projectId, user)); }
 function canWrite(projectId, user) { return ['write', 'admin'].includes(roleFor(projectId, user)); }
-const STATUS_LABELS = { rework_1: '待修改 · 一级', rework_2: '待修改 · 二级', rework_3: '待修改 · 三级', testing: '待测试', done: '已完成' };
+const STATUS_LABELS = { rework_1: '待修改 · 一级', rework_2: '待修改 · 二级', rework_3: '待修改 · 三级', testing: '待测试', viewing: '待查看', done: '已完成' };
 function isProjectAdminUser(projectId, user) { return roleFor(projectId, user) === 'admin'; }
 function projectMemberExists(projectId, username) {
   return !!db.prepare('SELECT username FROM project_members WHERE project_id = ? AND username = ?').get(projectId, username);
@@ -1050,6 +1050,20 @@ function statusTransitionError(row, user, target) {
   if (fromKind === 'testing' && toKind === 'rework') {
     if (!proposer) return '工单还没有提出人，无法退回';
     if (proposer !== user) return '只有工单提出人可以退回修改';
+    return null;
+  }
+  if (fromKind === 'testing' && toKind === 'viewing') {
+    if (!proposer) return '工单还没有提出人，无法标记待查看';
+    if (proposer !== user) return '只有工单提出人可以标记待查看';
+    return null;
+  }
+  if (fromKind === 'viewing' && toKind === 'done') {
+    if (assignee !== user && proposer !== user) return '只有指派人或提出人可以完成工单';
+    return null;
+  }
+  if (fromKind === 'viewing' && toKind === 'rework') {
+    if (!assignee && !proposer) return '工单还没有指派人或提出人，无法分配下一步';
+    if (assignee !== user && proposer !== user) return '只有指派人或提出人可以分配下一步';
     return null;
   }
   if (fromKind === 'done' && toKind === 'rework') {
@@ -2287,7 +2301,7 @@ app.get('/api/projects/:id/tickets', (req, res) => {
     proposer: 'proposer',
     assignee: 'assignee',
     last_tested_at: 'last_tested_at',
-    status: "CASE status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'testing' THEN 4 WHEN 'done' THEN 5 ELSE 6 END",
+    status: "CASE status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'testing' THEN 4 WHEN 'viewing' THEN 5 WHEN 'done' THEN 6 ELSE 7 END",
   };
   for (const f of fields) {
     if (!f.sortable) continue;
@@ -2351,16 +2365,18 @@ app.get('/api/projects/:id/tickets', (req, res) => {
   }
   if (searchOrder) order.unshift(searchOrder);
   if (status === 'rework') where.push("status IN ('rework_1','rework_2','rework_3')");
+  else if (status === 'viewing') where.push("status = 'viewing'");
   else if (status === 'testing' || status === 'done') { where.push('status = ?'); params.push(status); }
   const whereSql = where.join(' AND ');
   const total = db.prepare('SELECT COUNT(*) c FROM tickets WHERE ' + whereSql).get(...params).c;
   const rows = db.prepare('SELECT * FROM tickets WHERE ' + whereSql + ' ORDER BY ' + order.join(', ') + ' LIMIT ? OFFSET ?').all(...params, ...searchOrderParams, pageSize, (page - 1) * pageSize);
   const countRows = db.prepare('SELECT status, COUNT(*) c FROM tickets WHERE ' + baseSql + ' GROUP BY status').all(...baseParams);
-  const counts = { all: 0, rework: 0, testing: 0, done: 0 };
+  const counts = { all: 0, rework: 0, testing: 0, viewing: 0, done: 0 };
   for (const r of countRows) {
     counts.all += r.c;
     if (String(r.status).startsWith('rework_')) counts.rework += r.c;
     else if (r.status === 'testing') counts.testing += r.c;
+    else if (r.status === 'viewing') counts.viewing += r.c;
     else if (r.status === 'done') counts.done += r.c;
   }
   res.json({
@@ -2466,10 +2482,14 @@ app.patch('/api/tickets/:id/status', (req, res) => {
   };
   if (status === 'testing') {
     notifyAll('testing', (u) => (u === row.proposer ? req.user + ' 已提交测试，请验收' : req.user + ' 已提交测试，等待提出人验收') + shortNote);
+  } else if (status === 'viewing') {
+    notifyAll('viewing', (u) => (u === row.proposer ? req.user + ' 已查看测试结果，等待分配下一步任务' : req.user + ' 已查看，请分配下一步任务') + shortNote);
   } else if (status === 'done') {
-    notifyAll('done', () => req.user + ' 已验收通过，工单闭环' + shortNote);
+    notifyAll('done', (u) => (u === row.proposer ? req.user + ' 已确认并完成，工单闭环' : req.user + ' 已完成，工单闭环') + shortNote);
   } else if (status.startsWith('rework')) {
-    if (old === 'testing') {
+    if (old === 'viewing') {
+      notifyAll('rework', () => req.user + ' 已分配下一步「' + label + '」' + shortNote);
+    } else if (old === 'testing') {
       notifyAll('rework', (u) => (u === row.assignee ? req.user + ' 验收退回为「' + label + '」，请继续修改' : req.user + ' 验收退回为「' + label + '」，待修改') + shortNote);
     } else if (old === 'done') {
       notifyAll('reopened', (u) => (u === row.assignee ? req.user + ' 重新打开工单，请继续修改' : req.user + ' 重新打开工单，待修改') + shortNote);
@@ -2568,17 +2588,18 @@ app.get('/api/my/todos', (req, res) => {
     JOIN projects p ON p.id = t.project_id
     LEFT JOIN ticket_templates tpl ON tpl.id = t.template_id
     WHERE (t.assignee = ? OR EXISTS (SELECT 1 FROM json_each(t.assignees) WHERE json_each.value = ?))
-      AND t.status IN ('rework_1', 'rework_2', 'rework_3', 'testing')
+      AND t.status IN ('rework_1', 'rework_2', 'rework_3', 'testing', 'viewing')
       AND (COALESCE(p.enabled, 1) <> 0 OR ?)
-    ORDER BY CASE t.status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'testing' THEN 4 ELSE 5 END,
+    ORDER BY CASE t.status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'testing' THEN 4 WHEN 'viewing' THEN 5 ELSE 6 END,
       COALESCE((SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id), t.last_tested_at, t.created_at) DESC
     LIMIT 200
   `).all(req.user, req.user, admin ? 1 : 0);
   const visible = rows.filter((r) => admin || canRead(r.project_id, req.user));
-  const counts = { all: visible.length, rework: 0, testing: 0 };
+  const counts = { all: visible.length, rework: 0, testing: 0, viewing: 0 };
   for (const r of visible) {
     if (String(r.status).startsWith('rework_')) counts.rework++;
     else if (r.status === 'testing') counts.testing++;
+    else if (r.status === 'viewing') counts.viewing++;
   }
   res.json({
     counts,

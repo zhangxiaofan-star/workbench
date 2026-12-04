@@ -76,6 +76,7 @@ const app = createApp({
         { value: 'rework_2', label: '待修改 · 二级' },
         { value: 'rework_3', label: '待修改 · 三级' },
         { value: 'testing', label: '待测试' },
+        { value: 'viewing', label: '待查看' },
         { value: 'done', label: '已完成' },
       ],
       expandedId: null,
@@ -179,7 +180,7 @@ const app = createApp({
       mcTicketSeq: 0,
       messageReturnView: 'tickets',
       todos: [],
-      todosCounts: { all: 0, rework: 0, testing: 0 },
+      todosCounts: { all: 0, rework: 0, testing: 0, viewing: 0 },
       todosLoading: false,
       notifOpen: false,
       notifPulse: false,
@@ -276,6 +277,7 @@ const app = createApp({
         { key: 'all', label: '全部' },
         { key: 'rework', label: '待修改' },
         { key: 'testing', label: '待测试' },
+        { key: 'viewing', label: '待查看' },
         { key: 'done', label: '已完成' },
       ];
     },
@@ -287,6 +289,7 @@ const app = createApp({
         total: this.counts.all || this.total,
         rework: this.counts.rework || 0,
         testing: this.counts.testing || 0,
+        viewing: this.counts.viewing || 0,
         done: this.counts.done || 0,
       };
     },
@@ -729,7 +732,7 @@ const app = createApp({
       this.tickets = [];
       this.notifications = [];
       this.todos = [];
-      this.todosCounts = { all: 0, rework: 0, testing: 0 };
+      this.todosCounts = { all: 0, rework: 0, testing: 0, viewing: 0 };
       this.assigneeFilter = '';
       this.notifOpen = false;
       this.notifInitialized = false;
@@ -1129,12 +1132,12 @@ const app = createApp({
       if (this.notifSource) { try { this.notifSource.close(); } catch {} this.notifSource = null; }
     },
     async loadTodos(silent = false) {
-      if (!this.user) { this.todos = []; this.todosCounts = { all: 0, rework: 0, testing: 0 }; return; }
+      if (!this.user) { this.todos = []; this.todosCounts = { all: 0, rework: 0, testing: 0, viewing: 0 }; return; }
       this.todosLoading = true;
       try {
         const res = await this.api('/api/my/todos');
         this.todos = res.items || [];
-        this.todosCounts = res.counts || { all: this.todos.length, rework: 0, testing: 0 };
+        this.todosCounts = res.counts || { all: this.todos.length, rework: 0, testing: 0, viewing: 0 };
       } catch (e) {
         if (!silent) this.toastMsg(e.message, true);
       } finally { this.todosLoading = false; }
@@ -2678,6 +2681,7 @@ const app = createApp({
         rework_2: { label: '待修改 · 二级', color: '#ff9a9a', bg: 'rgba(239,68,68,.15)', bd: 'rgba(239,68,68,.36)', dot: 'rgba(239,68,68,.62)' },
         rework_3: { label: '待修改 · 三级', color: '#ffc4c4', bg: 'rgba(239,68,68,.065)', bd: 'rgba(239,68,68,.20)', dot: 'rgba(239,68,68,.32)' },
         testing: { label: '待测试', color: '#fde047', bg: 'rgba(253,224,71,.16)', bd: 'rgba(253,224,71,.48)', dot: '#facc15' },
+        viewing: { label: '待查看', color: '#7dd3fc', bg: 'rgba(56,189,248,.14)', bd: 'rgba(56,189,248,.40)', dot: '#38bdf8' },
         done: { label: '已完成', color: '#34d399', bg: 'rgba(52,211,153,.12)', bd: 'rgba(52,211,153,.30)', dot: '#34d399' },
       };
       const light = {
@@ -2685,6 +2689,7 @@ const app = createApp({
         rework_2: { label: '待修改 · 二级', color: '#991b1b', bg: 'rgba(239,68,68,.10)', bd: 'rgba(185,28,28,.30)', dot: 'rgba(153,27,27,.62)' },
         rework_3: { label: '待修改 · 三级', color: '#b91c1c', bg: 'rgba(239,68,68,.05)', bd: 'rgba(220,38,38,.20)', dot: 'rgba(153,27,27,.32)' },
         testing: { label: '待测试', color: '#854d0e', bg: 'rgba(250,204,21,.20)', bd: 'rgba(133,77,14,.46)', dot: '#ca8a04' },
+        viewing: { label: '待查看', color: '#075985', bg: 'rgba(56,189,248,.14)', bd: 'rgba(2,132,199,.34)', dot: '#0284c7' },
         done: { label: '已完成', color: '#065f46', bg: 'rgba(5,150,105,.09)', bd: 'rgba(6,95,70,.28)', dot: '#047857' },
       };
       const m = this.theme === 'light' ? light : dark;
@@ -2720,7 +2725,8 @@ const app = createApp({
         const base = all.filter((o) => String(o.value).startsWith('rework'));
         return withCurrent(assignee ? base.concat(all.filter((o) => o.value === 'testing')) : base);
       }
-      if (s === 'testing') return withCurrent(proposer ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
+      if (s === 'testing') return withCurrent(proposer ? all.filter((o) => o.value === 'viewing' || o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
+      if (s === 'viewing') return withCurrent((proposer || assignee) ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       if (s === 'done') return withCurrent(proposer ? all.filter((o) => String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       return all.filter((o) => o.value === s);
     },
@@ -2733,6 +2739,12 @@ const app = createApp({
     canVerify(t) {
       return !!t && t.status === 'testing' && this.isTicketProposer(t);
     },
+    canMarkViewed(t) {
+      return !!t && t.status === 'testing' && this.isTicketProposer(t);
+    },
+    canActViewing(t) {
+      return !!t && t.status === 'viewing' && (this.isTicketAssignee(t) || this.isTicketProposer(t));
+    },
     canReopen(t) {
       return !!t && t.status === 'done' && this.isTicketProposer(t);
     },
@@ -2744,7 +2756,14 @@ const app = createApp({
         return {
           tone: 'testing',
           title: '等待提出人验收',
-          copy: proposer ? '轮到你验收：通过后闭环，或选择等级退回修改' : ((t.proposer || '未设置提出人') + ' 验收后自动闭环'),
+          copy: proposer ? '轮到你验收：可先标记「我已查看」通知指派人，或直接通过/退回' : ((t.proposer || '未设置提出人') + ' 验收后自动闭环'),
+        };
+      }
+      if (t.status === 'viewing') {
+        return {
+          tone: 'viewing',
+          title: '已查看，等待分配下一步',
+          copy: assignee ? '提出人已查看测试结果，请分配下一步任务或确认完成' : (proposer ? '已标记查看，等待指派人分配下一步任务' : '等待指派人分配下一步任务'),
         };
       }
       if (t.status === 'done') {
@@ -2764,6 +2783,9 @@ const app = createApp({
       if (!e) return '状态变更';
       if (!e.from_status) return '创建工单';
       if (String(e.from_status).startsWith('rework') && e.to_status === 'testing') return '提交测试';
+      if (e.from_status === 'testing' && e.to_status === 'viewing') return '标记待查看';
+      if (e.from_status === 'viewing' && e.to_status === 'done') return '确认完成';
+      if (e.from_status === 'viewing' && String(e.to_status).startsWith('rework')) return '分配下一步';
       if (e.from_status === 'testing' && e.to_status === 'done') return '验收通过';
       if (e.from_status === 'testing' && String(e.to_status).startsWith('rework')) return '验收退回';
       if (e.from_status === 'done' && String(e.to_status).startsWith('rework')) return '重新打开';
@@ -2772,7 +2794,10 @@ const app = createApp({
     },
     statusToast(from, to) {
       if (to === 'testing') return '已提交测试，已通知提出人验收';
+      if (to === 'viewing') return '已标记查看，已通知指派人分配下一步';
+      if (to === 'done' && from === 'viewing') return '已确认完成，工单闭环';
       if (to === 'done') return '验收通过，工单已闭环';
+      if (String(to).startsWith('rework') && from === 'viewing') return '已分配下一步，已通知指派人';
       if (String(to).startsWith('rework') && from === 'testing') return '已退回修改，已通知指派人';
       if (String(to).startsWith('rework') && from === 'done') return '工单已重新打开';
       if (String(to).startsWith('rework')) return '待修改等级已更新';
@@ -2825,6 +2850,20 @@ const app = createApp({
     async verifyPass() {
       if (!this.canVerify(this.detail)) return;
       await this.changeDetailStatus('done', '验收通过');
+    },
+    async markViewed() {
+      if (!this.canMarkViewed(this.detail)) return;
+      await this.changeDetailStatus('viewing', '提出人已查看测试结果');
+    },
+    async completeViewing() {
+      if (!this.canActViewing(this.detail)) return;
+      await this.changeDetailStatus('done', '确认完成');
+    },
+    async assignNext() {
+      if (!this.canActViewing(this.detail)) return;
+      const note = await this.promptDialog('分配下一步', '填写下一步要处理的内容（可选）', '');
+      if (note === null) return;
+      await this.changeDetailStatus(this.verifyLevel, note || '查看后分配下一步任务');
     },
     async verifyReject() {
       if (!this.canVerify(this.detail)) return;

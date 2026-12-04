@@ -65,6 +65,7 @@ html.light .proposer-chip:hover{border-color:rgba(180,130,18,.36);background:#ff
 .flowbar.flow-rework .flowicon{color:#fbbf24;background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.24)}
 .flowbar.flow-testing{border-color:rgba(56,189,248,.24);background:linear-gradient(155deg,rgba(56,189,248,.075),rgba(56,189,248,.018))}
 .flowbar.flow-testing .flowicon{color:#7dd3fc;background:rgba(56,189,248,.11);border-color:rgba(56,189,248,.26)}
+.flowbar.flow-viewing .flowicon{color:#7dd3fc;background:rgba(56,189,248,.11);border-color:rgba(56,189,248,.26)}
 .flowbar.flow-done{border-color:rgba(52,211,153,.22);background:linear-gradient(155deg,rgba(52,211,153,.07),rgba(52,211,153,.016))}
 .flowbar.flow-done .flowicon{color:#34d399;background:rgba(52,211,153,.10);border-color:rgba(52,211,153,.24)}
 .flowcopy{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -81,6 +82,7 @@ html.light .flowbar.flow-rework{border-color:rgba(217,119,6,.18);background:line
 html.light .flowbar.flow-rework .flowicon{color:#b45309;background:#fef3c7;border-color:#fde68a}
 html.light .flowbar.flow-testing{border-color:rgba(2,132,199,.18);background:linear-gradient(155deg,#f3fbff,#fbfeff)}
 html.light .flowbar.flow-testing .flowicon{color:#0369a1;background:#e0f2fe;border-color:#bae6fd}
+html.light .flowbar.flow-viewing .flowicon{color:#0369a1;background:#e0f2fe;border-color:#bae6fd}
 html.light .flowbar.flow-done{border-color:rgba(5,150,105,.16);background:linear-gradient(155deg,#f2fdf9,#fbfefd)}
 html.light .flowbar.flow-done .flowicon{color:#047857;background:#d1fae5;border-color:#a7f3d0}
 html.light .flowbar .flowbtn.reject{color:#be123c;border-color:rgba(190,18,60,.20)}
@@ -240,6 +242,7 @@ html.light .uicombo-toggle:hover{background:rgba(56,189,248,.10);color:#0369a1}
 .todo-count{font-size:10.5px;border-radius:999px;padding:3px 10px;border:1px solid}
 .todo-count.rework{color:#fca5a5;background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.18)}
 .todo-count.testing{color:#fde047;background:rgba(250,204,21,.08);border-color:rgba(250,204,21,.22)}
+.todo-count.viewing{color:#7dd3fc;background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.22)}
 .todolist{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .todo-item{position:relative;display:grid;grid-template-columns:minmax(110px,140px) minmax(0,1fr) auto auto;align-items:center;gap:16px;width:100%;padding:13px 16px 13px 20px;border-radius:14px;border:1px solid rgba(255,255,255,.09);background:linear-gradient(150deg,rgba(255,255,255,.045),rgba(255,255,255,.016));color:var(--ink2);font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,background .16s,transform .16s}
 .todo-item:hover{border-color:rgba(125,211,252,.32);background:linear-gradient(150deg,rgba(56,189,248,.10),rgba(56,189,248,.025));transform:translateX(2px)}
@@ -258,6 +261,7 @@ html.light .uicombo-toggle:hover{background:rgba(56,189,248,.10);color:#0369a1}
 html.light .todo-live{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
 html.light .todo-count.rework{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
 html.light .todo-count.testing{color:#a16207;background:#fefce8;border-color:#fde68a}
+html.light .todo-count.viewing{color:#0369a1;background:#eff9ff;border-color:#bae6fd}
 html.light .todo-item{background:linear-gradient(150deg,rgba(255,255,255,.70),rgba(245,252,255,.42));border-color:rgba(13,34,51,.07)}
 html.light .todo-item:hover{border-color:#7dd3fc;background:linear-gradient(150deg,#f5fdff,#eaf9ff)}
 html.light .todo-proj{color:#0369a1;background:#e0f2fe;border-color:#bae6fd}

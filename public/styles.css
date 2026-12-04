@@ -95,7 +95,7 @@ body{
 .btn.ghost{background:rgba(255,255,255,.04)}
 .btn.small{height:28px;padding:0 10px;font-size:11px;border-radius:9px}
 
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;flex:0 0 auto}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;flex:0 0 auto}
 .stat{padding:14px 16px;border-radius:18px;overflow:hidden}
 .stat .k{font-size:10.5px;color:var(--ink3);letter-spacing:.6px}
 .stat .v{font-size:25px;font-weight:650;margin-top:5px;letter-spacing:-.5px}
@@ -1729,7 +1729,9 @@ html.light .b-gcount{color:#3f6077}
 
 /* status palette: red levels differ by opacity, testing is true yellow */
 .stat .v.stat-testing{color:#fde047}
+.stat .v.stat-viewing{color:#7dd3fc}
 html.light .stat .v.stat-testing{color:#eab308}
+html.light .stat .v.stat-viewing{color:#0284c7}
 
 .toast{min-width:280px;max-width:390px;border-radius:13px!important;padding:10px 9px 10px 11px!important;display:flex;align-items:center;gap:9px;overflow:hidden;position:fixed}
 .toast-ico{width:25px;height:25px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;color:#5eead4;background:rgba(94,234,212,.09);border:1px solid rgba(94,234,212,.18)}

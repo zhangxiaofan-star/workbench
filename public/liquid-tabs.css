@@ -1,5 +1,8 @@
 /* ---------- 液态玻璃 Tab 指示器 ---------- */
 [data-lqtabs]{position:relative}
+/* 药丸在 z-index:0，所有 Tab 项必须在它之上；不能依赖 JS 加的 lqt-btn 类
+   （Vue 重渲染会覆盖 class），用结构选择器保证文字永远不被药丸盖住 */
+[data-lqtabs] > *:not(.lqt-box){position:relative;z-index:1}
 [data-lqtabs] .lqt-btn{position:relative;z-index:1}
 /* 药丸接管选中态视觉：原选中背景/边框/阴影让位给滑动药丸 */
 [data-lqtabs] .on{background:none!important;box-shadow:none!important;border-color:transparent!important}
