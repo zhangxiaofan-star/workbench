@@ -127,6 +127,13 @@ const app = createApp({
       fileError: '',
       cabinetPerms: { access: 0, download: 0, upload: 0, delete: 0 },
       notifications: [],
+      messageCategory: 'unread',
+      messagePage: 1,
+      messagePageSize: 20,
+      messageTotal: 0,
+      messageUnread: 0,
+      messageCounts: {},
+      messageLoading: false,
       todos: [],
       todosCounts: { all: 0, rework: 0, testing: 0 },
       todosLoading: false,
@@ -300,6 +307,15 @@ const app = createApp({
       }
       return out;
     },
+    messageTabs() {
+      const c = this.messageCounts || {};
+      return [
+        { key: 'unread', label: '未读', count: this.messageUnread || 0 },
+        { key: 'all', label: '全部', count: c.all?.total || 0 },
+        { key: 'ticket', label: '工单', count: c.ticket?.total || 0 },
+        { key: 'file', label: '文件柜', count: c.file?.total || 0 },
+      ];
+    },
     notifVisible() {
       return this.notifications.length > 3 ? this.notifications.slice(0, 2) : this.notifications;
     },
@@ -307,7 +323,7 @@ const app = createApp({
       return this.notifications.length > 3 ? this.notifications.slice(2) : [];
     },
     notifUnreadCount() {
-      return this.notifications.length;
+      return this.messageUnread || 0;
     },
     drawerAssigneeOptions() {
       const names = new Set([this.user, this.ticketDrawer?.assignee, ...this.assignMembers.map((m) => m.username)]);
@@ -673,7 +689,7 @@ const app = createApp({
       this.connectNotificationStream();
       if (!this.notifInitialized) {
         this.notifInitialized = true;
-        if (this.notifications.length) setTimeout(() => { this.notifOpen = true; }, 450);
+        if (this.messageUnread) setTimeout(() => { this.notifOpen = true; }, 450);
       }
     },
     async loadTemplates() {
@@ -846,10 +862,12 @@ const app = createApp({
       return this.statusMeta(n.status);
     },
     notifActionLabel(n) {
-      if (n && n.kind === 'file') return '查看文件柜';
-      if (n && n.type === 'testing' && n.proposer === this.user) return '去验收';
-      if (n && n.type === 'assigned' && n.assignee === this.user) return '去处理';
-      return '查看工单';
+      if (n && n.category === 'file') return '查看文件柜';
+      if (n && n.category === 'ticket') return '查看工单';
+      return '查看消息';
+    },
+    messageCategoryLabel(category) {
+      return { ticket: '工单', file: '文件柜', announcement: '公告', system: '系统' }[category] || '消息';
     },
     connectNotificationStream() {
       if (this.notifSource || !this.user || typeof EventSource === 'undefined') return;
@@ -860,16 +878,16 @@ const app = createApp({
           await this.loadTodos(true);
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
-          if (this.notifications.length) this.notifOpen = true;
         });
-        es.addEventListener('todos', () => { this.loadTodos(true); });
-        es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
-        es.addEventListener('announcement', () => { this.loadAnnouncement(); });
-        es.addEventListener('file-message', async () => {
+        es.addEventListener('message', async () => {
           await this.loadNotifications(true);
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         });
+        es.addEventListener('message-read', () => { this.loadNotifications(true); });
+        es.addEventListener('todos', () => { this.loadTodos(true); });
+        es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
+        es.addEventListener('announcement', () => { this.loadAnnouncement(); });
         es.onerror = () => {};
         this.notifSource = es;
       } catch {}
@@ -905,37 +923,46 @@ const app = createApp({
         await this.openDetail({ id: t.id });
       } catch (e) { this.toastMsg(e.message, true); }
     },
-    async loadNotifications(silent = false) {
+    async loadNotifications(silent = false, resetPage = true) {
+      if (resetPage) this.messagePage = 1;
+      this.messageLoading = true;
+      const beforeUnread = this.messageUnread;
       try {
-        const [res, msgRes] = await Promise.all([this.api('/api/notifications'), this.api('/api/messages')]);
-        const before = this.notifications.length;
-        const tickets = (res.items || []).map((n) => ({ ...n, kind: 'ticket' }));
-        const messages = (msgRes.items || []).map((m) => ({
-          kind: 'file',
-          id: 'file-' + m.id,
-          message_id: m.id,
-          actor: m.uploader,
-          title: (m.uploader || '有用户') + ' 上传了' + (m.is_dir ? '文件夹' : '文件') + '「' + m.name + '」',
-          body: m.description,
-          path: m.path,
-          is_dir: !!m.is_dir,
-          status: 'file',
-          created_at: m.created_at,
-          updated_at: m.created_at,
-        }));
-        const next = [...messages, ...tickets].sort((a, b) => {
-          const ta = Date.parse(a.updated_at || a.created_at || '') || 0;
-          const tb = Date.parse(b.updated_at || b.created_at || '') || 0;
-          return tb - ta;
+        const q = new URLSearchParams({
+          category: this.messageCategory,
+          page: String(this.messagePage),
+          page_size: String(this.messagePageSize),
         });
-        if (JSON.stringify(next) !== JSON.stringify(this.notifications)) this.notifications = next;
-        if (this.notifInitialized && this.notifications.length > before) {
+        const res = await this.api('/api/messages?' + q);
+        const items = res.items || [];
+        if (resetPage || this.messagePage === 1) {
+          this.notifications = items;
+        } else {
+          const seen = new Set(this.notifications.map((x) => x.id));
+          this.notifications = this.notifications.concat(items.filter((x) => !seen.has(x.id)));
+        }
+        this.messageTotal = res.total || 0;
+        this.messageUnread = res.unread || 0;
+        this.messageCounts = res.counts || {};
+        if (this.notifInitialized && this.messageUnread > beforeUnread) {
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         }
       } catch (e) {
         if (!silent) this.toastMsg(e.message, true);
+      } finally {
+        this.messageLoading = false;
       }
+    },
+    switchMessageCategory(category) {
+      this.messageCategory = category;
+      this.messagePage = 1;
+      this.loadNotifications(true, true);
+    },
+    loadMoreMessages() {
+      if (this.messageLoading || this.notifications.length >= this.messageTotal) return;
+      this.messagePage += 1;
+      this.loadNotifications(true, false);
     },
     async loadAnnouncement() {
       try {
@@ -979,41 +1006,42 @@ const app = createApp({
       if (this.notifOpen) await this.loadNotifications(true);
     },
     async markNotificationRead(n) {
-      try {
-        const url = n.kind === 'file' ? '/api/messages/' + n.message_id + '/read' : '/api/notifications/' + n.id + '/read';
-        await this.api(url, { method: 'POST' });
-      } catch {}
-      this.notifications = this.notifications.filter((x) => x.id !== n.id);
+      try { await this.api('/api/messages/' + n.id + '/read', { method: 'POST' }); } catch {}
+      n.read_at = new Date().toISOString();
+      if (this.messageCategory === 'unread') this.notifications = this.notifications.filter((x) => x.id !== n.id);
+      this.messageUnread = Math.max(0, this.messageUnread - 1);
+      if (!this.notifications.length) this.notifOpen = false;
+    },
+    async markNotificationUnread(n) {
+      try { await this.api('/api/messages/' + n.id + '/unread', { method: 'POST' }); } catch {}
+      await this.loadNotifications(true, true);
     },
     async dismissNotification(n) {
       await this.markNotificationRead(n);
-      if (!this.notifications.length) this.notifOpen = false;
     },
     async readAllNotifications() {
-      try {
-        await Promise.all([
-          this.api('/api/notifications/read-all', { method: 'POST' }),
-          this.api('/api/messages/read-all', { method: 'POST' }),
-        ]);
-      } catch {}
-      this.notifications = [];
-      this.notifFoldOpen = false;
+      const category = this.messageCategory === 'unread' ? 'all' : this.messageCategory;
+      try { await this.api('/api/messages/read-all?category=' + encodeURIComponent(category), { method: 'POST' }); } catch {}
       this.notifOpen = false;
+      await this.loadNotifications(true, true);
     },
     async markTicketNotificationRead(ticketId) {
-      if (!this.notifications.some((n) => n.ticket_id === ticketId)) return;
-      try { await this.api('/api/notifications/ticket/' + ticketId + '/read', { method: 'POST' }); } catch {}
-      this.notifications = this.notifications.filter((n) => n.ticket_id !== ticketId);
+      const matches = this.notifications.filter((n) => n.category === 'ticket' && n.ticket_id === ticketId && !n.read_at);
+      if (!matches.length) return;
+      await Promise.all(matches.map((n) => this.api('/api/messages/' + n.id + '/read', { method: 'POST' }).catch(() => {})));
+      this.notifications = this.notifications.filter((n) => !(n.category === 'ticket' && n.ticket_id === ticketId));
+      this.messageUnread = Math.max(0, this.messageUnread - matches.length);
     },
     async openNotification(n) {
       this.notifOpen = false;
       await this.markNotificationRead(n);
-      if (n.kind === 'file') {
+      if (n.category === 'file') {
         this.view = 'files';
         this.filePath = String(n.path || '').split('/').slice(0, -1).join('/');
         await this.loadFiles();
         return;
       }
+      if (n.category !== 'ticket' || !n.ticket_id) return;
       if (this.projectId !== n.project_id) {
         this.projectId = n.project_id;
         await this.loadCabinetPerms();
@@ -3123,7 +3151,7 @@ const app = createApp({
     this.applyTheme();
     this.bootstrap();
     window.addEventListener('keydown', this.onGlobalKey);
-    this.notifPoll = setInterval(() => { if (this.user) { this.loadNotifications(true); this.loadTodos(true); } }, 30000);
+    this.notifPoll = setInterval(() => { if (this.user) { this.loadNotifications(true, this.messagePage === 1); this.loadTodos(true); } }, 30000);
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onGlobalKey);

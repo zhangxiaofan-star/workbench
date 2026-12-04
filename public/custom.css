@@ -642,3 +642,29 @@ html.light .fdesc{color:#4a687e}
 /* file cabinet messages */
 .notif-st.file{color:#0e7490;background:rgba(34,211,238,.10);border-color:rgba(34,211,238,.22)}
 html.light .notif-st.file{color:#0369a1;background:#eff9ff;border-color:#bae6fd}
+
+/* unified message center */
+.notifstack-live{max-height:calc(100vh - 166px);overflow-y:auto;padding:2px;scrollbar-width:thin}
+.msg-tabs{display:flex;gap:4px;padding:2px 0 6px;position:sticky;top:0;z-index:4;background:linear-gradient(180deg,rgba(6,19,31,.96),rgba(6,19,31,.80));border-radius:12px}
+.msg-tab{border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.045);color:#8aa8ba;border-radius:999px;padding:4px 8px;font:inherit;font-size:9px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:4px}
+.msg-tab span{font-size:8px;color:#7896a9;font-variant-numeric:tabular-nums}
+.msg-tab.on{color:#bdf3ff;border-color:rgba(56,189,248,.28);background:rgba(56,189,248,.12)}
+.msg-tab.on span{color:#7dd3fc}
+.msg-card.read{opacity:.68}
+.msg-card.read:hover{opacity:1}
+.appico-ticket{background:radial-gradient(circle at 35% 28%,#e8fbff,#7dd3fc 38%,#2563eb 80%)}
+.appico-file{background:radial-gradient(circle at 35% 28%,#ecfeff,#5eead4 40%,#0f766e 82%)}
+.notif-st.st-ticket{color:#0369a1;background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.22)}
+.notif-st.st-file{color:#0f766e;background:rgba(45,212,191,.10);border-color:rgba(45,212,191,.22)}
+.notif-st.st-system,.notif-st.st-announcement{color:#a16207;background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.22)}
+.notif-loadmore{width:100%;margin-top:2px;padding:7px;border-radius:10px;border:1px dashed rgba(125,211,252,.20);background:rgba(56,189,248,.04);color:#7dd3fc;font:inherit;font-size:9px;cursor:pointer}
+.notif-loadmore:disabled{opacity:.55;cursor:default}
+html.light .msg-tabs{background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(248,253,255,.86))}
+html.light .msg-tab{color:#5f7b91;background:rgba(13,34,51,.03);border-color:rgba(13,34,51,.07)}
+html.light .msg-tab.on{color:#0369a1;background:#f0faff;border-color:#bae6fd}
+html.light .msg-tab span{color:#7e95a8}
+html.light .msg-tab.on span{color:#0369a1}
+html.light .notif-st.st-ticket{color:#0369a1;background:#eff9ff;border-color:#bae6fd}
+html.light .notif-st.st-file{color:#0f766e;background:#f0fdfa;border-color:#99f6e4}
+html.light .notif-st.st-system,html.light .notif-st.st-announcement{color:#a16207;background:#fffbeb;border-color:#fde68a}
+html.light .notif-loadmore{color:#0369a1;border-color:#bae6fd;background:#f0faff}

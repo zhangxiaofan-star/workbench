@@ -150,6 +150,26 @@ CREATE TABLE IF NOT EXISTS file_message_reads (
   read_at TEXT NOT NULL,
   PRIMARY KEY(message_id, username)
 );
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'system',
+  actor TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  target_type TEXT NOT NULL DEFAULT '',
+  target_id TEXT NOT NULL DEFAULT '',
+  path TEXT NOT NULL DEFAULT '',
+  project_id INTEGER,
+  ticket_id INTEGER,
+  is_dir INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  read_at TEXT,
+  source_key TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS idx_messages_user_created ON messages(username, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_user_unread ON messages(username, read_at, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_user_category ON messages(username, category, created_at DESC);
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -1193,10 +1213,10 @@ function ticketView(row) {
   };
 }
 
-function pushUserEvent(username, eventName = 'notification') {
+function pushUserEvent(username, eventName = 'notification', data = {}) {
   const set = eventClients.get(username);
   if (!set) return;
-  const payload = 'event: ' + eventName + '\ndata: {}\n\n';
+  const payload = 'event: ' + eventName + '\ndata: ' + JSON.stringify(data || {}) + '\n\n';
   for (const res of [...set]) {
     try { res.write(payload); }
     catch { set.delete(res); }
@@ -1217,9 +1237,16 @@ function broadcastTodos() { broadcastEvent('todos'); }
 function notifyUser(username, ticketId, projectId, actor, type, body) {
   if (!username || username === actor) return;
   const now = nowIso();
-  db.prepare('INSERT INTO notifications (username, ticket_id, project_id, type, actor, body, read_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?) ON CONFLICT(username, ticket_id) DO UPDATE SET project_id = excluded.project_id, type = excluded.type, actor = excluded.actor, body = excluded.body, read_at = NULL, updated_at = excluded.updated_at')
-    .run(username, ticketId, projectId, type, actor, body, now, now);
-  pushUserEvent(username);
+  const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId);
+  const project = db.prepare('SELECT name FROM projects WHERE id = ?').get(projectId);
+  insertMessage({
+    username, category: 'ticket', actor,
+    title: (project ? project.name : '工单') + ' · #T-' + String(ticketId).padStart(3, '0'),
+    body: body || '', target_type: 'ticket', target_id: String(ticketId),
+    path: ticket ? ticketPath(ticket) : '', project_id: projectId, ticket_id: ticketId,
+    created_at: now,
+  });
+  pushUserEvent(username, 'message', { category: 'ticket' });
 }
 function ticketPath(ticket) {
   if (!ticket) return '';
@@ -1241,6 +1268,52 @@ function notificationView(row) {
     type: row.type, actor: row.actor || '', body: row.body || '',
     read_at: row.read_at, updated_at: row.updated_at,
   };
+}
+
+function knownUsernames() {
+  const rows = db.prepare(`
+    SELECT username FROM file_permissions
+    UNION SELECT username FROM project_members
+    UNION SELECT username FROM sessions
+  `).all();
+  const names = new Set(rows.map((r) => String(r.username || '').trim()).filter(Boolean));
+  names.add(ADMIN_USER);
+  return [...names];
+}
+function insertMessage(m) {
+  return db.prepare(`INSERT OR IGNORE INTO messages
+    (username, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, created_at, read_at, source_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    m.username, m.category || 'system', m.actor || '', m.title || '', m.body || '',
+    m.target_type || '', m.target_id || '', m.path || '', m.project_id ?? null, m.ticket_id ?? null,
+    m.is_dir ? 1 : 0, m.created_at || nowIso(), m.read_at || null, m.source_key || null
+  );
+}
+function migrateLegacyMessages() {
+  for (const row of db.prepare('SELECT * FROM notifications').all()) {
+    const view = notificationView(row);
+    if (!view) continue;
+    insertMessage({
+      username: row.username, category: 'ticket', actor: row.actor || '',
+      title: view.title, body: row.body || '', target_type: 'ticket', target_id: String(row.ticket_id),
+      path: view.path || '', project_id: row.project_id, ticket_id: row.ticket_id,
+      created_at: row.created_at || row.updated_at, read_at: row.read_at,
+      source_key: 'notification:' + row.id,
+    });
+  }
+  const users = knownUsernames();
+  for (const m of db.prepare('SELECT * FROM file_messages').all()) {
+    const reads = new Map(db.prepare('SELECT username, read_at FROM file_message_reads WHERE message_id = ?').all(m.id).map((r) => [r.username, r.read_at]));
+    for (const username of users) {
+      insertMessage({
+        username, category: 'file', actor: m.uploader || '',
+        title: (m.uploader || '有用户') + ' 上传了' + (m.is_dir ? '文件夹' : '文件') + '「' + m.name + '」',
+        body: m.description || '', target_type: m.is_dir ? 'folder' : 'file', target_id: m.path,
+        path: m.path, is_dir: m.is_dir, created_at: m.created_at, read_at: reads.get(username) || null,
+        source_key: 'file:' + m.id + ':' + username,
+      });
+    }
+  }
 }
 
 function templateView(row) {
@@ -2321,31 +2394,67 @@ app.post('/api/admin/announcements', (req, res) => {
   res.json(announcement);
 });
 
+const MESSAGE_CATEGORIES = new Set(['ticket', 'file', 'announcement', 'system']);
+function messageCountsFor(username) {
+  const counts = { ticket: { total: 0, unread: 0 }, file: { total: 0, unread: 0 }, announcement: { total: 0, unread: 0 }, system: { total: 0, unread: 0 } };
+  const rows = db.prepare('SELECT category, COUNT(*) AS total, SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread FROM messages WHERE username = ? GROUP BY category').all(username);
+  for (const row of rows) {
+    if (!counts[row.category]) counts[row.category] = { total: 0, unread: 0 };
+    counts[row.category] = { total: row.total, unread: row.unread || 0 };
+  }
+  const all = Object.values(counts).reduce((a, c) => ({ total: a.total + c.total, unread: a.unread + c.unread }), { total: 0, unread: 0 });
+  counts.all = all;
+  return counts;
+}
+
 app.get('/api/messages', (req, res) => {
-  const items = db.prepare(`
-    SELECT m.id, m.path, m.name, m.description, m.uploader, m.is_dir, m.created_at
-    FROM file_messages m
-    LEFT JOIN file_message_reads r ON r.message_id = m.id AND r.username = ?
-    WHERE r.message_id IS NULL
-    ORDER BY m.id DESC LIMIT 100
-  `).all(req.user);
+  const category = String(req.query.category || 'all');
+  const unreadOnly = category === 'unread';
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const pageSize = Math.min(100, Math.max(5, Number(req.query.page_size) || 20));
+  const where = ['username = ?'];
+  const args = [req.user];
+  if (unreadOnly) where.push('read_at IS NULL');
+  else if (MESSAGE_CATEGORIES.has(category)) { where.push('category = ?'); args.push(category); }
+  const whereSql = where.join(' AND ');
+  const total = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE ' + whereSql).get(...args).c;
+  const items = db.prepare(`SELECT id, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, created_at, read_at
+    FROM messages WHERE ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+    .all(...args, pageSize, (page - 1) * pageSize);
+  const counts = messageCountsFor(req.user);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ items });
+  res.json({ items, total, page, page_size: pageSize, counts, unread: counts.all.unread, category });
 });
 
 app.post('/api/messages/:id/read', (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: '消息 ID 不合法' });
-  if (!db.prepare('SELECT id FROM file_messages WHERE id = ?').get(id)) return res.status(404).json({ error: '消息不存在' });
-  db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)').run(id, req.user, nowIso());
+  const row = db.prepare('SELECT id FROM messages WHERE id = ? AND username = ?').get(id, req.user);
+  if (!row) return res.status(404).json({ error: '消息不存在' });
+  db.prepare('UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE id = ? AND username = ?').run(nowIso(), id, req.user);
+  pushUserEvent(req.user, 'message-read', { id });
+  res.json({ ok: true });
+});
+
+app.post('/api/messages/:id/unread', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: '消息 ID 不合法' });
+  const row = db.prepare('SELECT id FROM messages WHERE id = ? AND username = ?').get(id, req.user);
+  if (!row) return res.status(404).json({ error: '消息不存在' });
+  db.prepare('UPDATE messages SET read_at = NULL WHERE id = ? AND username = ?').run(id, req.user);
+  pushUserEvent(req.user, 'message-read', { id });
   res.json({ ok: true });
 });
 
 app.post('/api/messages/read-all', (req, res) => {
-  const now = nowIso();
-  const items = db.prepare('SELECT id FROM file_messages').all();
-  const ins = db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)');
-  for (const m of items) ins.run(m.id, req.user, now);
+  const category = String(req.query.category || '');
+  if (category && category !== 'all' && !MESSAGE_CATEGORIES.has(category)) return res.status(400).json({ error: '消息分类不合法' });
+  if (category && category !== 'all') {
+    db.prepare('UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE username = ? AND category = ?').run(nowIso(), req.user, category);
+  } else {
+    db.prepare('UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE username = ?').run(nowIso(), req.user);
+  }
+  pushUserEvent(req.user, 'message-read', { all: true, category: category || 'all' });
   res.json({ ok: true });
 });
 
@@ -2454,6 +2563,7 @@ app.delete('/api/tickets/:id', (req, res) => {
   for (const iid of issueIds) db.prepare('DELETE FROM ticket_issue_images WHERE issue_id = ?').run(iid);
   db.prepare('DELETE FROM ticket_issues WHERE ticket_id = ?').run(id);
   db.prepare('DELETE FROM notifications WHERE ticket_id = ?').run(id);
+  db.prepare('DELETE FROM messages WHERE ticket_id = ?').run(id);
   db.prepare('DELETE FROM ticket_status_events WHERE ticket_id = ?').run(id);
   db.prepare('DELETE FROM tickets WHERE id = ?').run(id);
   pushUserEvent(row.assignee);
@@ -2807,6 +2917,7 @@ app.delete('/api/runs/:runId', (req, res) => {
     const runs = db.prepare('SELECT COUNT(*) AS c FROM runs WHERE ticket_id = ?').get(session.ticketId).c;
     if (!runs) {
       db.prepare('DELETE FROM notifications WHERE ticket_id = ?').run(session.ticketId);
+      db.prepare('DELETE FROM messages WHERE ticket_id = ?').run(session.ticketId);
       db.prepare('DELETE FROM ticket_status_events WHERE ticket_id = ?').run(session.ticketId);
       db.prepare('DELETE FROM tickets WHERE id = ?').run(session.ticketId);
     }
@@ -2878,21 +2989,25 @@ app.post('/api/files/note', (req, res) => {
   const now = nowIso();
   db.prepare('INSERT INTO file_descriptions (path, description, uploader, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET description = excluded.description, uploader = excluded.uploader, updated_at = excluded.updated_at')
     .run(rel, description, req.user, now);
-  const msg = db.prepare('INSERT INTO file_messages (path, name, description, uploader, is_dir, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(rel, path.basename(target), description, req.user, st.isDirectory() ? 1 : 0, now);
-  const messageId = Number(msg.lastInsertRowid);
-  db.prepare('INSERT OR IGNORE INTO file_message_reads (message_id, username, read_at) VALUES (?, ?, ?)').run(messageId, req.user, now);
+  const isDir = st.isDirectory();
+  const title = req.user + ' 上传了' + (isDir ? '文件夹' : '文件') + '「' + path.basename(target) + '」';
+  for (const username of knownUsernames()) {
+    insertMessage({
+      username, category: 'file', actor: req.user, title, body: description,
+      target_type: isDir ? 'folder' : 'file', target_id: rel, path: rel, is_dir: isDir,
+      created_at: now, read_at: username === req.user ? now : null,
+    });
+  }
   const payload = {
-    message_id: messageId,
     path: rel,
     name: path.basename(target),
     description,
     uploader: req.user,
-    is_dir: st.isDirectory(),
+    is_dir: isDir,
     created_at: now,
   };
-  auditLog(req, 'file.note', { filePath: rel, size: st.isDirectory() ? null : st.size, detail: description.slice(0, 300) });
-  broadcastEvent('file-message', payload);
+  auditLog(req, 'file.note', { filePath: rel, size: isDir ? null : st.size, detail: description.slice(0, 300) });
+  broadcastEvent('message', { category: 'file' });
   res.json({ ok: true, ...payload });
 });
 
@@ -3225,6 +3340,7 @@ app.use((err, req, res, next) => {
 });
 
 const uploadRequestTimeout = Number(process.env.UPLOAD_REQUEST_TIMEOUT_MS || 0);
+try { migrateLegacyMessages(); } catch (e) { console.error('[messages] migrate', e.message); }
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`workbench listening on http://0.0.0.0:${PORT}`);
 });
