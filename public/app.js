@@ -2733,6 +2733,14 @@ const app = createApp({
     statusEditable(t) {
       return this.statusOptionsFor(t).length > 1;
     },
+    statusLockHint(t) {
+      if (!t) return '';
+      if (t.status === 'testing') return '仅提出人可设置待查看 / 完成 / 退回';
+      if (String(t.status).startsWith('rework')) return '仅主负责人可提交测试';
+      if (t.status === 'viewing') return '仅指派或提出人可分配下一步';
+      if (t.status === 'done') return '仅提出人可重新打开';
+      return '当前账号没有状态操作权限';
+    },
     canSubmitTesting(t) {
       return !!t && String(t.status || '').startsWith('rework') && this.isTicketAssignee(t);
     },

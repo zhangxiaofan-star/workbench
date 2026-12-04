@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y13">
+<link rel="stylesheet" href="/custom.css?v=20261202y14">
 <link rel="stylesheet" href="/messages.css?v=20261204m1">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -786,6 +786,11 @@
             </span>
             <div class="flowcopy"><b>{{ flowStage(detail).title }}</b><span>{{ flowStage(detail).copy }}</span></div>
             <div class="grow"></div>
+            <div class="flowset">
+              <span class="flowset-label">设置状态</span>
+              <ui-select class="flowset-select" size="xs" :model-value="detail.status" :options="statusOptionsFor(detail)" :disabled="!statusEditable(detail)" @change="changeDetailStatus"></ui-select>
+              <span v-if="!statusEditable(detail)" class="flowset-hint">{{ statusLockHint(detail) }}</span>
+            </div>
             <button v-if="canSubmitTesting(detail)" class="btn small primary flowbtn" @click="submitTesting">提交测试</button>
             <button v-if="canMarkViewed(detail)" class="btn small primary flowbtn" @click="markViewed">我已查看，待分配</button>
             <template v-if="canVerify(detail)">
@@ -1642,7 +1647,7 @@
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261204z10"></script>
+<script src="/app.js?v=20261204z11"></script>
 <script src="/liquid-tabs.js?v=20261204t3"></script>
 </body>
 </html>
