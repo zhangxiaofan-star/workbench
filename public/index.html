@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y11">
+<link rel="stylesheet" href="/custom.css?v=20261202y12">
 <link rel="stylesheet" href="/messages.css?v=20261204m1">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l4">
@@ -878,10 +878,19 @@
                 </div>
                 <div v-if="todos.length" class="todolist">
                   <button type="button" class="todo-item" v-for="t in todos" :key="t.id" @click="openTodo(t)">
+                    <span class="todo-accent" :style="{ background: statusMeta(t.status).color }"></span>
                     <span class="todo-proj">{{ t.project_name }}</span>
-                    <span class="todo-main"><b>{{ t.path || ('#T-' + t.id) }}</b><small>{{ t.template_name }} · 提出人 {{ dn(t.proposer) || '-' }} · {{ t.is_primary ? '主负责人' : '协办' }}<template v-if="t.status_at"> · {{ timeText(t.status_at) }}</template></small></span>
+                    <span class="todo-main">
+                      <b>{{ t.path || ('#T-' + t.id) }}</b>
+                      <small>
+                        <i>{{ t.template_name }}</i>
+                        <i>提出人 {{ dn(t.proposer) || '-' }}</i>
+                        <i>{{ t.is_primary ? '主负责人' : '协办' }}</i>
+                        <i v-if="t.status_at">{{ timeText(t.status_at) }}</i>
+                      </small>
+                    </span>
                     <span class="todo-status" :style="statusStyle(t.status)">{{ statusMeta(t.status).label }}</span>
-                    <span class="todo-go">去处理 →</span>
+                    <span class="todo-go">去处理 <i>→</i></span>
                   </button>
                 </div>
                 <div v-else class="todo-empty">{{ todosLoading ? '正在读取待办…' : '当前没有指派给你的待办事项' }}</div>

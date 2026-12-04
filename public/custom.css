@@ -234,22 +234,27 @@ html.light .uicombo-toggle:hover{background:rgba(56,189,248,.10);color:#0369a1}
 .todo-card{grid-column:1/-1}
 .todo-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .todo-headright{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.todo-live{display:inline-flex;align-items:center;gap:5px;font-size:8.5px;color:#34d399;border:1px solid rgba(52,211,153,.22);background:rgba(52,211,153,.06);border-radius:999px;padding:2px 7px}
+.todo-live{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#34d399;border:1px solid rgba(52,211,153,.22);background:rgba(52,211,153,.06);border-radius:999px;padding:3px 9px}
 .todo-live i{width:5px;height:5px;border-radius:50%;background:#34d399;box-shadow:0 0 7px rgba(52,211,153,.8);animation:todoPulse 1.8s ease infinite}
 @keyframes todoPulse{0%,100%{opacity:.55}50%{opacity:1}}
-.todo-count{font-size:8.5px;border-radius:999px;padding:2px 7px;border:1px solid}
+.todo-count{font-size:10.5px;border-radius:999px;padding:3px 10px;border:1px solid}
 .todo-count.rework{color:#fca5a5;background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.18)}
 .todo-count.testing{color:#fde047;background:rgba(250,204,21,.08);border-color:rgba(250,204,21,.22)}
-.todolist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
-.todo-item{display:grid;grid-template-columns:104px minmax(0,1fr) auto auto;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:11px;border:1px solid rgba(255,255,255,.09);background:linear-gradient(150deg,rgba(255,255,255,.045),rgba(255,255,255,.016));color:var(--ink2);font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,background .16s,transform .16s}
+.todolist{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.todo-item{position:relative;display:grid;grid-template-columns:minmax(110px,140px) minmax(0,1fr) auto auto;align-items:center;gap:16px;width:100%;padding:13px 16px 13px 20px;border-radius:14px;border:1px solid rgba(255,255,255,.09);background:linear-gradient(150deg,rgba(255,255,255,.045),rgba(255,255,255,.016));color:var(--ink2);font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,background .16s,transform .16s}
 .todo-item:hover{border-color:rgba(125,211,252,.32);background:linear-gradient(150deg,rgba(56,189,248,.10),rgba(56,189,248,.025));transform:translateX(2px)}
-.todo-proj{font-size:8.5px;color:#7dd3fc;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.16);border-radius:6px;padding:2px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.todo-main{min-width:0;display:flex;flex-direction:column;gap:2px}
-.todo-main b{font-size:11.5px;color:var(--ink);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.todo-main small{font-size:8.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.todo-status{font-size:8.5px;border-radius:999px;border:1px solid;padding:2px 7px;white-space:nowrap}
-.todo-go{font-size:9px;color:#7dd3fc;white-space:nowrap}
-.todo-empty{font-size:10px;color:var(--ink3);padding:14px 0 4px}
+.todo-accent{position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;opacity:.9}
+.todo-proj{font-size:10.5px;font-weight:600;color:#7dd3fc;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.16);border-radius:7px;padding:3px 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.todo-main{min-width:0;display:flex;flex-direction:column;gap:5px}
+.todo-main b{font-size:14.5px;color:var(--ink);font-weight:700;letter-spacing:.1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.todo-main small{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink3);overflow:hidden}
+.todo-main small i{font-style:normal;display:inline-flex;align-items:center;white-space:nowrap}
+.todo-main small i + i::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.35;margin-right:14px;flex:0 0 auto}
+.todo-status{font-size:11px;font-weight:600;border-radius:999px;border:1px solid;padding:3px 11px;white-space:nowrap}
+.todo-go{font-size:11.5px;font-weight:600;color:#7dd3fc;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.todo-go i{font-style:normal;transition:transform .18s ease}
+.todo-item:hover .todo-go i{transform:translateX(3px)}
+.todo-empty{font-size:11.5px;color:var(--ink3);padding:14px 0 4px}
 html.light .todo-live{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
 html.light .todo-count.rework{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
 html.light .todo-count.testing{color:#a16207;background:#fefce8;border-color:#fde68a}
@@ -257,7 +262,7 @@ html.light .todo-item{background:linear-gradient(150deg,rgba(255,255,255,.70),rg
 html.light .todo-item:hover{border-color:#7dd3fc;background:linear-gradient(150deg,#f5fdff,#eaf9ff)}
 html.light .todo-proj{color:#0369a1;background:#e0f2fe;border-color:#bae6fd}
 html.light .todo-main b{color:#102f43}
-html.light .todo-main small{color:#6b8299}
+html.light .todo-main small{color:#5c788d}
 html.light .todo-go{color:#0369a1}
 @media(max-width:700px){.todo-item{grid-template-columns:1fr auto}.todo-proj{display:none}.todo-go{display:none}}
 
