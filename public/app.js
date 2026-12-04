@@ -69,12 +69,13 @@ const app = createApp({
       page: 1,
       pageSize: 8,
       total: 0,
-      counts: { all: 0, rework: 0, feedback: 0, done: 0 },
+      counts: { all: 0, rework: 0, testing: 0, feedback: 0, done: 0 },
       searchTimer: null,
       statusOptions: [
         { value: 'rework_1', label: '待修改 · 一级' },
         { value: 'rework_2', label: '待修改 · 二级' },
         { value: 'rework_3', label: '待修改 · 三级' },
+        { value: 'testing', label: '待测试' },
         { value: 'feedback', label: '工艺已反馈' },
         { value: 'done', label: '已完成' },
       ],
@@ -179,7 +180,7 @@ const app = createApp({
       mcTicketSeq: 0,
       messageReturnView: 'tickets',
       todos: [],
-      todosCounts: { all: 0, rework: 0, feedback: 0 },
+      todosCounts: { all: 0, rework: 0, testing: 0, feedback: 0 },
       todosLoading: false,
       notifOpen: false,
       notifPulse: false,
@@ -275,6 +276,7 @@ const app = createApp({
       return [
         { key: 'all', label: '全部' },
         { key: 'rework', label: '待修改' },
+        { key: 'testing', label: '待测试' },
         { key: 'feedback', label: '工艺已反馈' },
         { key: 'done', label: '已完成' },
       ];
@@ -286,6 +288,7 @@ const app = createApp({
       return {
         total: this.counts.all || this.total,
         rework: this.counts.rework || 0,
+        testing: this.counts.testing || 0,
         feedback: this.counts.feedback || 0,
         done: this.counts.done || 0,
       };
@@ -729,7 +732,7 @@ const app = createApp({
       this.tickets = [];
       this.notifications = [];
       this.todos = [];
-      this.todosCounts = { all: 0, rework: 0, feedback: 0 };
+      this.todosCounts = { all: 0, rework: 0, testing: 0, feedback: 0 };
       this.assigneeFilter = '';
       this.notifOpen = false;
       this.notifInitialized = false;
@@ -856,7 +859,7 @@ const app = createApp({
       if (staySchedule) {
         this.tickets = [];
         this.total = 0;
-        this.counts = { all: 0, rework: 0, feedback: 0, done: 0 };
+        this.counts = { all: 0, rework: 0, testing: 0, feedback: 0, done: 0 };
         this.filterOptions = {};
         await this.refreshScheduleMembers();
         await this.loadSchedule();
@@ -1129,12 +1132,12 @@ const app = createApp({
       if (this.notifSource) { try { this.notifSource.close(); } catch {} this.notifSource = null; }
     },
     async loadTodos(silent = false) {
-      if (!this.user) { this.todos = []; this.todosCounts = { all: 0, rework: 0, feedback: 0 }; return; }
+      if (!this.user) { this.todos = []; this.todosCounts = { all: 0, rework: 0, testing: 0, feedback: 0 }; return; }
       this.todosLoading = true;
       try {
         const res = await this.api('/api/my/todos');
         this.todos = res.items || [];
-        this.todosCounts = res.counts || { all: this.todos.length, rework: 0, feedback: 0 };
+        this.todosCounts = res.counts || { all: this.todos.length, rework: 0, testing: 0, feedback: 0 };
       } catch (e) {
         if (!silent) this.toastMsg(e.message, true);
       } finally { this.todosLoading = false; }
@@ -2715,7 +2718,6 @@ const app = createApp({
     statusOptionsFor(t) {
       const all = this.statusUiOptions;
       if (!t) return all;
-      if (this.isProjectAdminRole()) return all;
       const s = t.status || 'rework_2';
       const proposer = this.isTicketProposer(t);
       const assignee = this.isTicketAssignee(t);
@@ -2723,9 +2725,9 @@ const app = createApp({
       if (!proposer && !assignee) return all.filter((o) => o.value === s);
       if (String(s).startsWith('rework')) {
         const base = all.filter((o) => String(o.value).startsWith('rework'));
-        return withCurrent(assignee ? base.concat(all.filter((o) => o.value === 'feedback')) : base);
+        return withCurrent(assignee ? base.concat(all.filter((o) => o.value === 'testing' || o.value === 'feedback')) : base);
       }
-      if (s === 'feedback') return withCurrent(proposer ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
+      if (s === 'testing' || s === 'feedback') return withCurrent(proposer ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       if (s === 'done') return withCurrent(proposer ? all.filter((o) => String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       return all.filter((o) => o.value === s);
     },
@@ -2734,16 +2736,19 @@ const app = createApp({
     },
     statusLockHint(t) {
       if (!t) return '';
-      if (t.status === 'feedback') return '仅提出人可验收 / 退回修改';
-      if (String(t.status).startsWith('rework')) return '仅主负责人可提交工艺反馈';
+      if (t.status === 'testing' || t.status === 'feedback') return '仅提出人可验收 / 退回修改';
+      if (String(t.status).startsWith('rework')) return '仅主负责人可提交测试 / 工艺反馈';
       if (t.status === 'done') return '仅提出人可重新打开';
       return '当前账号没有状态操作权限';
+    },
+    canSubmitTesting(t) {
+      return !!t && String(t.status || '').startsWith('rework') && this.isTicketAssignee(t);
     },
     canSubmitFeedback(t) {
       return !!t && String(t.status || '').startsWith('rework') && this.isTicketAssignee(t);
     },
     canVerify(t) {
-      return !!t && t.status === 'feedback' && this.isTicketProposer(t);
+      return !!t && (t.status === 'testing' || t.status === 'feedback') && this.isTicketProposer(t);
     },
     canReopen(t) {
       return !!t && t.status === 'done' && this.isTicketProposer(t);
@@ -2752,10 +2757,10 @@ const app = createApp({
       if (!t) return { tone: 'rework', title: '', copy: '' };
       const proposer = this.isTicketProposer(t);
       const assignee = this.isTicketAssignee(t);
-      if (t.status === 'feedback') {
+      if (t.status === 'testing' || t.status === 'feedback') {
         return {
-          tone: 'feedback',
-          title: '工艺已反馈，等待提出人验收',
+          tone: t.status,
+          title: t.status === 'feedback' ? '工艺已反馈，等待提出人验收' : '待测试，等待提出人验收',
           copy: proposer ? '轮到你验收：可验收通过或退回修改' : ((t.proposer || '未设置提出人') + ' 验收后自动闭环'),
         };
       }
@@ -2768,8 +2773,8 @@ const app = createApp({
       }
       return {
         tone: 'rework',
-        title: '等待修改后提交工艺反馈',
-        copy: assignee ? '轮到你处理：改完后点「工艺已反馈」，系统会通知提出人验收' : ((t.assignee || '未指派') + ' 修改完成后提交工艺反馈'),
+        title: '等待修改后提交测试 / 工艺反馈',
+        copy: assignee ? '轮到你处理：改完后提交「待测试」或「工艺已反馈」，系统会通知提出人验收' : ((t.assignee || '未指派') + ' 修改完成后提交测试 / 工艺反馈'),
       };
     },
     flowEventLabel(e) {
@@ -2790,9 +2795,10 @@ const app = createApp({
       return '状态变更';
     },
     statusToast(from, to) {
+      if (to === 'testing') return '已提交测试，已通知提出人验收';
       if (to === 'feedback') return '已标记工艺已反馈，已通知提出人验收';
       if (to === 'done') return '验收通过，工单已闭环';
-      if (String(to).startsWith('rework') && from === 'feedback') return '已退回修改，已通知指派人';
+      if (String(to).startsWith('rework') && (from === 'testing' || from === 'feedback')) return '已退回修改，已通知指派人';
       if (String(to).startsWith('rework') && from === 'done') return '工单已重新打开';
       if (String(to).startsWith('rework')) return '待修改等级已更新';
       return '状态已更新';
@@ -2859,6 +2865,10 @@ const app = createApp({
       } catch (err) {
         this.toastMsg(err.message, true);
       }
+    },
+    async submitTesting() {
+      if (!this.canSubmitTesting(this.detail)) return;
+      await this.changeDetailStatus('testing', '修改完成，提交测试');
     },
     async submitFeedback() {
       if (!this.canSubmitFeedback(this.detail)) return;
