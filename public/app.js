@@ -1008,7 +1008,6 @@ const app = createApp({
       if (message.category === 'announcement') return;
       if (message.read_at) return;
       if (this.notifOpen || this.view === 'messages') return;
-      if (document.visibilityState !== 'visible') return;
       if (this.banners.some((b) => b.message.id === message.id)) return;
       if (this.bannerQueue.some((m) => m.id === message.id)) return;
       if (this.bannerQueue.length >= 12) this.bannerQueue.shift();
@@ -1027,7 +1026,6 @@ const app = createApp({
     showBanner(message) {
       if (!message) return;
       if (this.notifOpen || this.view === 'messages') return;
-      if (document.visibilityState !== 'visible') return;
       if (this.banners.length >= 3) this.removeBanner(this.banners[this.banners.length - 1]);
       const b = {
         key: message.id + ':' + Date.now(),
