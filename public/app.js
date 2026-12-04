@@ -314,6 +314,7 @@ const app = createApp({
         { key: 'all', label: '全部', count: c.all?.total || 0 },
         { key: 'ticket', label: '工单', count: c.ticket?.total || 0 },
         { key: 'file', label: '文件柜', count: c.file?.total || 0 },
+        { key: 'announcement', label: '公告', count: c.announcement?.total || 0 },
       ];
     },
     notifVisible() {
@@ -684,8 +685,8 @@ const app = createApp({
       await this.loadAssignMembers();
       await this.loadTodos();
       await this.loadDownloadDir();
-      await this.loadNotifications();
       await this.loadAnnouncement();
+      await this.loadNotifications();
       this.connectNotificationStream();
       if (!this.notifInitialized) {
         this.notifInitialized = true;
@@ -864,6 +865,7 @@ const app = createApp({
     notifActionLabel(n) {
       if (n && n.category === 'file') return '查看文件柜';
       if (n && n.category === 'ticket') return '查看工单';
+      if (n && n.category === 'announcement') return '查看公告';
       return '查看消息';
     },
     messageCategoryLabel(category) {
@@ -884,7 +886,7 @@ const app = createApp({
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         });
-        es.addEventListener('message-read', () => { this.loadNotifications(true); });
+        es.addEventListener('message-read', () => { this.loadNotifications(true, this.messagePage === 1); });
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
@@ -954,6 +956,13 @@ const app = createApp({
         this.messageLoading = false;
       }
     },
+    async refreshMessageCounts() {
+      try {
+        const res = await this.api('/api/messages/counts');
+        this.messageUnread = res.unread || 0;
+        this.messageCounts = res.counts || {};
+      } catch {}
+    },
     switchMessageCategory(category) {
       this.messageCategory = category;
       this.messagePage = 1;
@@ -968,16 +977,16 @@ const app = createApp({
       try {
         const a = await this.api('/api/announcement');
         this.announcement = a || null;
-        if (a && a.id && localStorage.getItem('wb_announcement_seen_' + a.id) !== '1') {
-          this.announcementOpen = true;
-        }
+        if (a && a.message_id && !a.read) this.announcementOpen = true;
       } catch {}
     },
-    dismissAnnouncement() {
-      if (this.announcement?.id) {
-        try { localStorage.setItem('wb_announcement_seen_' + this.announcement.id, '1'); } catch {}
-      }
+    async dismissAnnouncement() {
       this.announcementOpen = false;
+      const a = this.announcement;
+      if (!a || !a.message_id || a.read) return;
+      a.read = true;
+      try { await this.api('/api/messages/' + a.message_id + '/read', { method: 'POST' }); } catch { a.read = false; }
+      await this.refreshMessageCounts();
     },
     async publishAnnouncement() {
       const title = String(this.announcementForm.title || '').trim();
@@ -1006,11 +1015,12 @@ const app = createApp({
       if (this.notifOpen) await this.loadNotifications(true);
     },
     async markNotificationRead(n) {
+      const wasUnread = !n.read_at;
       try { await this.api('/api/messages/' + n.id + '/read', { method: 'POST' }); } catch {}
-      n.read_at = new Date().toISOString();
-      if (this.messageCategory === 'unread') this.notifications = this.notifications.filter((x) => x.id !== n.id);
-      this.messageUnread = Math.max(0, this.messageUnread - 1);
+      n.read_at = n.read_at || new Date().toISOString();
+      if (this.messageCategory === 'unread' && wasUnread) this.notifications = this.notifications.filter((x) => x.id !== n.id);
       if (!this.notifications.length) this.notifOpen = false;
+      await this.refreshMessageCounts();
     },
     async markNotificationUnread(n) {
       try { await this.api('/api/messages/' + n.id + '/unread', { method: 'POST' }); } catch {}
@@ -1030,7 +1040,7 @@ const app = createApp({
       if (!matches.length) return;
       await Promise.all(matches.map((n) => this.api('/api/messages/' + n.id + '/read', { method: 'POST' }).catch(() => {})));
       this.notifications = this.notifications.filter((n) => !(n.category === 'ticket' && n.ticket_id === ticketId));
-      this.messageUnread = Math.max(0, this.messageUnread - matches.length);
+      await this.refreshMessageCounts();
     },
     async openNotification(n) {
       this.notifOpen = false;
@@ -1039,6 +1049,16 @@ const app = createApp({
         this.view = 'files';
         this.filePath = String(n.path || '').split('/').slice(0, -1).join('/');
         await this.loadFiles();
+        return;
+      }
+      if (n.category === 'announcement') {
+        this.announcement = {
+          id: Number(n.target_id) || null,
+          title: String(n.title || '').replace(/^系统公告 · /, ''),
+          body: n.body || '', created_at: n.created_at,
+          message_id: n.id, read: true,
+        };
+        this.announcementOpen = true;
         return;
       }
       if (n.category !== 'ticket' || !n.ticket_id) return;

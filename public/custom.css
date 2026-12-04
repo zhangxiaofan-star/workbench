@@ -654,6 +654,7 @@ html.light .notif-st.file{color:#0369a1;background:#eff9ff;border-color:#bae6fd}
 .msg-card.read:hover{opacity:1}
 .appico-ticket{background:radial-gradient(circle at 35% 28%,#e8fbff,#7dd3fc 38%,#2563eb 80%)}
 .appico-file{background:radial-gradient(circle at 35% 28%,#ecfeff,#5eead4 40%,#0f766e 82%)}
+.appico-announcement{background:radial-gradient(circle at 35% 28%,#fffbeb,#fcd34d 40%,#b45309 82%)}
 .notif-st.st-ticket{color:#0369a1;background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.22)}
 .notif-st.st-file{color:#0f766e;background:rgba(45,212,191,.10);border-color:rgba(45,212,191,.22)}
 .notif-st.st-system,.notif-st.st-announcement{color:#a16207;background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.22)}

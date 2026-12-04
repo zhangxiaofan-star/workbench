@@ -1289,6 +1289,41 @@ function insertMessage(m) {
     m.is_dir ? 1 : 0, m.created_at || nowIso(), m.read_at || null, m.source_key || null
   );
 }
+function announcementMessageRow(username, announcement) {
+  if (!announcement) return null;
+  const sourceKey = 'announcement:' + announcement.id + ':' + username;
+  let row = db.prepare('SELECT id, read_at, created_at FROM messages WHERE username = ? AND source_key = ?').get(username, sourceKey);
+  if (row) return row;
+  insertMessage({
+    username, category: 'announcement', actor: announcement.created_by || '',
+    title: '系统公告 · ' + announcement.title, body: announcement.body || '',
+    target_type: 'announcement', target_id: String(announcement.id),
+    created_at: announcement.created_at || nowIso(), source_key: sourceKey,
+  });
+  return db.prepare('SELECT id, read_at, created_at FROM messages WHERE username = ? AND source_key = ?').get(username, sourceKey);
+}
+function announcementView(username, row) {
+  if (!row) return null;
+  const msg = announcementMessageRow(username, row);
+  return { ...row, message_id: msg ? msg.id : null, read: !!(msg && msg.read_at) };
+}
+function migrateAnnouncementMessages() {
+  const users = knownUsernames();
+  for (const a of db.prepare('SELECT * FROM announcements').all()) {
+    for (const username of users) {
+      const sourceKey = 'announcement:' + a.id + ':' + username;
+      if (db.prepare('SELECT 1 FROM messages WHERE source_key = ?').get(sourceKey)) continue;
+      insertMessage({
+        username, category: 'announcement', actor: a.created_by || '',
+        title: '系统公告 · ' + a.title, body: a.body || '',
+        target_type: 'announcement', target_id: String(a.id),
+        created_at: a.created_at || nowIso(),
+        // 升级前已有的公告视为已读过，避免部署后全员重新弹窗/冒未读
+        read_at: nowIso(), source_key: sourceKey,
+      });
+    }
+  }
+}
 function migrateLegacyMessages() {
   for (const row of db.prepare('SELECT * FROM notifications').all()) {
     const view = notificationView(row);
@@ -2367,9 +2402,9 @@ app.get('/api/events', requireAuth, (req, res) => {
 });
 
 app.get('/api/announcement', (req, res) => {
-  const row = db.prepare('SELECT id, title, body, created_at FROM announcements WHERE active = 1 ORDER BY id DESC LIMIT 1').get();
+  const row = db.prepare('SELECT id, title, body, active, created_by, created_at FROM announcements WHERE active = 1 ORDER BY id DESC LIMIT 1').get();
   res.setHeader('Cache-Control', 'no-store');
-  res.json(row || null);
+  res.json(announcementView(req.user, row));
 });
 
 app.post('/api/admin/announcements', (req, res) => {
@@ -2383,15 +2418,26 @@ app.post('/api/admin/announcements', (req, res) => {
   try {
     db.prepare('UPDATE announcements SET active = 0 WHERE active = 1').run();
     const r = db.prepare('INSERT INTO announcements (title, body, active, created_by, created_at) VALUES (?, ?, 1, ?, ?)').run(title, body, req.user, now);
-    announcement = db.prepare('SELECT id, title, body, created_at FROM announcements WHERE id = ?').get(Number(r.lastInsertRowid));
+    const id = Number(r.lastInsertRowid);
+    for (const username of knownUsernames()) {
+      insertMessage({
+        username, category: 'announcement', actor: req.user,
+        title: '系统公告 · ' + title, body,
+        target_type: 'announcement', target_id: String(id),
+        created_at: now, source_key: 'announcement:' + id + ':' + username,
+        read_at: username === req.user ? now : null,
+      });
+    }
+    announcement = db.prepare('SELECT id, title, body, active, created_by, created_at FROM announcements WHERE id = ?').get(id);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
   }
   auditLog(req, 'announcement.publish', { detail: title });
-  broadcastEvent('announcement');
-  res.json(announcement);
+  broadcastEvent('announcement', { id: announcement.id });
+  broadcastEvent('message', { category: 'announcement' });
+  res.json(announcementView(req.user, announcement));
 });
 
 const MESSAGE_CATEGORIES = new Set(['ticket', 'file', 'announcement', 'system']);
@@ -2406,6 +2452,12 @@ function messageCountsFor(username) {
   counts.all = all;
   return counts;
 }
+
+app.get('/api/messages/counts', (req, res) => {
+  const counts = messageCountsFor(req.user);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ counts, unread: counts.all.unread });
+});
 
 app.get('/api/messages', (req, res) => {
   const category = String(req.query.category || 'all');
@@ -3341,6 +3393,7 @@ app.use((err, req, res, next) => {
 
 const uploadRequestTimeout = Number(process.env.UPLOAD_REQUEST_TIMEOUT_MS || 0);
 try { migrateLegacyMessages(); } catch (e) { console.error('[messages] migrate', e.message); }
+try { migrateAnnouncementMessages(); } catch (e) { console.error('[messages] announcements', e.message); }
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`workbench listening on http://0.0.0.0:${PORT}`);
 });
