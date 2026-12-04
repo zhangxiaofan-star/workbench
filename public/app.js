@@ -126,6 +126,11 @@ const app = createApp({
       fileUpload: { active: false, name: '', total: 0, loaded: 0, speed: 0 },
       fileError: '',
       cabinetPerms: { access: 0, download: 0, upload: 0, delete: 0 },
+      fileRequestPending: false,
+      fileRequestInfo: null,
+      fileRequests: [],
+      fileRequestBusy: 0,
+      focusPermUser: '',
       notifications: [],
       messageCategory: 'all',
       messagePage: 1,
@@ -328,6 +333,7 @@ const app = createApp({
         { key: 'ticket', label: '工单', count: c.ticket?.total || 0 },
         { key: 'file', label: '文件柜', count: c.file?.total || 0 },
         { key: 'announcement', label: '公告', count: c.announcement?.total || 0 },
+        { key: 'system', label: '系统', count: c.system?.total || 0 },
       ];
     },
     messagePageCount() {
@@ -500,6 +506,8 @@ const app = createApp({
         { value: 'file.upload', label: '上传文件' },
         { value: 'file.note', label: '上传说明' },
         { value: 'file.access.request', label: '申请文件柜权限' },
+        { value: 'file.access.approve', label: '批准文件柜权限' },
+        { value: 'file.access.ignore', label: '忽略文件柜申请' },
         { value: 'file.download', label: '下载文件' },
         { value: 'file.download.folder', label: '下载文件夹' },
         { value: 'run.download', label: '下载资料包' },
@@ -719,6 +727,7 @@ const app = createApp({
       this.loadAssignMembers();
       this.membersProjectId = this.projectId;
       await this.loadCabinetPerms();
+      await this.loadFileRequestStatus();
       await this.loadTemplates();
       await this.loadTickets();
       await this.loadAssignMembers();
@@ -902,11 +911,18 @@ const app = createApp({
       return this.statusMeta(n.status);
     },
     notifActionLabel(n) {
+      if (n && n.target_type === 'file-access-denied') return '重新申请';
       if (n && n.target_type === 'file-access') return '去授权';
-      if (n && n.category === 'file') return this.cabinetPerms?.access ? '查看文件柜' : '申请访问权限';
+      if (n && n.category === 'file') {
+        if (this.cabinetPerms?.access) return '查看文件柜';
+        return this.fileRequestPending ? '已申请，等待处理' : '申请访问权限';
+      }
       if (n && n.category === 'ticket') return '查看工单';
       if (n && n.category === 'announcement') return '查看公告';
       return '查看消息';
+    },
+    notifActionDisabled(n) {
+      return !!(n && n.category === 'file' && !this.cabinetPerms?.access && this.fileRequestPending);
     },
     messageCategoryLabel(category) {
       return { ticket: '工单', file: '文件柜', announcement: '公告', system: '系统' }[category] || '消息';
@@ -940,7 +956,17 @@ const app = createApp({
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('file-perms', async () => {
           await this.loadCabinetPerms();
-          this.toastMsg('文件柜权限已更新');
+          if (!this.canAccessFiles() && this.view === 'files') {
+            this.view = 'tickets';
+            this.fileEntries = [];
+            this.filePath = '';
+            this.toastMsg('文件柜权限已被关闭', true);
+          } else {
+            this.toastMsg('文件柜权限已更新');
+          }
+        });
+        es.addEventListener('file-request', async () => {
+          await this.loadFileRequestStatus();
         });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
@@ -1011,15 +1037,47 @@ const app = createApp({
           body: JSON.stringify({ path: path || '' }),
         });
         if (res.granted) {
+          this.fileRequestPending = false;
           await this.loadCabinetPerms();
           this.toastMsg('你已有文件柜访问权限，请重新打开文件柜');
-        } else if (res.pending) {
-          this.toastMsg('已提交过申请，请等待管理员处理');
         } else {
-          this.toastMsg('已向管理员发送文件柜访问申请');
+          this.fileRequestPending = true;
+          this.fileRequestInfo = { path: path || '', created_at: new Date().toISOString() };
+          this.toastMsg(res.pending ? '已提交过申请，请等待管理员处理' : '已向管理员发送文件柜访问申请');
         }
+        await this.loadFileRequestStatus();
       } catch (e) {
         this.toastMsg(e.message, true);
+      }
+    },
+    async loadFileRequestStatus() {
+      try {
+        const res = await this.api('/api/files/request-status');
+        this.fileRequestPending = !!res.pending;
+        this.fileRequestInfo = res.request || null;
+      } catch {}
+    },
+    async loadFileRequests() {
+      if (!this.profile?.is_admin) { this.fileRequests = []; return; }
+      try {
+        const res = await this.api('/api/admin/file-requests');
+        this.fileRequests = res.items || [];
+      } catch { this.fileRequests = []; }
+    },
+    async handleFileRequest(req, action) {
+      if (!req || !req.id) return;
+      this.fileRequestBusy = req.id;
+      try {
+        await this.api('/api/admin/file-requests/' + req.id, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action }),
+        });
+        this.toastMsg(action === 'approve' ? '已批准并开通文件柜访问权限' : '已忽略该申请');
+        await Promise.all([this.loadFileRequests(), this.loadCabinetPermAdmin()]);
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      } finally {
+        this.fileRequestBusy = 0;
       }
     },
     clearBanners() {
@@ -1045,7 +1103,10 @@ const app = createApp({
       };
       // 多个标签页同时收到同一条 SSE：优先让当前聚焦的标签弹，其余标签延时后让位
       if (document.hasFocus()) enqueue();
-      else setTimeout(enqueue, 260);
+      else setTimeout(() => {
+        if (document.visibilityState !== 'visible') return;
+        enqueue();
+      }, 260);
     },
     claimBanner(id) {
       try {
@@ -1327,14 +1388,23 @@ const app = createApp({
     async openNotification(n) {
       this.notifOpen = false;
       if (!n.read_at) await this.markNotificationRead(n);
+      if (n.target_type === 'file-access-denied') {
+        await this.requestFileAccess(n.path);
+        return;
+      }
       if (n.target_type === 'file-access') {
+        this.focusPermUser = n.actor || n.target_id || '';
         await this.openPermFromFiles();
         return;
       }
       if (n.category === 'file') {
         if (!this.canAccessFiles()) {
           await this.loadCabinetPerms();
-          if (!this.canAccessFiles()) { await this.requestFileAccess(n.path); return; }
+          if (!this.canAccessFiles()) {
+            if (this.fileRequestPending) { this.toastMsg('已提交过申请，请等待管理员处理'); return; }
+            await this.requestFileAccess(n.path);
+            return;
+          }
         }
         this.view = 'files';
         this.filePath = String(n.path || '').split('/').slice(0, -1).join('/');
@@ -2640,6 +2710,7 @@ const app = createApp({
       await this.loadBackups();
       await this.loadGogsUsers();
       await this.loadCabinetPermAdmin();
+      await this.loadFileRequests();
       await this.loadAuditCount();
     },
     async toggleProject(p) {
@@ -2817,8 +2888,13 @@ const app = createApp({
       await this.openAdmin();
       this.adminTab = 'cabinetPerms';
       this.$nextTick(() => {
-        const el = this.$refs.cabinetPermPanel;
+        const focus = this.focusPermUser;
+        const target = focus
+          ? [...this.$el.querySelectorAll('[data-perm-user]')].find((x) => x.dataset.permUser === focus)
+          : null;
+        const el = target || this.$refs.cabinetPermPanel;
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (target) setTimeout(() => { this.focusPermUser = ''; }, 4000);
       });
     },
     async loadCabinetPerms() {
@@ -3300,6 +3376,8 @@ const app = createApp({
         'file.upload': '上传文件',
         'file.note': '上传说明',
         'file.access.request': '申请文件柜权限',
+        'file.access.approve': '批准文件柜权限',
+        'file.access.ignore': '忽略文件柜申请',
         'file.download': '下载文件',
         'file.download.folder': '下载文件夹',
         'run.download': '下载资料包',

@@ -669,3 +669,23 @@ html.light .notif-st.st-ticket{color:#0369a1;background:#eff9ff;border-color:#ba
 html.light .notif-st.st-file{color:#0f766e;background:#f0fdfa;border-color:#99f6e4}
 html.light .notif-st.st-system,html.light .notif-st.st-announcement{color:#a16207;background:#fffbeb;border-color:#fde68a}
 html.light .notif-loadmore{color:#0369a1;border-color:#bae6fd;background:#f0faff}
+
+/* ---------- 文件柜权限申请 ---------- */
+.file-req-box{margin:10px 0 12px;padding:10px 12px;border-radius:14px;border:1px solid rgba(251,191,36,.22);background:rgba(251,191,36,.07)}
+.file-req-head{display:flex;align-items:center;gap:8px;font-size:9.5px;color:#fcd34d;margin-bottom:4px}
+.file-req-head b{font-weight:650;color:#fde68a}
+.file-req-head span{margin-left:auto;font-size:8px;padding:1px 6px;border-radius:999px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.18);color:#fcd34d}
+.file-req-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(251,191,36,.12)}
+.file-req-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.file-req-main b{font-size:10.5px;color:#eaf8ff;font-weight:650}
+.file-req-main small{font-size:8.5px;color:#8fa8ba;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-req-row .btn{height:24px;padding:0 9px;font-size:8.5px}
+.permtable tr.perm-row-focus{background:rgba(56,189,248,.12);box-shadow:inset 3px 0 0 #38bdf8}
+html.light .file-req-box{border-color:rgba(217,119,6,.22);background:rgba(251,191,36,.10)}
+html.light .file-req-head{color:#b45309}
+html.light .file-req-head b{color:#92400e}
+html.light .file-req-head span{background:#fef3c7;border-color:#fde68a;color:#92400e}
+html.light .file-req-row{border-top-color:rgba(217,119,6,.12)}
+html.light .file-req-main b{color:#0d3047}
+html.light .file-req-main small{color:#6b8299}
+html.light .permtable tr.perm-row-focus{background:#eff9ff;box-shadow:inset 3px 0 0 #0ea5e9}

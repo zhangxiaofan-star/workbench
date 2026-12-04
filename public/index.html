@@ -12,9 +12,9 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y9">
+<link rel="stylesheet" href="/custom.css?v=20261202y10">
 <link rel="stylesheet" href="/messages.css?v=20261204m1">
-<link rel="stylesheet" href="/banners.css?v=20261204b1">
+<link rel="stylesheet" href="/banners.css?v=20261204b2">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
 </head>
@@ -135,7 +135,7 @@
               <div class="notif-copy">{{ n.body }}</div>
               <div class="notif-meta"><span class="notif-st" :class="'st-'+n.category">{{ messageCategoryLabel(n.category) }}</span><span class="notif-path">{{ n.path }}</span></div>
               <div class="notif-actions" @click.stop>
-                <button type="button" @click="openNotification(n)">{{ notifActionLabel(n) }}</button>
+                <button type="button" :disabled="notifActionDisabled(n)" @click="openNotification(n)">{{ notifActionLabel(n) }}</button>
                 <button type="button" @click="markNotificationRead(n)">标为已读</button>
               </div>
             </div>
@@ -162,7 +162,7 @@
               <div class="nb-foot">
                 <span class="nb-kind" :class="'nb-kind-'+b.message.category">{{ messageCategoryLabel(b.message.category) }}</span>
                 <span v-if="b.message.path" class="nb-path">{{ b.message.path }}</span>
-                <button type="button" class="nb-open" @click.stop="openBanner(b)">{{ notifActionLabel(b.message) }} →</button>
+                <button type="button" class="nb-open" :disabled="notifActionDisabled(b.message)" @click.stop="openBanner(b)">{{ notifActionLabel(b.message) }} →</button>
               </div>
             </div>
             <div class="nb-progress"><i :style="{ animationDuration: '8000ms', animationPlayState: b.paused ? 'paused' : 'running' }"></i></div>
@@ -170,7 +170,7 @@
         </div>
         <div v-if="bannerQueue.length" class="nb-slot nb-more-slot" :style="{ '--slot': banners.length }">
           <button type="button" class="nb-more" @click="openMessages('all')">
-            <span>还有 {{ bannerQueue.length }} 条新消息</span><b>查看消息中心 →</b>
+            <span>还有 {{ bannerQueue.length >= 12 ? '12+' : bannerQueue.length }} 条新消息</span><b>查看消息中心 →</b>
           </button>
         </div>
       </div>
@@ -683,7 +683,7 @@
                   <div v-if="mcTicket?.proposer"><span>提出人</span><b>{{ mcTicket.proposer }}</b></div>
                 </div>
                 <div class="mc-detailactions">
-                  <button type="button" class="btn small primary" @click="openNotification(mcSelected)">{{ notifActionLabel(mcSelected) }}</button>
+                  <button type="button" class="btn small primary" :disabled="notifActionDisabled(mcSelected)" @click="openNotification(mcSelected)">{{ notifActionLabel(mcSelected) }}</button>
                   <button type="button" class="btn small ghost" @click="mcSelected.read_at ? markMessageUnread(mcSelected) : markNotificationRead(mcSelected)">{{ mcSelected.read_at ? '标为未读' : '标为已读' }}</button>
                 </div>
               </template>
@@ -1117,9 +1117,17 @@
               <div class="panel glass admin-main" ref="cabinetPermPanel">
                 <div class="block">
                   <h3>文件柜权限</h3><div class="desc">文件柜独立于项目；按用户控制访问、下载、上传、删除，勾选即保存</div>
+                  <div v-if="fileRequests.length" class="file-req-box">
+                    <div class="file-req-head"><b>待处理申请</b><span>{{ fileRequests.length }}</span></div>
+                    <div v-for="r in fileRequests" :key="r.id" class="file-req-row">
+                      <div class="file-req-main"><b>{{ r.username }}</b><small>{{ r.path || '未指定文件' }} · {{ timeText(r.created_at) }}</small></div>
+                      <button type="button" class="btn small primary" :disabled="fileRequestBusy===r.id" @click="handleFileRequest(r,'approve')">批准</button>
+                      <button type="button" class="btn small ghost" :disabled="fileRequestBusy===r.id" @click="handleFileRequest(r,'ignore')">忽略</button>
+                    </div>
+                  </div>
                   <div class="admin-tablewrap">
                     <table class="minitable permtable"><thead><tr><th>用户</th><th title="访问文件柜">访</th><th title="下载">下</th><th title="上传">传</th><th title="删除">删</th></tr></thead><tbody>
-                      <tr v-for="name in cabinetUsers" :key="name">
+                      <tr v-for="name in cabinetUsers" :key="name" :class="{ 'perm-row-focus': focusPermUser === name }" :data-perm-user="name">
                         <td>{{ name }}</td>
                         <td><input type="checkbox" class="permcheck" :checked="cabinetPerm(name,'access')" :disabled="isCabinetAdminUser(name)" :title="isCabinetAdminUser(name) ? 'Gogs 管理员默认拥有全部权限' : ''" @change="updateCabinetPerm(name,'access',$event)"></td>
                         <td><input type="checkbox" class="permcheck" :checked="cabinetPerm(name,'download')" :disabled="isCabinetAdminUser(name)" :title="isCabinetAdminUser(name) ? 'Gogs 管理员默认拥有全部权限' : ''" @change="updateCabinetPerm(name,'download',$event)"></td>
@@ -1569,6 +1577,6 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261204z3"></script>
+<script src="/app.js?v=20261204z4"></script>
 </body>
 </html>

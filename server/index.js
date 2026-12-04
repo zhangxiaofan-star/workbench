@@ -129,6 +129,17 @@ CREATE TABLE IF NOT EXISTS file_permissions (
   file_delete INTEGER DEFAULT 0,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS file_access_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  path TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL,
+  handled_at TEXT,
+  handled_by TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_file_access_requests_status ON file_access_requests(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_file_access_requests_user ON file_access_requests(username, status, id DESC);
 CREATE TABLE IF NOT EXISTS file_descriptions (
   path TEXT PRIMARY KEY,
   description TEXT NOT NULL,
@@ -1986,6 +1997,69 @@ app.post('/api/admin/file-perms/:username', (req, res) => {
   res.json({ ok: true, perms: flags });
 });
 
+app.get('/api/admin/file-requests', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const items = db.prepare(`SELECT r.id, r.username, r.path, r.status, r.created_at,
+      COALESCE(p.file_access, 0) AS has_access
+    FROM file_access_requests r
+    LEFT JOIN file_permissions p ON p.username = r.username
+    WHERE r.status = 'pending'
+    ORDER BY r.created_at DESC, r.id DESC`).all();
+  res.json({ items });
+});
+
+app.post('/api/admin/file-requests/:id', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const id = Number(req.params.id);
+  const action = String(req.body?.action || '');
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: '申请 ID 不合法' });
+  if (action !== 'approve' && action !== 'ignore') return res.status(400).json({ error: '操作不合法' });
+  const request = db.prepare('SELECT * FROM file_access_requests WHERE id = ?').get(id);
+  if (!request) return res.status(404).json({ error: '申请不存在' });
+  if (request.status !== 'pending') return res.json({ ok: true, status: request.status });
+  const username = request.username;
+  const now = nowIso();
+  const status = action === 'approve' ? 'approved' : 'ignored';
+  db.prepare('UPDATE file_access_requests SET status = ?, handled_at = ?, handled_by = ? WHERE id = ?')
+    .run(status, now, req.user, id);
+  if (action === 'approve') {
+    const existing = db.prepare('SELECT * FROM file_permissions WHERE username = ?').get(username);
+    if (existing) {
+      db.prepare('UPDATE file_permissions SET file_access = 1, updated_at = ? WHERE username = ?').run(now, username);
+    } else {
+      db.prepare('INSERT INTO file_permissions (username, file_access, file_download, file_upload, file_delete, updated_at) VALUES (?, 1, 0, 0, 0, ?)').run(username, now);
+    }
+    const perms = db.prepare('SELECT file_access, file_download, file_upload, file_delete FROM file_permissions WHERE username = ?').get(username);
+    pushUserEvent(username, 'file-perms', {
+      access: perms.file_access, download: perms.file_download,
+      upload: perms.file_upload, delete: perms.file_delete,
+    });
+    const title = '文件柜权限已开通';
+    const body = '管理员已为你开通文件柜访问权限，现在可以打开文件柜查看资料。';
+    const mr = insertMessage({
+      username, category: 'file', actor: req.user, title, body,
+      target_type: 'file', target_id: request.path || '', path: request.path || '', created_at: now,
+    });
+    const msg = mr && mr.lastInsertRowid ? messageById(Number(mr.lastInsertRowid), username) : null;
+    if (msg) pushUserEvent(username, 'message', { category: 'file', message: msg });
+    auditLog(req, 'file.access.approve', { filePath: request.path || '', detail: username });
+  } else {
+    const title = '文件柜访问申请未通过';
+    const body = '管理员未通过你的文件柜访问申请，你可以补充说明后重新申请。';
+    const mr = insertMessage({
+      username, category: 'system', actor: req.user, title, body,
+      target_type: 'file-access-denied', target_id: username, path: request.path || '', created_at: now,
+    });
+    const msg = mr && mr.lastInsertRowid ? messageById(Number(mr.lastInsertRowid), username) : null;
+    if (msg) pushUserEvent(username, 'message', { category: 'system', message: msg });
+    auditLog(req, 'file.access.ignore', { filePath: request.path || '', detail: username });
+  }
+  pushUserEvent(username, 'file-request', { status, request_id: id });
+  db.prepare("UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE username = ? AND target_type = 'file-access' AND actor = ? AND read_at IS NULL")
+    .run(now, ADMIN_USER, username);
+  res.json({ ok: true, status });
+});
+
 app.post('/api/admin/sync-repos', async (req, res) => {
   if (!isAdminReq(req)) return deny(res);
   try {
@@ -3016,17 +3090,27 @@ function safeJoin(root, rel) {
 
 app.get('/api/files/perms', (req, res) => res.json(filePermsFor(req)));
 
+app.get('/api/files/request-status', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: '未登录' });
+  const request = db.prepare("SELECT id, username, path, status, created_at FROM file_access_requests WHERE username = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").get(req.user);
+  res.json({ pending: !!request, request: request || null });
+});
+
 app.post('/api/files/request-access', (req, res) => {
   if (!req.user) return res.status(401).json({ error: '未登录' });
   const fp = filePermsFor(req);
   if (fp.access) return res.json({ ok: true, granted: true });
   if (req.user === ADMIN_USER) return res.json({ ok: true, granted: true });
   const path = String(req.body?.path || '').trim().slice(0, 500);
-  const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const recent = db.prepare("SELECT id FROM messages WHERE username = ? AND target_type = 'file-access' AND actor = ? AND created_at > ? ORDER BY id DESC LIMIT 1")
-    .get(ADMIN_USER, req.user, since);
-  if (recent) return res.json({ ok: true, pending: true });
   const now = nowIso();
+  const pending = db.prepare("SELECT id, path FROM file_access_requests WHERE username = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").get(req.user);
+  if (pending) {
+    if (path && path !== pending.path) db.prepare('UPDATE file_access_requests SET path = ? WHERE id = ?').run(path, pending.id);
+    return res.json({ ok: true, pending: true, request_id: pending.id });
+  }
+  const rr = db.prepare('INSERT INTO file_access_requests (username, path, status, created_at) VALUES (?, ?, ?, ?)')
+    .run(req.user, path, 'pending', now);
+  const requestId = Number(rr.lastInsertRowid);
   const title = '文件柜访问申请 · ' + req.user;
   const body = req.user + ' 申请访问文件柜' + (path ? '（文件：' + path + '）' : '');
   const r = insertMessage({
@@ -3037,7 +3121,7 @@ app.post('/api/files/request-access', (req, res) => {
   const message = r && r.lastInsertRowid ? messageById(Number(r.lastInsertRowid), ADMIN_USER) : null;
   if (message) pushUserEvent(ADMIN_USER, 'message', { category: 'system', message });
   auditLog(req, 'file.access.request', { filePath: path, detail: '申请文件柜访问权限' });
-  res.json({ ok: true, pending: false });
+  res.json({ ok: true, pending: false, request_id: requestId });
 });
 
 app.get('/api/files', (req, res) => {
