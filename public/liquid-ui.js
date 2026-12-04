@@ -5,15 +5,19 @@
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!fine) return;
 
-  const SELECTOR = '.btn, .b-tile, .iconbtn, .profile-tab, .admin-tab, .mc-cat, .msg-tab, .notif-viewall, .detail-anchornav button, .uiselect-trigger, .uiselect-option, .uicombo-box, .uicombo-toggle, .uicombo-option, .uicombo-free, .assignee-chip, .assignpick, .amitem, .b-pill, .b-ghead, .pitem, .nitem, .linkbtn, .pno, .qclear, .mc-row, .folder-link, .issue-image, .gimg, .notif-x, .mc-x, .rowclick, .sched-pickrow, .sched-personoption, .sched-bar, .sched-task, .rowsel, .drawer-close, .drawer-thumb, .drawer-mainimg, .issue-imagedel, .issue-addimg, .drawer-assignbtn, .gdel';
-  const SKIP = '.nb-card, .notif-card, .assignmenu, .mc-detail';
+  // 磁吸只用于独立的按钮/标签类控件；表格与下拉容器内一律不启用
+  // （行内小控件多，且 translate 后 getBoundingClientRect 反馈循环会造成抖动）
+  const SELECTOR = '.btn, .b-tile, .iconbtn, .profile-tab, .admin-tab, .mc-cat, .msg-tab, .notif-viewall, .detail-anchornav button, .uiselect-option, .uicombo-option, .assignee-chip, .assignpick, .amitem, .b-pill, .b-ghead, .pitem, .nitem, .sched-pickrow, .sched-personoption';
+  const SKIP = '.nb-card, .notif-card, .assignmenu, .mc-detail, .ticket-table, .minitable, .audittable, .sched-listtable, .ticketrows';
   let active = null;
+  let baseRect = null;
 
   function reset(el) {
     if (!el) return;
     const current = el.style.translate || '0 0';
     if (reduced) {
       el.style.translate = '';
+      el.classList.remove('mag-active');
       return;
     }
     const anim = el.animate(
@@ -30,45 +34,45 @@
     };
   }
 
+  // 光标是否仍在元素进入时的基准区域内（外扩 6px 容差）
+  function withinBase(e) {
+    if (!baseRect) return false;
+    return e.clientX >= baseRect.left - 6 && e.clientX <= baseRect.right + 6 &&
+           e.clientY >= baseRect.top - 6 && e.clientY <= baseRect.bottom + 6;
+  }
+
   document.addEventListener('pointermove', (e) => {
-    const el = e.target.closest ? e.target.closest(SELECTOR) : null;
-    if (!el || el.disabled || el.closest(SKIP)) {
-      if (active) {
-        reset(active);
-        active = null;
-      }
-      return;
-    }
-    if (active && active !== el) {
+    // 已激活元素：只要光标还在基准区域内就持续跟随，移出基准区域才重置。
+    // 位移用进入时冻结的 rect 计算，避免「移动 → rect 变化 → 再移动」的反馈循环抖动。
+    if (active && !withinBase(e)) {
       reset(active);
       active = null;
+      baseRect = null;
     }
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return;
+    if (!active) {
+      const el = e.target.closest ? e.target.closest(SELECTOR) : null;
+      if (!el || el.disabled || el.closest(SKIP)) return;
+      active = el;
+      baseRect = el.getBoundingClientRect();
+    }
+    const r = baseRect;
+    if (!r || !r.width || !r.height) return;
     const dx = e.clientX - (r.left + r.width / 2);
     const dy = e.clientY - (r.top + r.height / 2);
     let max = 3.5;
-    if (el.classList.contains('b-tile')) max = 6;
-    else if (el.matches('.mc-row, .rowsel, .issue-image, .gimg, .uiselect-option, .uicombo-option, .linkbtn, .pno, .qclear, .notif-x, .mc-x, .sched-pickrow, .sched-personoption, .drawer-close, .drawer-thumb, .issue-imagedel')) max = 2;
+    if (active.classList.contains('b-tile')) max = 6;
+    else if (active.matches('.mc-row, .uiselect-option, .uicombo-option, .notif-x, .mc-x, .sched-pickrow, .sched-personoption')) max = 2;
     const x = Math.max(-max, Math.min(max, dx * 0.14));
     const y = Math.max(-max, Math.min(max, dy * 0.14));
-    el.style.translate = x.toFixed(2) + 'px ' + y.toFixed(2) + 'px';
-    el.classList.add('mag-active');
-    active = el;
+    active.style.translate = x.toFixed(2) + 'px ' + y.toFixed(2) + 'px';
+    active.classList.add('mag-active');
   }, { passive: true });
-
-  document.addEventListener('pointerout', (e) => {
-    const el = e.target.closest ? e.target.closest(SELECTOR) : null;
-    if (!el) return;
-    if (e.relatedTarget && el.contains(e.relatedTarget)) return;
-    if (active === el) active = null;
-    reset(el);
-  }, true);
 
   window.addEventListener('scroll', () => {
     if (active) {
       reset(active);
       active = null;
+      baseRect = null;
     }
   }, { passive: true, capture: true });
 
