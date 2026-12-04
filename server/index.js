@@ -1982,6 +1982,7 @@ app.post('/api/admin/file-perms/:username', (req, res) => {
   db.prepare('INSERT INTO file_permissions (username, file_access, file_download, file_upload, file_delete, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO UPDATE SET file_access=excluded.file_access, file_download=excluded.file_download, file_upload=excluded.file_upload, file_delete=excluded.file_delete, updated_at=excluded.updated_at')
     .run(username, flags.access, flags.download, flags.upload, flags.delete, nowIso());
   auditLog(req, 'cabinet.permission.update', { filePath: username, detail: JSON.stringify(flags) });
+  pushUserEvent(username, 'file-perms', { access: flags.access, download: flags.download, upload: flags.upload, delete: flags.delete });
   res.json({ ok: true, perms: flags });
 });
 
@@ -3014,6 +3015,30 @@ function safeJoin(root, rel) {
 }
 
 app.get('/api/files/perms', (req, res) => res.json(filePermsFor(req)));
+
+app.post('/api/files/request-access', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: '未登录' });
+  const fp = filePermsFor(req);
+  if (fp.access) return res.json({ ok: true, granted: true });
+  if (req.user === ADMIN_USER) return res.json({ ok: true, granted: true });
+  const path = String(req.body?.path || '').trim().slice(0, 500);
+  const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const recent = db.prepare("SELECT id FROM messages WHERE username = ? AND target_type = 'file-access' AND actor = ? AND created_at > ? ORDER BY id DESC LIMIT 1")
+    .get(ADMIN_USER, req.user, since);
+  if (recent) return res.json({ ok: true, pending: true });
+  const now = nowIso();
+  const title = '文件柜访问申请 · ' + req.user;
+  const body = req.user + ' 申请访问文件柜' + (path ? '（文件：' + path + '）' : '');
+  const r = insertMessage({
+    username: ADMIN_USER, category: 'system', actor: req.user,
+    title, body, target_type: 'file-access', target_id: req.user,
+    path, created_at: now,
+  });
+  const message = r && r.lastInsertRowid ? messageById(Number(r.lastInsertRowid), ADMIN_USER) : null;
+  if (message) pushUserEvent(ADMIN_USER, 'message', { category: 'system', message });
+  auditLog(req, 'file.access.request', { filePath: path, detail: '申请文件柜访问权限' });
+  res.json({ ok: true, pending: false });
+});
 
 app.get('/api/files', (req, res) => {
   const fp = filePermsFor(req);

@@ -46,6 +46,8 @@
 .nb-icon-file::after{background:#7dd3fc;box-shadow:0 0 10px #7dd3fc}
 .nb-icon-announcement{background:radial-gradient(circle at 32% 26%,#fffdf4,#fcd34d 38%,#b45309 100%);box-shadow:0 9px 22px rgba(180,83,9,.26),inset 0 1px 0 rgba(255,255,255,.55)}
 .nb-icon-announcement::after{background:#f87171;box-shadow:0 0 10px #f87171}
+.nb-icon-system{background:radial-gradient(circle at 32% 26%,#f8fbff,#a9c0d0 38%,#34536a 100%);box-shadow:0 9px 22px rgba(52,83,106,.26),inset 0 1px 0 rgba(255,255,255,.55)}
+.nb-icon-system::after{background:#38bdf8;box-shadow:0 0 10px #38bdf8}
 
 .nb-body{flex:1;min-width:0;display:flex;flex-direction:column;height:100%;position:relative;z-index:1}
 .nb-head{display:flex;align-items:center;gap:6px;height:15px;font-size:10px;color:#7896a9}

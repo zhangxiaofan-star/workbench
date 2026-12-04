@@ -499,6 +499,7 @@ const app = createApp({
         { value: '', label: '全部动作' },
         { value: 'file.upload', label: '上传文件' },
         { value: 'file.note', label: '上传说明' },
+        { value: 'file.access.request', label: '申请文件柜权限' },
         { value: 'file.download', label: '下载文件' },
         { value: 'file.download.folder', label: '下载文件夹' },
         { value: 'run.download', label: '下载资料包' },
@@ -901,7 +902,8 @@ const app = createApp({
       return this.statusMeta(n.status);
     },
     notifActionLabel(n) {
-      if (n && n.category === 'file') return '查看文件柜';
+      if (n && n.target_type === 'file-access') return '去授权';
+      if (n && n.category === 'file') return this.cabinetPerms?.access ? '查看文件柜' : '申请访问权限';
       if (n && n.category === 'ticket') return '查看工单';
       if (n && n.category === 'announcement') return '查看公告';
       return '查看消息';
@@ -936,6 +938,10 @@ const app = createApp({
           if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
         });
         es.addEventListener('todos', () => { this.loadTodos(true); });
+        es.addEventListener('file-perms', async () => {
+          await this.loadCabinetPerms();
+          this.toastMsg('文件柜权限已更新');
+        });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
         es.onerror = () => {};
@@ -997,6 +1003,24 @@ const app = createApp({
         this.messageUnread = res.unread || 0;
         this.messageCounts = res.counts || {};
       } catch {}
+    },
+    async requestFileAccess(path) {
+      try {
+        const res = await this.api('/api/files/request-access', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: path || '' }),
+        });
+        if (res.granted) {
+          await this.loadCabinetPerms();
+          this.toastMsg('你已有文件柜访问权限，请重新打开文件柜');
+        } else if (res.pending) {
+          this.toastMsg('已提交过申请，请等待管理员处理');
+        } else {
+          this.toastMsg('已向管理员发送文件柜访问申请');
+        }
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      }
     },
     clearBanners() {
       for (const b of this.banners) clearTimeout(b.timer);
@@ -1303,7 +1327,15 @@ const app = createApp({
     async openNotification(n) {
       this.notifOpen = false;
       if (!n.read_at) await this.markNotificationRead(n);
+      if (n.target_type === 'file-access') {
+        await this.openPermFromFiles();
+        return;
+      }
       if (n.category === 'file') {
+        if (!this.canAccessFiles()) {
+          await this.loadCabinetPerms();
+          if (!this.canAccessFiles()) { await this.requestFileAccess(n.path); return; }
+        }
         this.view = 'files';
         this.filePath = String(n.path || '').split('/').slice(0, -1).join('/');
         await this.loadFiles();
@@ -3267,6 +3299,7 @@ const app = createApp({
       return {
         'file.upload': '上传文件',
         'file.note': '上传说明',
+        'file.access.request': '申请文件柜权限',
         'file.download': '下载文件',
         'file.download.folder': '下载文件夹',
         'run.download': '下载资料包',
