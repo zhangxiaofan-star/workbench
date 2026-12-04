@@ -1587,13 +1587,16 @@ app.get('/api/admin/display-names', async (req, res) => {
   if (!isAdminReq(req)) return deny(res);
   const names = displayNamesMap();
   let gogsUsers = [];
-  try { gogsUsers = await fetchGogsUsers(req); } catch (e) { console.error('[names] gogs users', e.message); }
+  let gogsOk = false;
+  try { gogsUsers = await fetchGogsUsers(req); gogsOk = true; } catch (e) { console.error('[names] gogs users', e.message); }
   const map = new Map();
   for (const u of gogsUsers) {
     map.set(u.username, { username: u.username, email: u.email || '', admin: !!u.admin, activated: !!u.activated, source: 'gogs' });
   }
-  for (const username of knownUsernames()) {
-    if (!map.has(username)) map.set(username, { username, email: '', admin: username === ADMIN_USER, activated: true, source: 'local' });
+  if (!gogsOk) {
+    for (const username of knownUsernames()) {
+      if (!map.has(username)) map.set(username, { username, email: '', admin: username === ADMIN_USER, activated: true, source: 'local' });
+    }
   }
   const items = [...map.values()].map((u) => ({ ...u, display_name: names[u.username] || '' }));
   items.sort((a, b) => (a.display_name || a.username).localeCompare(b.display_name || b.username, 'zh-CN'));
