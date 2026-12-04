@@ -95,7 +95,7 @@ body{
 .btn.ghost{background:rgba(255,255,255,.04)}
 .btn.small{height:28px;padding:0 10px;font-size:11px;border-radius:9px}
 
-.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;flex:0 0 auto}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;flex:0 0 auto}
 .stat{padding:14px 16px;border-radius:18px;overflow:hidden}
 .stat .k{font-size:10.5px;color:var(--ink3);letter-spacing:.6px}
 .stat .v{font-size:25px;font-weight:650;margin-top:5px;letter-spacing:-.5px}
@@ -1727,9 +1727,11 @@ html.light .b-gcount{color:#3f6077}
 .b-pill{border:0;background:transparent;font:inherit;text-align:left;width:100%}
 .admin-tab:focus-visible,.b-tile:focus-visible,.b-pill:focus-visible,.b-foldall:focus-visible,.b-ghead:focus-visible{outline:2px solid rgba(125,211,252,.75);outline-offset:2px}
 
-/* status palette: red levels differ by opacity, testing is true yellow */
+/* status palette: red levels differ by opacity, feedback is true yellow */
+.stat .v.stat-feedback{color:#fde047}
 .stat .v.stat-testing{color:#fde047}
 .stat .v.stat-viewing{color:#7dd3fc}
+html.light .stat .v.stat-feedback{color:#eab308}
 html.light .stat .v.stat-testing{color:#eab308}
 html.light .stat .v.stat-viewing{color:#0284c7}
 
@@ -2083,6 +2085,7 @@ html.light .stat:nth-child(3) .ring{border-color:rgba(234,179,8,.32);box-shadow:
 html.light .stat:nth-child(4) .ring{border-color:rgba(16,185,129,.28);box-shadow:inset 0 0 30px rgba(16,185,129,.12)}
 html.light .stat:nth-child(2) .v{color:#dc2626!important;text-shadow:0 2px 16px rgba(220,38,38,.18)}
 html.light .stat:nth-child(4) .v{color:#047857!important;text-shadow:0 2px 16px rgba(4,120,87,.16)}
+html.light .stat .v.stat-feedback{color:#ca8a04!important;text-shadow:0 2px 18px rgba(234,179,8,.24)}
 html.light .stat .v.stat-testing{color:#ca8a04!important;text-shadow:0 2px 18px rgba(234,179,8,.24)}
 
 /* content pane: keep the table legible while the mint/blue shows through */

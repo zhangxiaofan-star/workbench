@@ -686,7 +686,7 @@ function seedDemoTickets() {
   const demos = [
     ['49C97-20010', 'OP30', '表面划痕', 'scratch', '工件右侧 15mm 处有一条约 8mm 划痕，疑似夹具磕碰；已拍照留档，等待工艺确认。', '2026-12-01 12:39', 'rework_1'],
     ['49C97-20011', 'OP20', '待判定', null, '', '2026-12-01 10:12', 'rework_2'],
-    ['M49C97-13613', 'OP40', '毛刺', 'burr', '倒角边缘有连续毛刺，长度约 5mm，需要二次去毛刺。', '2026-11-30 16:45', 'testing'],
+    ['M49C97-13613', 'OP40', '毛刺', 'burr', '倒角边缘有连续毛刺，长度约 5mm，需要二次去毛刺。', '2026-11-30 16:45', 'feedback'],
     ['49C97-20010', 'OP10', '尺寸超差', 'dim', '抽检尺寸 8.02mm，超出 8.00±0.01 的公差上限。', '2026-11-30 09:20', 'done'],
     ['49C97-20012', 'OP30', '表面划痕', 'scratch', '上表面有轻微划痕，长度约 4mm。', '2026-11-29 14:08', 'rework_3'],
     ['49C97-20013', 'OP50', '待判定', null, '', '2026-11-28 11:30', 'done'],
@@ -716,7 +716,7 @@ function seedDemoTickets() {
   }
 }
 db.exec("UPDATE tickets SET status='rework_2' WHERE status='pending'");
-db.exec("UPDATE tickets SET status='testing' WHERE status='doing'");
+db.exec("UPDATE tickets SET status='feedback' WHERE status='doing'");
 seed();
 ensureTicketIssues();
 db.exec("UPDATE tickets SET assignee = COALESCE(NULLIF(assignee,''), (SELECT pm.username FROM project_members pm WHERE pm.project_id = tickets.project_id AND pm.role = 'admin' ORDER BY pm.id LIMIT 1), '')");
@@ -1019,7 +1019,7 @@ function projectActive(projectId) {
 }
 function canRead(projectId, user) { return ['read', 'write', 'admin'].includes(roleFor(projectId, user)); }
 function canWrite(projectId, user) { return ['write', 'admin'].includes(roleFor(projectId, user)); }
-const STATUS_LABELS = { rework_1: '待修改 · 一级', rework_2: '待修改 · 二级', rework_3: '待修改 · 三级', testing: '待测试', viewing: '待查看', done: '已完成' };
+const STATUS_LABELS = { rework_1: '待修改 · 一级', rework_2: '待修改 · 二级', rework_3: '待修改 · 三级', feedback: '工艺已反馈', done: '已完成' };
 function isProjectAdminUser(projectId, user) { return roleFor(projectId, user) === 'admin'; }
 function projectMemberExists(projectId, username) {
   return !!db.prepare('SELECT username FROM project_members WHERE project_id = ? AND username = ?').get(projectId, username);
@@ -1036,34 +1036,20 @@ function statusTransitionError(row, user, target) {
   const toKind = target.startsWith('rework') ? 'rework' : target;
   const assignee = row.assignee || '';
   const proposer = row.proposer || '';
-  if (fromKind === 'rework' && toKind === 'testing') {
-    if (!assignee) return '工单还没有指派人，无法提交测试';
-    if (!proposer) return '工单还没有提出人，无法提交测试';
-    if (assignee !== user) return '只有主负责人可以提交测试';
+  if (fromKind === 'rework' && toKind === 'feedback') {
+    if (!assignee) return '工单还没有指派人，无法反馈工艺';
+    if (!proposer) return '工单还没有提出人，无法反馈工艺';
+    if (assignee !== user) return '只有主负责人可以反馈工艺';
     return null;
   }
-  if (fromKind === 'testing' && toKind === 'done') {
+  if (fromKind === 'feedback' && toKind === 'done') {
     if (!proposer) return '工单还没有提出人，无法验收';
     if (proposer !== user) return '只有工单提出人可以验收通过';
     return null;
   }
-  if (fromKind === 'testing' && toKind === 'rework') {
+  if (fromKind === 'feedback' && toKind === 'rework') {
     if (!proposer) return '工单还没有提出人，无法退回';
     if (proposer !== user) return '只有工单提出人可以退回修改';
-    return null;
-  }
-  if (fromKind === 'testing' && toKind === 'viewing') {
-    if (!proposer) return '工单还没有提出人，无法标记待查看';
-    if (proposer !== user) return '只有工单提出人可以标记待查看';
-    return null;
-  }
-  if (fromKind === 'viewing' && toKind === 'done') {
-    if (assignee !== user && proposer !== user) return '只有指派人或提出人可以完成工单';
-    return null;
-  }
-  if (fromKind === 'viewing' && toKind === 'rework') {
-    if (!assignee && !proposer) return '工单还没有指派人或提出人，无法分配下一步';
-    if (assignee !== user && proposer !== user) return '只有指派人或提出人可以分配下一步';
     return null;
   }
   if (fromKind === 'done' && toKind === 'rework') {
@@ -1387,6 +1373,20 @@ function deleteTicketMessages(username, ticketId, keepTypes) {
     db.prepare('DELETE FROM messages WHERE username = ? AND ticket_id = ?').run(username, ticketId);
   }
 }
+// 状态收敛：待测试 / 待查看 → 工艺已反馈（一次性同步数据库并通知提出人）
+(function migrateFeedbackStatus() {
+  const legacy = db.prepare("SELECT id, project_id, proposer, status FROM tickets WHERE status IN ('testing', 'viewing')").all();
+  if (!legacy.length) return;
+  const upd = db.prepare("UPDATE tickets SET status = 'feedback' WHERE id = ?");
+  const insEvent = db.prepare("INSERT INTO ticket_status_events (ticket_id, from_status, to_status, actor, note, created_at) VALUES (?, ?, 'feedback', 'system', ?, ?)");
+  const now = nowIso();
+  for (const t of legacy) {
+    upd.run(t.id);
+    insEvent.run(t.id, t.status, '状态同步：' + (t.status === 'testing' ? '待测试' : '待查看') + ' → 工艺已反馈', now);
+    if (t.proposer) notifyUser(t.proposer, t.id, t.project_id, 'system', 'feedback', '工艺已反馈，请验收');
+  }
+  console.log('[status] synced legacy testing/viewing -> feedback:', legacy.length);
+})();
 function announcementMessageRow(username, announcement) {
   if (!announcement) return null;
   const sourceKey = 'announcement:' + announcement.id + ':' + username;
@@ -2301,7 +2301,7 @@ app.get('/api/projects/:id/tickets', (req, res) => {
     proposer: 'proposer',
     assignee: 'assignee',
     last_tested_at: 'last_tested_at',
-    status: "CASE status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'testing' THEN 4 WHEN 'viewing' THEN 5 WHEN 'done' THEN 6 ELSE 7 END",
+    status: "CASE status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'feedback' THEN 4 WHEN 'done' THEN 5 ELSE 6 END",
   };
   for (const f of fields) {
     if (!f.sortable) continue;
@@ -2365,18 +2365,16 @@ app.get('/api/projects/:id/tickets', (req, res) => {
   }
   if (searchOrder) order.unshift(searchOrder);
   if (status === 'rework') where.push("status IN ('rework_1','rework_2','rework_3')");
-  else if (status === 'viewing') where.push("status = 'viewing'");
-  else if (status === 'testing' || status === 'done') { where.push('status = ?'); params.push(status); }
+  else if (status === 'feedback' || status === 'done') { where.push('status = ?'); params.push(status); }
   const whereSql = where.join(' AND ');
   const total = db.prepare('SELECT COUNT(*) c FROM tickets WHERE ' + whereSql).get(...params).c;
   const rows = db.prepare('SELECT * FROM tickets WHERE ' + whereSql + ' ORDER BY ' + order.join(', ') + ' LIMIT ? OFFSET ?').all(...params, ...searchOrderParams, pageSize, (page - 1) * pageSize);
   const countRows = db.prepare('SELECT status, COUNT(*) c FROM tickets WHERE ' + baseSql + ' GROUP BY status').all(...baseParams);
-  const counts = { all: 0, rework: 0, testing: 0, viewing: 0, done: 0 };
+  const counts = { all: 0, rework: 0, feedback: 0, done: 0 };
   for (const r of countRows) {
     counts.all += r.c;
     if (String(r.status).startsWith('rework_')) counts.rework += r.c;
-    else if (r.status === 'testing') counts.testing += r.c;
-    else if (r.status === 'viewing') counts.viewing += r.c;
+    else if (r.status === 'feedback') counts.feedback += r.c;
     else if (r.status === 'done') counts.done += r.c;
   }
   res.json({
@@ -2456,9 +2454,9 @@ app.patch('/api/tickets/:id/status', (req, res) => {
   if (transitionError) return res.status(403).json({ error: transitionError });
   const note = String(req.body?.note || '').trim().slice(0, 500);
   const old = row.status;
-  const eventAction = status === 'testing' ? '提交测试'
+  const eventAction = status === 'feedback' ? '工艺反馈'
     : status === 'done' ? '验收通过'
-    : old === 'testing' ? '验收退回'
+    : old === 'feedback' ? '验收退回'
     : old === 'done' ? '重新打开'
     : '调整待修改等级';
   db.exec('BEGIN');
@@ -2480,16 +2478,12 @@ app.patch('/api/tickets/:id/status', (req, res) => {
       notifyUser(u, id, row.project_id, req.user, type, textFor(u));
     }
   };
-  if (status === 'testing') {
-    notifyAll('testing', (u) => (u === row.proposer ? req.user + ' 已提交测试，请验收' : req.user + ' 已提交测试，等待提出人验收') + shortNote);
-  } else if (status === 'viewing') {
-    notifyAll('viewing', (u) => (u === row.proposer ? req.user + ' 已查看测试结果，等待分配下一步任务' : req.user + ' 已查看，请分配下一步任务') + shortNote);
+  if (status === 'feedback') {
+    notifyAll('feedback', (u) => (u === row.proposer ? req.user + ' 工艺已反馈，请验收' : req.user + ' 工艺已反馈，等待提出人验收') + shortNote);
   } else if (status === 'done') {
     notifyAll('done', (u) => (u === row.proposer ? req.user + ' 已确认并完成，工单闭环' : req.user + ' 已完成，工单闭环') + shortNote);
   } else if (status.startsWith('rework')) {
-    if (old === 'viewing') {
-      notifyAll('rework', () => req.user + ' 已分配下一步「' + label + '」' + shortNote);
-    } else if (old === 'testing') {
+    if (old === 'feedback') {
       notifyAll('rework', (u) => (u === row.assignee ? req.user + ' 验收退回为「' + label + '」，请继续修改' : req.user + ' 验收退回为「' + label + '」，待修改') + shortNote);
     } else if (old === 'done') {
       notifyAll('reopened', (u) => (u === row.assignee ? req.user + ' 重新打开工单，请继续修改' : req.user + ' 重新打开工单，待修改') + shortNote);
@@ -2514,7 +2508,7 @@ app.patch('/api/tickets/:id/assignee', (req, res) => {
   db.prepare('UPDATE tickets SET assignee = ?, assignees = ? WHERE id = ?').run(username, JSON.stringify(nextList), id);
   for (const old of oldList) {
     if (nextList.includes(old)) continue;
-    deleteTicketMessages(old, id, old === row.proposer ? ['proposer', 'testing'] : []);
+    deleteTicketMessages(old, id, old === row.proposer ? ['proposer', 'feedback'] : []);
     pushUserEvent(old, 'message', { category: 'ticket', removed: true });
   }
   if (username && username !== req.user) notifyUser(username, id, row.project_id, req.user, 'assigned', req.user + ' 把工单指派给你');
@@ -2541,7 +2535,7 @@ app.patch('/api/tickets/:id/assignees', (req, res) => {
   db.prepare('UPDATE tickets SET assignee = ?, assignees = ? WHERE id = ?').run(primary, JSON.stringify(nextList), id);
   for (const old of oldList) {
     if (nextList.includes(old)) continue;
-    deleteTicketMessages(old, id, old === row.proposer ? ['proposer', 'testing'] : []);
+    deleteTicketMessages(old, id, old === row.proposer ? ['proposer', 'feedback'] : []);
     pushUserEvent(old, 'message', { category: 'ticket', removed: true });
   }
   for (const username of nextList) {
@@ -2574,7 +2568,7 @@ app.patch('/api/tickets/:id/proposer', (req, res) => {
     deleteTicketMessages(old, id, old === row.assignee ? ['assigned', 'rework', 'done', 'reopened'] : []);
     pushUserEvent(old, 'message', { category: 'ticket', removed: true });
   }
-  if (username !== req.user) notifyUser(username, id, row.project_id, req.user, 'proposer', req.user + ' 把你设为工单提出人，待测试时由你验收');
+  if (username !== req.user) notifyUser(username, id, row.project_id, req.user, 'proposer', req.user + ' 把你设为工单提出人，工艺已反馈时由你验收');
   auditLog(req, 'ticket.proposer', { projectId: row.project_id, filePath: username, detail: '工单 #' + id + '：' + (old || '未设置') + ' → ' + username });
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
@@ -2588,18 +2582,17 @@ app.get('/api/my/todos', (req, res) => {
     JOIN projects p ON p.id = t.project_id
     LEFT JOIN ticket_templates tpl ON tpl.id = t.template_id
     WHERE (t.assignee = ? OR EXISTS (SELECT 1 FROM json_each(t.assignees) WHERE json_each.value = ?))
-      AND t.status IN ('rework_1', 'rework_2', 'rework_3', 'testing', 'viewing')
+      AND t.status IN ('rework_1', 'rework_2', 'rework_3', 'feedback')
       AND (COALESCE(p.enabled, 1) <> 0 OR ?)
-    ORDER BY CASE t.status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'testing' THEN 4 WHEN 'viewing' THEN 5 ELSE 6 END,
+    ORDER BY CASE t.status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'feedback' THEN 4 ELSE 5 END,
       COALESCE((SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id), t.last_tested_at, t.created_at) DESC
     LIMIT 200
   `).all(req.user, req.user, admin ? 1 : 0);
   const visible = rows.filter((r) => admin || canRead(r.project_id, req.user));
-  const counts = { all: visible.length, rework: 0, testing: 0, viewing: 0 };
+  const counts = { all: visible.length, rework: 0, feedback: 0 };
   for (const r of visible) {
     if (String(r.status).startsWith('rework_')) counts.rework++;
-    else if (r.status === 'testing') counts.testing++;
-    else if (r.status === 'viewing') counts.viewing++;
+    else if (r.status === 'feedback') counts.feedback++;
   }
   res.json({
     counts,
@@ -2948,7 +2941,7 @@ async function createOrAppendRun(req, res, projectId, fixedTicketId) {
         db.prepare('INSERT INTO ticket_status_events (ticket_id, from_status, to_status, actor, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(ticket.id, '', 'rework_2', req.user, '创建工单', nowIso());
         if (ticketAssignee !== req.user) notifyUser(ticketAssignee, ticket.id, projectId, req.user, 'assigned', req.user + ' 把工单指派给你，请修改后提交测试');
-        if (ticketProposer !== req.user) notifyUser(ticketProposer, ticket.id, projectId, req.user, 'proposer', req.user + ' 把你设为工单提出人，待测试时由你验收');
+        if (ticketProposer !== req.user) notifyUser(ticketProposer, ticket.id, projectId, req.user, 'proposer', req.user + ' 把你设为工单提出人，工艺已反馈时由你验收');
       }
     }
     const testedAt = req.query.tested_at ? String(req.query.tested_at) : (parsed ? parsed.testedAt : nowLocal());
@@ -3042,7 +3035,7 @@ app.post('/api/projects/:id/tickets/folder/init', (req, res) => {
       db.prepare('INSERT INTO ticket_status_events (ticket_id, from_status, to_status, actor, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(ticket.id, '', 'rework_2', req.user, '创建工单', nowIso());
       if (ticketAssignee !== req.user) notifyUser(ticketAssignee, ticket.id, projectId, req.user, 'assigned', req.user + ' 把工单指派给你，请修改后提交测试');
-      if (ticketProposer !== req.user) notifyUser(ticketProposer, ticket.id, projectId, req.user, 'proposer', req.user + ' 把你设为工单提出人，待测试时由你验收');
+      if (ticketProposer !== req.user) notifyUser(ticketProposer, ticket.id, projectId, req.user, 'proposer', req.user + ' 把你设为工单提出人，工艺已反馈时由你验收');
       createdTicket = true;
     }
   }
