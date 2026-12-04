@@ -1239,14 +1239,15 @@ function notifyUser(username, ticketId, projectId, actor, type, body) {
   const now = nowIso();
   const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId);
   const project = db.prepare('SELECT name FROM projects WHERE id = ?').get(projectId);
-  insertMessage({
+  const r = insertMessage({
     username, category: 'ticket', actor,
     title: (project ? project.name : '工单') + ' · #T-' + String(ticketId).padStart(3, '0'),
     body: body || '', target_type: 'ticket', target_id: String(ticketId),
     path: ticket ? ticketPath(ticket) : '', project_id: projectId, ticket_id: ticketId,
     created_at: now,
   });
-  pushUserEvent(username, 'message', { category: 'ticket' });
+  const message = r && r.lastInsertRowid ? messageById(Number(r.lastInsertRowid), username) : null;
+  pushUserEvent(username, 'message', { category: 'ticket', message: message || null });
 }
 function ticketPath(ticket) {
   if (!ticket) return '';
@@ -1288,6 +1289,10 @@ function insertMessage(m) {
     m.target_type || '', m.target_id || '', m.path || '', m.project_id ?? null, m.ticket_id ?? null,
     m.is_dir ? 1 : 0, m.created_at || nowIso(), m.read_at || null, m.source_key || null
   );
+}
+function messageById(id, username) {
+  return db.prepare(`SELECT id, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, created_at, read_at
+    FROM messages WHERE id = ? AND username = ?`).get(id, username);
 }
 function announcementMessageRow(username, announcement) {
   if (!announcement) return null;
@@ -2468,6 +2473,12 @@ app.get('/api/messages', (req, res) => {
   const args = [req.user];
   if (unreadOnly) where.push('read_at IS NULL');
   else if (MESSAGE_CATEGORIES.has(category)) { where.push('category = ?'); args.push(category); }
+  const keyword = String(req.query.q || '').trim().slice(0, 100);
+  if (keyword) {
+    const like = '%' + keyword + '%';
+    where.push('(title LIKE ? OR body LIKE ? OR path LIKE ?)');
+    args.push(like, like, like);
+  }
   const whereSql = where.join(' AND ');
   const total = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE ' + whereSql).get(...args).c;
   const items = db.prepare(`SELECT id, category, actor, title, body, target_type, target_id, path, project_id, ticket_id, is_dir, created_at, read_at
@@ -3044,11 +3055,14 @@ app.post('/api/files/note', (req, res) => {
   const isDir = st.isDirectory();
   const title = req.user + ' 上传了' + (isDir ? '文件夹' : '文件') + '「' + path.basename(target) + '」';
   for (const username of knownUsernames()) {
-    insertMessage({
+    const r = insertMessage({
       username, category: 'file', actor: req.user, title, body: description,
       target_type: isDir ? 'folder' : 'file', target_id: rel, path: rel, is_dir: isDir,
       created_at: now, read_at: username === req.user ? now : null,
     });
+    if (username === req.user || !r || !r.lastInsertRowid) continue;
+    const message = messageById(Number(r.lastInsertRowid), username);
+    if (message) pushUserEvent(username, 'message', { category: 'file', message });
   }
   const payload = {
     path: rel,
@@ -3059,7 +3073,6 @@ app.post('/api/files/note', (req, res) => {
     created_at: now,
   };
   auditLog(req, 'file.note', { filePath: rel, size: isDir ? null : st.size, detail: description.slice(0, 300) });
-  broadcastEvent('message', { category: 'file' });
   res.json({ ok: true, ...payload });
 });
 

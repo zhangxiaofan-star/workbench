@@ -127,13 +127,25 @@ const app = createApp({
       fileError: '',
       cabinetPerms: { access: 0, download: 0, upload: 0, delete: 0 },
       notifications: [],
-      messageCategory: 'unread',
+      messageCategory: 'all',
       messagePage: 1,
-      messagePageSize: 20,
+      messagePageSize: 30,
       messageTotal: 0,
       messageUnread: 0,
       messageCounts: {},
       messageLoading: false,
+      notifLoading: false,
+      banners: [],
+      bannerQueue: [],
+      bannerPumping: false,
+      mcMessages: [],
+      mcSelected: null,
+      mcTicket: null,
+      mcTicketLoading: false,
+      mcSearch: '',
+      mcSearchTimer: null,
+      mcTicketSeq: 0,
+      messageReturnView: 'tickets',
       todos: [],
       todosCounts: { all: 0, rework: 0, testing: 0 },
       todosLoading: false,
@@ -218,7 +230,7 @@ const app = createApp({
       return this.projects.find((p) => p.id === this.projectId) || null;
     },
     currentViewLabel() {
-      return { tickets: '工单', schedule: '项目日程', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页' }[this.view] || '研发工作台';
+      return { tickets: '工单', schedule: '项目日程', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心' }[this.view] || '研发工作台';
     },
     detailIssues() {
       return (this.detail?.issues || []).slice().sort((a, b) => {
@@ -317,6 +329,25 @@ const app = createApp({
         { key: 'announcement', label: '公告', count: c.announcement?.total || 0 },
       ];
     },
+    messagePageCount() {
+      return Math.max(1, Math.ceil(this.messageTotal / this.messagePageSize));
+    },
+    currentMessageTab() {
+      return this.messageTabs.find((t) => t.key === this.messageCategory) || this.messageTabs[1];
+    },
+    messageGroups() {
+      const groups = [];
+      let current = null;
+      for (const m of this.mcMessages) {
+        const label = this.messageDayLabel(m.created_at);
+        if (!current || current.label !== label) {
+          current = { key: label + '-' + groups.length, label, items: [] };
+          groups.push(current);
+        }
+        current.items.push(m);
+      }
+      return groups;
+    },
     notifVisible() {
       return this.notifications.length > 3 ? this.notifications.slice(0, 2) : this.notifications;
     },
@@ -325,6 +356,11 @@ const app = createApp({
     },
     notifUnreadCount() {
       return this.messageUnread || 0;
+    },
+    bannerTop() {
+      if (this.folderUpload.active || this.fileUpload.active) return '204px';
+      if (this.toast) return '168px';
+      return '76px';
     },
     drawerAssigneeOptions() {
       const names = new Set([this.user, this.ticketDrawer?.assignee, ...this.assignMembers.map((m) => m.username)]);
@@ -647,6 +683,7 @@ const app = createApp({
     },
     async logout() {
       this.disconnectNotificationStream();
+      this.clearBanners();
       try { await fetch('/api/logout', { method: 'POST' }); } catch {}
       this.user = null;
       this.tickets = [];
@@ -857,7 +894,10 @@ const app = createApp({
       if (diff < 60000) return '刚刚';
       if (diff < 3600000) return Math.max(1, Math.floor(diff / 60000)) + ' 分钟前';
       if (diff < 86400000) return Math.floor(diff / 3600000) + ' 小时前';
-      return String(ts).slice(5, 16).replace('T', ' ');
+      const d = new Date(t);
+      const p = (n) => String(n).padStart(2, '0');
+      const md = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+      return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}-${md}`;
     },
     notifStatus(n) {
       return this.statusMeta(n.status);
@@ -881,12 +921,19 @@ const app = createApp({
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         });
-        es.addEventListener('message', async () => {
+        es.addEventListener('message', async (ev) => {
+          let payload = {};
+          try { payload = JSON.parse(ev.data || '{}'); } catch {}
           await this.loadNotifications(true);
+          if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
+          if (payload && payload.message) this.queueBanner(payload.message);
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         });
-        es.addEventListener('message-read', () => { this.loadNotifications(true, this.messagePage === 1); });
+        es.addEventListener('message-read', async () => {
+          await this.loadNotifications(true);
+          if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
+        });
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
@@ -925,25 +972,12 @@ const app = createApp({
         await this.openDetail({ id: t.id });
       } catch (e) { this.toastMsg(e.message, true); }
     },
-    async loadNotifications(silent = false, resetPage = true) {
-      if (resetPage) this.messagePage = 1;
-      this.messageLoading = true;
+    async loadNotifications(silent = false) {
+      this.notifLoading = true;
       const beforeUnread = this.messageUnread;
       try {
-        const q = new URLSearchParams({
-          category: this.messageCategory,
-          page: String(this.messagePage),
-          page_size: String(this.messagePageSize),
-        });
-        const res = await this.api('/api/messages?' + q);
-        const items = res.items || [];
-        if (resetPage || this.messagePage === 1) {
-          this.notifications = items;
-        } else {
-          const seen = new Set(this.notifications.map((x) => x.id));
-          this.notifications = this.notifications.concat(items.filter((x) => !seen.has(x.id)));
-        }
-        this.messageTotal = res.total || 0;
+        const res = await this.api('/api/messages?category=unread&page=1&page_size=5');
+        this.notifications = res.items || [];
         this.messageUnread = res.unread || 0;
         this.messageCounts = res.counts || {};
         if (this.notifInitialized && this.messageUnread > beforeUnread) {
@@ -953,7 +987,7 @@ const app = createApp({
       } catch (e) {
         if (!silent) this.toastMsg(e.message, true);
       } finally {
-        this.messageLoading = false;
+        this.notifLoading = false;
       }
     },
     async refreshMessageCounts() {
@@ -963,15 +997,184 @@ const app = createApp({
         this.messageCounts = res.counts || {};
       } catch {}
     },
-    switchMessageCategory(category) {
+    clearBanners() {
+      for (const b of this.banners) clearTimeout(b.timer);
+      this.banners = [];
+      this.bannerQueue = [];
+      this.bannerPumping = false;
+    },
+    queueBanner(message) {
+      if (!message || !message.id) return;
+      if (message.category === 'announcement') return;
+      if (message.read_at) return;
+      if (this.notifOpen || this.view === 'messages') return;
+      if (document.visibilityState !== 'visible') return;
+      if (this.banners.some((b) => b.message.id === message.id)) return;
+      if (this.bannerQueue.some((m) => m.id === message.id)) return;
+      if (this.bannerQueue.length >= 12) this.bannerQueue.shift();
+      this.bannerQueue.push(message);
+      this.pumpBanners();
+    },
+    pumpBanners() {
+      if (this.bannerPumping || !this.bannerQueue.length) return;
+      this.bannerPumping = true;
+      this.showBanner(this.bannerQueue.shift());
+      setTimeout(() => {
+        this.bannerPumping = false;
+        this.pumpBanners();
+      }, 800);
+    },
+    showBanner(message) {
+      if (!message) return;
+      if (this.notifOpen || this.view === 'messages') return;
+      if (document.visibilityState !== 'visible') return;
+      if (this.banners.length >= 3) this.removeBanner(this.banners[this.banners.length - 1]);
+      const b = {
+        key: message.id + ':' + Date.now(),
+        message,
+        slot: 0,
+        paused: false,
+        remaining: 8000,
+        deadline: 0,
+        timer: null,
+      };
+      this.banners.unshift(b);
+      this.banners.forEach((x, i) => { x.slot = i; });
+      this.startBannerTimer(b);
+    },
+    startBannerTimer(b) {
+      b.deadline = Date.now() + b.remaining;
+      clearTimeout(b.timer);
+      b.timer = setTimeout(() => this.removeBanner(b), b.remaining);
+    },
+    pauseBanner(b) {
+      if (!b || b.paused) return;
+      b.paused = true;
+      b.remaining = Math.max(0, b.deadline - Date.now());
+      clearTimeout(b.timer);
+    },
+    resumeBanner(b) {
+      if (!b || !b.paused) return;
+      b.paused = false;
+      if (b.remaining <= 0) { this.removeBanner(b); return; }
+      this.startBannerTimer(b);
+    },
+    removeBanner(b) {
+      if (!b) return;
+      clearTimeout(b.timer);
+      const i = this.banners.indexOf(b);
+      if (i >= 0) this.banners.splice(i, 1);
+      this.banners.forEach((x, j) => { x.slot = j; });
+    },
+    async openBanner(b) {
+      if (!b) return;
+      const message = b.message;
+      this.removeBanner(b);
+      await this.openNotification(message);
+    },
+    messageDayLabel(ts) {
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return '更早';
+      const now = new Date();
+      const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const day = 86400000;
+      if (start === today) return '今天';
+      if (start === today - day) return '昨天';
+      if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+      return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+    },
+    async loadMessages(page = 1, silent = false) {
+      this.messageLoading = true;
+      try {
+        const q = new URLSearchParams({
+          category: this.messageCategory,
+          page: String(page),
+          page_size: String(this.messagePageSize),
+        });
+        const keyword = String(this.mcSearch || '').trim();
+        if (keyword) q.set('q', keyword);
+        const res = await this.api('/api/messages?' + q);
+        this.mcMessages = res.items || [];
+        this.messagePage = res.page || page;
+        this.messageTotal = res.total || 0;
+        this.messageUnread = res.unread || 0;
+        this.messageCounts = res.counts || {};
+        if (this.mcSelected) {
+          const fresh = this.mcMessages.find((x) => x.id === this.mcSelected.id);
+          if (fresh) this.mcSelected = fresh;
+        }
+      } catch (e) {
+        if (!silent) this.toastMsg(e.message, true);
+      } finally {
+        this.messageLoading = false;
+      }
+    },
+    async openMessages(category = 'all') {
+      if (this.view !== 'messages') this.messageReturnView = this.view;
+      this.view = 'messages';
+      this.notifOpen = false;
       this.messageCategory = category;
       this.messagePage = 1;
-      this.loadNotifications(true, true);
+      this.mcSearch = '';
+      this.mcSelected = null;
+      this.mcTicket = null;
+      await this.loadMessages(1);
     },
-    loadMoreMessages() {
-      if (this.messageLoading || this.notifications.length >= this.messageTotal) return;
-      this.messagePage += 1;
-      this.loadNotifications(true, false);
+    closeMessages() {
+      const back = this.messageReturnView && this.messageReturnView !== 'messages' ? this.messageReturnView : 'tickets';
+      this.view = back === 'detail' && !this.detail ? 'tickets' : back;
+      this.mcSelected = null;
+      this.mcTicket = null;
+    },
+    scheduleMessageSearch() {
+      clearTimeout(this.mcSearchTimer);
+      this.mcSearchTimer = setTimeout(() => {
+        this.mcSelected = null;
+        this.mcTicket = null;
+        this.loadMessages(1, true);
+      }, 280);
+    },
+    async selectMessage(m) {
+      if (!m) return;
+      this.mcSelected = m;
+      this.mcTicket = null;
+      if (!m.read_at) {
+        m.read_at = new Date().toISOString();
+        try { await this.api('/api/messages/' + m.id + '/read', { method: 'POST' }); }
+        catch { m.read_at = null; }
+        this.notifications = this.notifications.filter((x) => x.id !== m.id);
+        await this.refreshMessageCounts();
+      }
+      if (m.category === 'ticket' && m.ticket_id) this.loadMessageTicket(m);
+    },
+    async loadMessageTicket(m) {
+      const seq = ++this.mcTicketSeq;
+      this.mcTicketLoading = true;
+      this.mcTicket = null;
+      try {
+        const t = await this.api('/api/tickets/' + m.ticket_id);
+        if (seq === this.mcTicketSeq) this.mcTicket = t;
+      } catch {
+        if (seq === this.mcTicketSeq) this.mcTicket = null;
+      } finally {
+        if (seq === this.mcTicketSeq) this.mcTicketLoading = false;
+      }
+    },
+    async markMessageUnread(m) {
+      if (!m) return;
+      try { await this.api('/api/messages/' + m.id + '/unread', { method: 'POST' }); } catch {}
+      m.read_at = null;
+      if (this.mcSelected && this.mcSelected.id === m.id) this.mcSelected = { ...this.mcSelected, read_at: null };
+      await this.loadNotifications(true);
+      await this.loadMessages(this.messagePage, true);
+    },
+    async switchMessageCategory(category) {
+      this.messageCategory = category;
+      this.messagePage = 1;
+      this.mcSelected = null;
+      this.mcTicket = null;
+      await this.loadMessages(1);
     },
     async loadAnnouncement() {
       try {
@@ -1016,35 +1219,43 @@ const app = createApp({
     },
     async markNotificationRead(n) {
       const wasUnread = !n.read_at;
-      try { await this.api('/api/messages/' + n.id + '/read', { method: 'POST' }); } catch {}
-      n.read_at = n.read_at || new Date().toISOString();
-      if (this.messageCategory === 'unread' && wasUnread) this.notifications = this.notifications.filter((x) => x.id !== n.id);
-      if (!this.notifications.length) this.notifOpen = false;
+      if (wasUnread) {
+        try { await this.api('/api/messages/' + n.id + '/read', { method: 'POST' }); } catch {}
+        n.read_at = new Date().toISOString();
+      }
+      this.notifications = this.notifications.filter((x) => x.id !== n.id);
+      const inList = this.mcMessages.find((x) => x.id === n.id);
+      if (inList) inList.read_at = n.read_at;
+      if (this.mcSelected && this.mcSelected.id === n.id) this.mcSelected = { ...this.mcSelected, read_at: n.read_at };
       await this.refreshMessageCounts();
     },
     async markNotificationUnread(n) {
       try { await this.api('/api/messages/' + n.id + '/unread', { method: 'POST' }); } catch {}
-      await this.loadNotifications(true, true);
+      n.read_at = null;
+      await this.loadNotifications(true);
+      if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
     },
     async dismissNotification(n) {
       await this.markNotificationRead(n);
     },
-    async readAllNotifications() {
-      const category = this.messageCategory === 'unread' ? 'all' : this.messageCategory;
+    async readAllNotifications(category = 'all') {
       try { await this.api('/api/messages/read-all?category=' + encodeURIComponent(category), { method: 'POST' }); } catch {}
       this.notifOpen = false;
-      await this.loadNotifications(true, true);
+      await this.loadNotifications(true);
+      if (this.view === 'messages') await this.loadMessages(1, true);
     },
     async markTicketNotificationRead(ticketId) {
       const matches = this.notifications.filter((n) => n.category === 'ticket' && n.ticket_id === ticketId && !n.read_at);
       if (!matches.length) return;
       await Promise.all(matches.map((n) => this.api('/api/messages/' + n.id + '/read', { method: 'POST' }).catch(() => {})));
-      this.notifications = this.notifications.filter((n) => !(n.category === 'ticket' && n.ticket_id === ticketId));
+      const ids = new Set(matches.map((n) => n.id));
+      this.notifications = this.notifications.filter((n) => !ids.has(n.id));
+      for (const m of this.mcMessages) if (ids.has(m.id)) m.read_at = new Date().toISOString();
       await this.refreshMessageCounts();
     },
     async openNotification(n) {
       this.notifOpen = false;
-      await this.markNotificationRead(n);
+      if (!n.read_at) await this.markNotificationRead(n);
       if (n.category === 'file') {
         this.view = 'files';
         this.filePath = String(n.path || '').split('/').slice(0, -1).join('/');
@@ -3171,7 +3382,7 @@ const app = createApp({
     this.applyTheme();
     this.bootstrap();
     window.addEventListener('keydown', this.onGlobalKey);
-    this.notifPoll = setInterval(() => { if (this.user) { this.loadNotifications(true, this.messagePage === 1); this.loadTodos(true); } }, 30000);
+    this.notifPoll = setInterval(() => { if (this.user) { this.loadNotifications(true); if (this.view === 'messages') this.loadMessages(this.messagePage, true); this.loadTodos(true); } }, 30000);
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onGlobalKey);
