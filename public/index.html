@@ -12,9 +12,10 @@
 <link rel="stylesheet" href="/styles.css?v=20261202y">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y10">
+<link rel="stylesheet" href="/custom.css?v=20261202y11">
 <link rel="stylesheet" href="/messages.css?v=20261204m1">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
+<link rel="stylesheet" href="/liquid-ui.css?v=20261204l1">
 <link rel="stylesheet" href="/banners.css?v=20261204b2">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
@@ -63,6 +64,7 @@
           <svg v-if="profile && !profile.is_admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
           <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
           <span>管理后台</span>
+          <span v-if="fileRequests.length" class="b-reqbadge">{{ fileRequests.length }}</span>
         </button>
       </div>
       <div class="b-projhead">
@@ -731,7 +733,7 @@
 
         <section v-if="view==='detail' && detail" class="screen on">
           <div class="crumbs"><button class="linkbtn muted" @click="backToList">工单列表</button><span>/</span><span>{{ currentProject?.name }}</span><span>/</span><b>#T-{{ String(detail.id).padStart(3,'0') }}</b></div>
-          <div class="pagehead">
+          <div class="pagehead" id="detail-overview">
             <div class="detail-head-main">
               <div class="detail-titleline">
                 <div class="ptitle" style="font-size:22px">#T-{{ String(detail.id).padStart(3,'0') }}</div>
@@ -767,6 +769,12 @@
             </div>
             <div class="phead-r"><button class="btn ghost" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M15 18l-6-6 6-6"/></svg>返回列表</button><button v-if="canWriteProject" class="btn ghost" @click="openEdit(detail)">编辑工单字段</button><button v-if="canWriteProject" class="btn primary" @click="openUpdate(detail)">更新资料包</button><button v-if="canWriteProject" class="btn ghost del-btn" @click="deleteTicket(detail)">删除工单</button></div>
           </div>
+          <div class="detail-anchornav glass">
+            <span class="danav-kicker">页内导航</span>
+            <button v-for="item in detailNavItems" :key="item.id" type="button" :class="{on:detailNavActive===item.id}" @click="scrollToSection(item.id)">{{ item.label }}</button>
+            <span class="grow"></span>
+            <button type="button" class="danav-top" @click="scrollToSection('detail-overview')">↑ 顶部</button>
+          </div>
           <div class="flowbar glass" :class="'flow-'+flowStage(detail).tone">
             <span class="flowicon">
               <svg v-if="flowStage(detail).tone==='testing'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M8.5 11.5l1.8 1.8 3.2-3.4"/></svg>
@@ -786,12 +794,12 @@
           </div>
           <div class="detail-grid">
             <div class="dcol">
-              <div class="metaband glass">
+              <div class="metaband glass" id="detail-fields">
                 <div class="mcell" v-for="f in (detail.template?.fields || ticketFields)" :key="f.key"><div class="k">{{ f.label }}<em v-if="f.primary" class="pkmark">主键</em></div><div class="v" :class="{mono:f.system}">{{ detail.values?.[f.key] || '—' }}</div></div>
                 <div class="mcell"><div class="k">最近测试时间</div><div class="v">{{ detail.last_tested_at || '-' }}</div></div>
                 <div class="mcell"><div class="k">测试次数</div><div class="v">{{ detail.runs.length }} 次</div></div>
               </div>
-              <div class="panel glass issuepanel">
+              <div class="panel glass issuepanel" id="detail-issues">
                 <div class="shead issuehead"><h3>图片与说明</h3><span class="issuecount">{{ (detail.issues || []).length }}</span><div class="hint">上传图片、填写说明；支持 Ctrl+V 粘贴截图</div><div class="grow"></div><button v-if="canWriteProject" class="btn small primary" @click="addIssue">+ 添加说明</button></div>
                 <div class="issuelist">
                   <div v-for="(iss, idx) in detailIssues" :key="iss.id" class="issue-card" tabindex="0" @paste="pasteIssueImage(iss, $event)">
@@ -819,7 +827,7 @@
                 </div>
               </div>
 
-              <div class="panel glass runspanel" style="flex:0 0 auto">
+              <div class="panel glass runspanel" id="detail-runs" style="flex:0 0 auto">
                 <div class="shead"><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传</div></div>
                 <div class="run" v-for="r in detail.runs" :key="r.id">
                   <div class="runico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></div>
@@ -833,7 +841,7 @@
             </div>
             <div class="dcol">
               <div class="sidecard glass"><h4>项目信息</h4><div class="kv"><span class="k">所属项目</span><span>{{ currentProject?.name }}</span></div><div class="kv"><span class="k">Gogs 仓库</span><span class="mono">{{ currentProject?.gogs_repo }}</span></div><div class="kv"><span class="k">可见范围</span><span>仓库协作者</span></div><div class="kv"><span class="k">工单编号</span><span>#T-{{ String(detail.id).padStart(3,'0') }}</span></div><div class="kv"><span class="k">提出 / 指派</span><span>{{ dn(detail.proposer) || '-' }} / {{ dn(detail.assignee) || '-' }}</span></div></div>
-              <div class="sidecard glass flowhistory">
+              <div class="sidecard glass flowhistory" id="detail-flow">
                 <h4>流程记录</h4>
                 <div class="flowhistory-list" v-if="(detail.status_history || []).length">
                   <div class="flowevent" v-for="e in detail.status_history" :key="e.id">
@@ -847,7 +855,7 @@
                 </div>
                 <div v-else class="empty" style="padding:14px 0">暂无流程记录</div>
               </div>
-              <div class="sidecard glass" style="flex:1"><h4>全部图片</h4><div class="gallery" v-if="detail.images.length"><div class="gimg" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div></div><div v-else class="empty">暂无图片，在说明里上传或粘贴</div></div>
+              <div class="sidecard glass" id="detail-gallery" style="flex:1"><h4>全部图片</h4><div class="gallery" v-if="detail.images.length"><div class="gimg" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div></div><div v-else class="empty">暂无图片，在说明里上传或粘贴</div></div>
             </div>
           </div>
         </section>
@@ -1157,6 +1165,7 @@
                     <div class="file-req-head"><b>待处理申请</b><span>{{ fileRequests.length }}</span></div>
                     <div v-for="r in fileRequests" :key="r.id" class="file-req-row">
                       <div class="file-req-main"><b>{{ dn(r.username) }}</b><small>{{ r.path || '未指定文件' }} · {{ timeText(r.created_at) }}</small></div>
+                      <ui-select v-model="fileRequestGrant[r.id]" :options="fileGrantOptions" size="sm" class="file-req-grant"></ui-select>
                       <button type="button" class="btn small primary" :disabled="fileRequestBusy===r.id" @click="handleFileRequest(r,'approve')">批准</button>
                       <button type="button" class="btn small ghost" :disabled="fileRequestBusy===r.id" @click="handleFileRequest(r,'ignore')">忽略</button>
                     </div>
@@ -1613,6 +1622,7 @@
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
-<script src="/app.js?v=20261204z5"></script>
+<script src="/liquid-ui.js?v=20261204l1"></script>
+<script src="/app.js?v=20261204z7"></script>
 </body>
 </html>

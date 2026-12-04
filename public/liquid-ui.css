@@ -1,0 +1,181 @@
+/* ---------- Liquid navigation / motion layer ---------- */
+html { scroll-behavior: smooth; }
+.stage,
+.screen,
+.tablewrap,
+.mc-scroll,
+.name-list,
+.notifstack-live,
+.admin-tablewrap,
+.drawer-body,
+.schedule-scroll {
+  scroll-behavior: smooth;
+}
+#detail-overview,
+#detail-fields,
+#detail-issues,
+#detail-runs,
+#detail-flow,
+#detail-gallery {
+  scroll-margin-top: 78px;
+}
+
+/* Sticky page navigation */
+.profile-tabs.glass,
+.admin-dock.glass {
+  position: sticky;
+  top: 0;
+  z-index: 24;
+  -webkit-backdrop-filter: blur(30px) saturate(185%);
+  backdrop-filter: blur(30px) saturate(185%);
+  box-shadow: 0 14px 34px rgba(15, 60, 90, .12), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+html:not(.light) .profile-tabs.glass,
+html:not(.light) .admin-dock.glass {
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .10);
+}
+
+/* Detail page anchor nav */
+.detail-anchornav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 14px;
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 22;
+  flex-wrap: wrap;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .78), rgba(247, 252, 255, .58)) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: 0 14px 32px rgba(15, 60, 90, .12), inset 0 1px 0 #fff;
+}
+html:not(.light) .detail-anchornav {
+  background: linear-gradient(150deg, rgba(15, 35, 50, .86), rgba(7, 21, 34, .72)) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+.danav-kicker {
+  font-size: 7.5px;
+  letter-spacing: 1.2px;
+  color: #7a94a7;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+.detail-anchornav button {
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #5f7b91;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+.detail-anchornav button:hover {
+  background: rgba(56, 189, 248, .09);
+  border-color: rgba(56, 189, 248, .18);
+  color: #0369a1;
+}
+.detail-anchornav button.on {
+  background: rgba(56, 189, 248, .14);
+  border-color: rgba(56, 189, 248, .26);
+  color: #075985;
+}
+html:not(.light) .detail-anchornav button { color: #91aebf; }
+html:not(.light) .detail-anchornav button:hover { color: #dff7ff; background: rgba(56, 189, 248, .10); }
+html:not(.light) .detail-anchornav button.on { color: #bdf3ff; background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .24); }
+.detail-anchornav .grow { flex: 1; }
+.detail-anchornav .danav-top { color: #7896a9; font-weight: 500; }
+.detail-anchornav .danav-top:hover { color: #0369a1; }
+
+/* Magnetic buttons: JS writes the individual translate property */
+.btn, .b-tile, .iconbtn, .profile-tab, .admin-tab, .mc-cat, .msg-tab, .notif-viewall {
+  will-change: translate;
+}
+.btn:focus-visible,
+.b-tile:focus-visible,
+.iconbtn:focus-visible,
+.profile-tab:focus-visible,
+.admin-tab:focus-visible,
+.mc-cat:focus-visible,
+.msg-tab:focus-visible,
+.detail-anchornav button:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, .62);
+  outline-offset: 2px;
+}
+
+/* Hover feedback */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { filter: brightness(1.035); box-shadow: 0 9px 24px rgba(15, 60, 90, .12); }
+  .btn.primary:hover { filter: brightness(1.05); box-shadow: 0 12px 30px rgba(56, 189, 248, .30), inset 0 1px 0 #fff; }
+  .iconbtn:hover { border-color: rgba(125, 211, 252, .34); box-shadow: 0 8px 20px rgba(15, 60, 90, .10); }
+  .profile-tab:hover, .admin-tab:hover { border-color: rgba(125, 211, 252, .24); }
+  .b-tile:hover { border-color: rgba(125, 211, 252, .24); box-shadow: 0 12px 28px rgba(15, 60, 90, .10), inset 0 1px 0 #fff; }
+  .mc-cat:hover { border-color: rgba(56, 189, 248, .16); }
+  .msg-tab:hover { border-color: rgba(56, 189, 248, .22); color: #0369a1; }
+}
+.btn:active, .profile-tab:active, .admin-tab:active, .mc-cat:active, .msg-tab:active, .iconbtn:active {
+  filter: brightness(.97);
+}
+
+/* Cursor-following liquid glass specular on stable glass surfaces */
+.topbar.glass,
+.b-sidebar.glass,
+.mc-shell.glass {
+  position: relative;
+}
+.topbar.glass::after,
+.b-sidebar.glass::after,
+.profile-tabs.glass::after,
+.admin-dock.glass::after,
+.mc-shell.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(220px circle at var(--lgx, 50%) var(--lgy, 0%), rgba(255, 255, 255, .22), transparent 66%);
+  opacity: 0;
+  transition: opacity .28s ease;
+  z-index: 0;
+}
+.topbar.glass:hover::after,
+.b-sidebar.glass:hover::after,
+.profile-tabs.glass:hover::after,
+.admin-dock.glass:hover::after,
+.mc-shell.glass:hover::after {
+  opacity: .72;
+}
+html.light .topbar.glass::after,
+html.light .b-sidebar.glass::after,
+html.light .profile-tabs.glass::after,
+html.light .admin-dock.glass::after,
+html.light .mc-shell.glass::after {
+  background: radial-gradient(220px circle at var(--lgx, 50%) var(--lgy, 0%), rgba(125, 211, 252, .20), transparent 66%);
+}
+html:not(.light) .topbar.glass::after,
+html:not(.light) .b-sidebar.glass::after,
+html:not(.light) .profile-tabs.glass::after,
+html:not(.light) .admin-dock.glass::after,
+html:not(.light) .mc-shell.glass::after {
+  background: radial-gradient(220px circle at var(--lgx, 50%) var(--lgy, 0%), rgba(125, 211, 252, .14), transparent 66%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html, .stage, .screen, .tablewrap, .mc-scroll, .name-list, .notifstack-live, .admin-tablewrap, .drawer-body, .schedule-scroll {
+    scroll-behavior: auto !important;
+  }
+  .topbar.glass::after, .b-sidebar.glass::after, .profile-tabs.glass::after, .admin-dock.glass::after, .mc-shell.glass::after {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .detail-anchornav { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .detail-anchornav::-webkit-scrollbar { display: none; }
+  .danav-kicker { display: none; }
+}

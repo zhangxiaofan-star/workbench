@@ -82,6 +82,15 @@ const app = createApp({
       ticketDrawer: null,
       drawerImage: '',
       detail: null,
+      detailNavActive: 'detail-overview',
+      detailNavItems: [
+        { id: 'detail-overview', label: '概览' },
+        { id: 'detail-fields', label: '字段' },
+        { id: 'detail-issues', label: '图片与说明' },
+        { id: 'detail-runs', label: '测试记录' },
+        { id: 'detail-flow', label: '流程记录' },
+        { id: 'detail-gallery', label: '全部图片' },
+      ],
       detailLabelId: null,
       detailNote: '',
       uploadOpen: false,
@@ -130,6 +139,12 @@ const app = createApp({
       fileRequestInfo: null,
       fileRequests: [],
       fileRequestBusy: 0,
+      fileRequestGrant: {},
+      fileGrantOptions: [
+        { value: 'access', label: '仅访问' },
+        { value: 'download', label: '访问 + 下载' },
+        { value: 'all', label: '全部权限' },
+      ],
       focusPermUser: '',
       notifications: [],
       messageCategory: 'all',
@@ -750,6 +765,7 @@ const app = createApp({
       this.membersProjectId = this.projectId;
       await this.loadCabinetPerms();
       await this.loadFileRequestStatus();
+      if (this.profile?.is_admin) await this.loadFileRequests();
       await this.loadTemplates();
       await this.loadTickets();
       await this.loadAssignMembers();
@@ -912,6 +928,7 @@ const app = createApp({
       this.drawerImage = '';
     },
     backToList() {
+      if (this._detailSpy) { this._detailSpy.disconnect(); this._detailSpy = null; }
       this.view = 'tickets';
       this.detail = null;
       this.closeTicketDrawer();
@@ -1041,14 +1058,19 @@ const app = createApp({
       if (n && n.target_type === 'file-access') return '去授权';
       if (n && n.category === 'file') {
         if (this.cabinetPerms?.access) return '查看文件柜';
-        return this.fileRequestPending ? '已申请，等待处理' : '申请访问权限';
+        if (!this.fileRequestPending) return '申请访问权限';
+        const reqPath = this.fileRequestInfo?.path || '';
+        if (n.path && n.path !== reqPath) return '已申请 · 更新文件';
+        return '已申请，等待处理';
       }
       if (n && n.category === 'ticket') return '查看工单';
       if (n && n.category === 'announcement') return '查看公告';
       return '查看消息';
     },
     notifActionDisabled(n) {
-      return !!(n && n.category === 'file' && !this.cabinetPerms?.access && this.fileRequestPending);
+      if (!n || n.category !== 'file' || this.cabinetPerms?.access || !this.fileRequestPending) return false;
+      const reqPath = this.fileRequestInfo?.path || '';
+      return !n.path || (!!reqPath && n.path === reqPath);
     },
     messageCategoryLabel(category) {
       return { ticket: '工单', file: '文件柜', announcement: '公告', system: '系统' }[category] || '消息';
@@ -1179,7 +1201,7 @@ const app = createApp({
         } else {
           this.fileRequestPending = true;
           this.fileRequestInfo = { path: path || '', created_at: new Date().toISOString() };
-          this.toastMsg(res.pending ? '已提交过申请，请等待管理员处理' : '已向管理员发送文件柜访问申请');
+          this.toastMsg(res.pending ? '已更新申请文件，等待管理员处理' : '已向管理员发送文件柜访问申请');
         }
         await this.loadFileRequestStatus();
       } catch (e) {
@@ -1197,18 +1219,33 @@ const app = createApp({
       if (!this.profile?.is_admin) { this.fileRequests = []; return; }
       try {
         const res = await this.api('/api/admin/file-requests');
-        this.fileRequests = res.items || [];
+        const items = res.items || [];
+        const grants = { ...this.fileRequestGrant };
+        for (const r of items) if (!grants[r.id]) grants[r.id] = 'access';
+        this.fileRequestGrant = grants;
+        this.fileRequests = items;
       } catch { this.fileRequests = []; }
     },
     async handleFileRequest(req, action) {
       if (!req || !req.id) return;
+      if (action === 'ignore') {
+        const ok = await this.confirmDialog(
+          '忽略申请',
+          '忽略后申请人会收到「未通过」通知，确定忽略 ' + req.username + ' 的申请？',
+          { danger: true, okText: '忽略' }
+        );
+        if (!ok) return;
+      }
       this.fileRequestBusy = req.id;
       try {
         await this.api('/api/admin/file-requests/' + req.id, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action }),
+          body: JSON.stringify({ action, grant: this.fileRequestGrant[req.id] || 'access' }),
         });
-        this.toastMsg(action === 'approve' ? '已批准并开通文件柜访问权限' : '已忽略该申请');
+        this.toastMsg(action === 'approve' ? '已批准并按所选范围开通权限' : '已忽略该申请');
+        const grants = { ...this.fileRequestGrant };
+        delete grants[req.id];
+        this.fileRequestGrant = grants;
         await Promise.all([this.loadFileRequests(), this.loadCabinetPermAdmin()]);
       } catch (e) {
         this.toastMsg(e.message, true);
@@ -1284,7 +1321,7 @@ const app = createApp({
       else if (data.id) this.removeBannerMessage(Number(data.id));
     },
     pumpBanners() {
-      if (this.bannerPumping || !this.bannerQueue.length) return;
+      if (document.hidden || this.bannerPumping || !this.bannerQueue.length) return;
       this.bannerPumping = true;
       this.showBanner(this.bannerQueue.shift());
       setTimeout(() => {
@@ -1537,7 +1574,12 @@ const app = createApp({
         if (!this.canAccessFiles()) {
           await this.loadCabinetPerms();
           if (!this.canAccessFiles()) {
-            if (this.fileRequestPending) { this.toastMsg('已提交过申请，请等待管理员处理'); return; }
+            if (this.fileRequestPending) {
+              const reqPath = this.fileRequestInfo?.path || '';
+              if (n.path && n.path !== reqPath) { await this.requestFileAccess(n.path); return; }
+              this.toastMsg('已提交过申请，请等待管理员处理');
+              return;
+            }
             await this.requestFileAccess(n.path);
             return;
           }
@@ -1705,6 +1747,46 @@ const app = createApp({
         this.toastMsg('已把 ' + username + ' 设为提出人');
       } catch (e) { this.toastMsg(e.message, true); }
     },
+    scrollToSection(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const screen = el.closest('.screen') || document.querySelector('.screen.on');
+      const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      if (screen && screen.scrollTo) {
+        const max = Math.max(0, screen.scrollHeight - screen.clientHeight);
+        const top = el.getBoundingClientRect().top - screen.getBoundingClientRect().top + screen.scrollTop - 62;
+        const target = Math.max(0, Math.min(max, top));
+        const before = screen.scrollTop;
+        screen.scrollTo({ top: target, behavior });
+        // 内嵌浏览器/后台标签页可能暂停平滑滚动，作为兜底直接定位
+        setTimeout(() => {
+          if (target !== before && Math.abs(screen.scrollTop - before) < 2) {
+            const previous = screen.style.scrollBehavior;
+            screen.style.scrollBehavior = 'auto';
+            screen.scrollTop = target;
+            screen.style.scrollBehavior = previous;
+          }
+        }, 560);
+      } else {
+        el.scrollIntoView({ behavior, block: 'start' });
+      }
+      this.detailNavActive = id;
+    },
+    setupDetailSpy() {
+      if (this._detailSpy) { this._detailSpy.disconnect(); this._detailSpy = null; }
+      if (this.view !== 'detail') return;
+      const screen = this.$el?.querySelector('.screen.on');
+      if (!screen || typeof IntersectionObserver === 'undefined') return;
+      const sections = this.detailNavItems.map((item) => document.getElementById(item.id)).filter(Boolean);
+      if (!sections.length) return;
+      this._detailSpy = new IntersectionObserver((entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) this.detailNavActive = visible[0].target.id;
+      }, { root: screen, rootMargin: '-64px 0px -58% 0px', threshold: [0, 0.1, 0.4] });
+      sections.forEach((section) => this._detailSpy.observe(section));
+    },
     async openDetail(t) {
       this.closeTicketDrawer();
       try {
@@ -1722,6 +1804,8 @@ const app = createApp({
         if (this.canWriteProject || this.canEditProposer(this.detail)) this.loadAssignMembers(true);
         this.markTicketNotificationRead(this.detail.id);
         this.view = 'detail';
+        this.detailNavActive = 'detail-overview';
+        this.$nextTick(() => this.setupDetailSpy());
       } catch (e) {
         this.toastMsg(e.message, true);
       }
@@ -3684,10 +3768,20 @@ const app = createApp({
     this.applyTheme();
     this.bootstrap();
     window.addEventListener('keydown', this.onGlobalKey);
+    this.bannerVisibilityHandler = () => {
+      if (document.hidden) {
+        for (const b of this.banners) this.pauseBanner(b);
+      } else {
+        for (const b of this.banners) this.resumeBanner(b);
+        this.pumpBanners();
+      }
+    };
+    document.addEventListener('visibilitychange', this.bannerVisibilityHandler);
     this.notifPoll = setInterval(() => { if (this.user) { this.loadNotifications(true); if (this.view === 'messages') this.loadMessages(this.messagePage, true); this.loadTodos(true); } }, 30000);
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onGlobalKey);
+    document.removeEventListener('visibilitychange', this.bannerVisibilityHandler);
     this.disconnectNotificationStream();
     if (this.notifPoll) clearInterval(this.notifPoll);
   },
