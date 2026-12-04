@@ -3642,6 +3642,28 @@ app.use((err, req, res, next) => {
 const uploadRequestTimeout = Number(process.env.UPLOAD_REQUEST_TIMEOUT_MS || 0);
 try { migrateLegacyMessages(); } catch (e) { console.error('[messages] migrate', e.message); }
 try { migrateAnnouncementMessages(); } catch (e) { console.error('[messages] announcements', e.message); }
+
+// ---------- 数据保留策略 ----------
+const MESSAGE_RETENTION_DAYS = Math.max(30, Number(process.env.MESSAGE_RETENTION_DAYS || 180));
+const AUDIT_RETENTION_DAYS = Math.max(90, Number(process.env.AUDIT_RETENTION_DAYS || 365));
+const SESSION_RETENTION_DAYS = Math.max(14, Number(process.env.SESSION_RETENTION_DAYS || 90));
+function pruneOldData() {
+  try {
+    const now = Date.now();
+    const cut = (days) => new Date(now - days * 86400000).toISOString();
+    const r1 = db.prepare("DELETE FROM messages WHERE category != 'announcement' AND read_at IS NOT NULL AND read_at < ?").run(cut(MESSAGE_RETENTION_DAYS));
+    const r2 = db.prepare("DELETE FROM messages WHERE category = 'announcement' AND read_at IS NOT NULL AND read_at < ?").run(cut(AUDIT_RETENTION_DAYS));
+    const r3 = db.prepare("DELETE FROM file_access_requests WHERE status != 'pending' AND COALESCE(handled_at, created_at) < ?").run(cut(MESSAGE_RETENTION_DAYS));
+    const r4 = db.prepare('DELETE FROM audit_logs WHERE ts < ?').run(cut(AUDIT_RETENTION_DAYS));
+    const r5 = db.prepare('DELETE FROM sessions WHERE created_at < ?').run(cut(SESSION_RETENTION_DAYS));
+    const total = r1.changes + r2.changes + r3.changes + r4.changes + r5.changes;
+    if (total) console.log(`[retention] cleaned messages=${r1.changes + r2.changes} requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes}`);
+  } catch (e) {
+    console.error('[retention]', e.message);
+  }
+}
+pruneOldData();
+setInterval(pruneOldData, 24 * 3600 * 1000).unref?.();
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`workbench listening on http://0.0.0.0:${PORT}`);
 });

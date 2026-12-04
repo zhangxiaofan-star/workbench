@@ -158,6 +158,7 @@ const app = createApp({
       banners: [],
       bannerQueue: [],
       bannerPumping: false,
+      bannerDropped: 0,
       bannerTabId: 'wb-' + Math.random().toString(36).slice(2) + Date.now().toString(36),
       displayNames: {},
       myDisplayName: '',
@@ -392,6 +393,9 @@ const app = createApp({
       if (this.folderUpload.active || this.fileUpload.active) return '204px';
       if (this.toast) return '168px';
       return '76px';
+    },
+    bannerPendingCount() {
+      return (this.bannerQueue?.length || 0) + (this.bannerDropped || 0);
     },
     drawerAssigneeOptions() {
       const names = new Set([this.user, this.ticketDrawer?.assignee, ...this.assignMembers.map((m) => m.username)]);
@@ -1090,12 +1094,17 @@ const app = createApp({
         });
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('file-perms', async () => {
+          const prevAccess = !!this.cabinetPerms?.access;
           await this.loadCabinetPerms();
-          if (!this.canAccessFiles() && this.view === 'files') {
-            this.view = 'tickets';
-            this.fileEntries = [];
-            this.filePath = '';
+          if (!this.canAccessFiles()) {
+            if (this.view === 'files') {
+              this.view = 'tickets';
+              this.fileEntries = [];
+              this.filePath = '';
+            }
             this.toastMsg('文件柜权限已被关闭', true);
+          } else if (!prevAccess) {
+            // 新获得权限：横幅/消息会告知，这里静默刷新即可
           } else {
             this.toastMsg('文件柜权限已更新');
           }
@@ -1242,6 +1251,7 @@ const app = createApp({
       this.banners = [];
       this.bannerQueue = [];
       this.bannerPumping = false;
+      this.bannerDropped = 0;
     },
     queueBanner(message) {
       if (!this.user) return;
@@ -1291,6 +1301,9 @@ const app = createApp({
         const [owner, ts] = prev.split('|');
         if (owner && owner !== this.bannerTabId && now - Number(ts || 0) < 60000) return false;
         localStorage.setItem(key, this.bannerTabId + '|' + now);
+        if (!this._bannerClaimKeys) this._bannerClaimKeys = [];
+        this._bannerClaimKeys.push(key);
+        if (this._bannerClaimKeys.length > 60) this._bannerClaimKeys.splice(0, this._bannerClaimKeys.length - 60);
         if (Math.random() < 0.08) {
           for (let i = localStorage.length - 1; i >= 0; i--) {
             const k = localStorage.key(i);
@@ -1303,8 +1316,17 @@ const app = createApp({
         return check.startsWith(this.bannerTabId + '|');
       } catch { return true; }
     },
+    releaseBannerClaims() {
+      try {
+        for (const k of this._bannerClaimKeys || []) localStorage.removeItem(k);
+      } catch {}
+      this._bannerClaimKeys = [];
+    },
     enqueueBanner(message) {
-      if (this.bannerQueue.length >= 12) this.bannerQueue.shift();
+      if (this.bannerQueue.length >= 12) {
+        this.bannerQueue.shift();
+        this.bannerDropped++;
+      }
       this.bannerQueue.push(message);
       this.pumpBanners();
     },
@@ -3778,10 +3800,14 @@ const app = createApp({
       }
     };
     document.addEventListener('visibilitychange', this.bannerVisibilityHandler);
+    this.bannerPagehideHandler = () => this.releaseBannerClaims();
+    window.addEventListener('pagehide', this.bannerPagehideHandler);
     this.notifPoll = setInterval(() => { if (this.user) { this.loadNotifications(true); if (this.view === 'messages') this.loadMessages(this.messagePage, true); this.loadTodos(true); } }, 30000);
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onGlobalKey);
+    document.removeEventListener('visibilitychange', this.bannerVisibilityHandler);
+    window.removeEventListener('pagehide', this.bannerPagehideHandler);
     document.removeEventListener('visibilitychange', this.bannerVisibilityHandler);
     this.disconnectNotificationStream();
     if (this.notifPoll) clearInterval(this.notifPoll);
