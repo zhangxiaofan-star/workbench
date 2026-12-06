@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_messages_user_created ON messages(username, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_user_unread ON messages(username, read_at, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_user_category ON messages(username, category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_ticket ON messages(ticket_id);
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -2753,6 +2754,15 @@ app.post('/api/messages/read-all', (req, res) => {
   res.json({ ok: true });
 });
 
+// 打开工单时一次性已读该工单的全部未读消息（横幅/铃铛/消息中心同步）
+app.post('/api/tickets/:id/read-messages', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: '工单 ID 不合法' });
+  const r = db.prepare('UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE username = ? AND ticket_id = ? AND read_at IS NULL').run(nowIso(), req.user, id);
+  if (r.changes > 0) pushUserEvent(req.user, 'message-read', { ticket: id });
+  res.json({ ok: true, changed: r.changes });
+});
+
 function issueView(row) {
   if (!row) return null;
   return { id: row.id, ticket_id: row.ticket_id, title: row.title, description: row.description || '', created_by: row.created_by || '', created_at: row.created_at, updated_at: row.updated_at, images: issueImages(row.id) };
@@ -3666,17 +3676,19 @@ try { migrateAnnouncementMessages(); } catch (e) { console.error('[messages] ann
 const MESSAGE_RETENTION_DAYS = Math.max(30, Number(process.env.MESSAGE_RETENTION_DAYS || 180));
 const AUDIT_RETENTION_DAYS = Math.max(90, Number(process.env.AUDIT_RETENTION_DAYS || 365));
 const SESSION_RETENTION_DAYS = Math.max(14, Number(process.env.SESSION_RETENTION_DAYS || 90));
+const UNREAD_RETENTION_DAYS = Math.max(60, Number(process.env.UNREAD_RETENTION_DAYS || 365));
 function pruneOldData() {
   try {
     const now = Date.now();
     const cut = (days) => new Date(now - days * 86400000).toISOString();
     const r1 = db.prepare("DELETE FROM messages WHERE category != 'announcement' AND read_at IS NOT NULL AND read_at < ?").run(cut(MESSAGE_RETENTION_DAYS));
     const r2 = db.prepare("DELETE FROM messages WHERE category = 'announcement' AND read_at IS NOT NULL AND read_at < ?").run(cut(AUDIT_RETENTION_DAYS));
+    const r2b = db.prepare('DELETE FROM messages WHERE read_at IS NULL AND created_at < ?').run(cut(UNREAD_RETENTION_DAYS));
     const r3 = db.prepare("DELETE FROM file_access_requests WHERE status != 'pending' AND COALESCE(handled_at, created_at) < ?").run(cut(MESSAGE_RETENTION_DAYS));
     const r4 = db.prepare('DELETE FROM audit_logs WHERE ts < ?').run(cut(AUDIT_RETENTION_DAYS));
     const r5 = db.prepare('DELETE FROM sessions WHERE created_at < ?').run(cut(SESSION_RETENTION_DAYS));
-    const total = r1.changes + r2.changes + r3.changes + r4.changes + r5.changes;
-    if (total) console.log(`[retention] cleaned messages=${r1.changes + r2.changes} requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes}`);
+    const total = r1.changes + r2.changes + r2b.changes + r3.changes + r4.changes + r5.changes;
+    if (total) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes}`);
   } catch (e) {
     console.error('[retention]', e.message);
   }

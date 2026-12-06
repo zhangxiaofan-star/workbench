@@ -727,6 +727,10 @@ const app = createApp({
     async logout() {
       this.disconnectNotificationStream();
       this.clearBanners();
+      if (this._esReconnectTimer) { clearTimeout(this._esReconnectTimer); this._esReconnectTimer = null; }
+      this._lastSeenMsgId = 0;
+      this._esOpenedOnce = false;
+      this._esErrors = 0;
       try { await fetch('/api/logout', { method: 'POST' }); } catch {}
       this.user = null;
       this.tickets = [];
@@ -770,6 +774,7 @@ const app = createApp({
       await this.loadDownloadDir();
       await this.loadAnnouncement();
       await this.loadNotifications();
+      await this.initMessageBaseline();
       this.connectNotificationStream();
       this.notifInitialized = true;
     },
@@ -1076,10 +1081,20 @@ const app = createApp({
       if (this.notifSource || !this.user || typeof EventSource === 'undefined') return;
       try {
         const es = new EventSource('/api/events');
+        // 连接建立/自动重连成功：补拉断线期间的新消息并补弹横幅（Last-Event-ID 服务端不支持，用基线 id 补偿）
+        es.onopen = async () => {
+          this._esErrors = 0;
+          if (this._esReconnectTimer) { clearTimeout(this._esReconnectTimer); this._esReconnectTimer = null; }
+          if (this._esOpenedOnce) await this.catchUpMissedMessages();
+          this._esOpenedOnce = true;
+        };
         es.addEventListener('message', async (ev) => {
           let payload = {};
           try { payload = JSON.parse(ev.data || '{}'); } catch {}
           await this.loadNotifications(true);
+          if (payload && payload.message && payload.message.id) {
+            this._lastSeenMsgId = Math.max(this._lastSeenMsgId || 0, Number(payload.message.id));
+          }
           if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
           if (payload && payload.message) {
             this.queueBanner(payload.message);
@@ -1124,8 +1139,36 @@ const app = createApp({
             this.applyDisplayNames(res.names || {}, false);
           } catch {}
         });
-        es.onerror = () => {};
+        // 连续失败（网络断开/会话过期）时停止浏览器默认的无限重试，改用定时重连 + 30s 轮询兜底
+        es.onerror = () => {
+          this._esErrors = (this._esErrors || 0) + 1;
+          if (this._esErrors >= 4 && es.readyState === EventSource.CLOSED) {
+            es.close();
+            this.notifSource = null;
+            if (!this._esReconnectTimer) {
+              this._esReconnectTimer = setTimeout(() => {
+                this._esReconnectTimer = null;
+                this.connectNotificationStream();
+              }, 30000);
+            }
+          }
+        };
         this.notifSource = es;
+      } catch {}
+    },
+    // 断线重连后：拉取基线之后产生的未读消息补弹横幅（多标签仍由 localStorage 认领去重）
+    async catchUpMissedMessages() {
+      if (!this.user) return;
+      try {
+        const res = await this.api('/api/messages?category=unread&page=1&page_size=20');
+        const items = res.items || [];
+        const last = this._lastSeenMsgId || 0;
+        for (const m of items.slice().reverse()) {
+          if (Number(m.id) > last) {
+            this._lastSeenMsgId = Math.max(this._lastSeenMsgId || 0, Number(m.id));
+            this.queueBanner(m);
+          }
+        }
       } catch {}
     },
     disconnectNotificationStream() {
@@ -1176,6 +1219,14 @@ const app = createApp({
       } finally {
         this.notifLoading = false;
       }
+    },
+    // SSE 断线补发基线：取当前最大消息 id，重连后只补弹比它新的消息
+    async initMessageBaseline() {
+      try {
+        const res = await this.api('/api/messages?page=1&page_size=1');
+        const first = (res.items || [])[0];
+        this._lastSeenMsgId = first ? Number(first.id) || 0 : 0;
+      } catch { this._lastSeenMsgId = 0; }
     },
     async refreshMessageCounts() {
       try {
@@ -1341,10 +1392,17 @@ const app = createApp({
       this.bannerQueue = this.bannerQueue.filter((m) => m.category !== category);
       for (const b of [...this.banners]) if (b.message.category === category) this.removeBanner(b);
     },
+    removeBannersTicket(ticketId) {
+      const id = Number(ticketId);
+      if (!Number.isInteger(id)) return;
+      this.bannerQueue = this.bannerQueue.filter((m) => Number(m.ticket_id) !== id);
+      for (const b of [...this.banners]) if (Number(b.message.ticket_id) === id) this.removeBanner(b);
+    },
     applyBannerRead(data) {
       if (!data) return;
       if (data.all && (!data.category || data.category === 'all')) this.clearBanners();
       else if (data.all) this.removeBannersCategory(data.category);
+      else if (data.ticket) this.removeBannersTicket(data.ticket);
       else if (data.id) this.removeBannerMessage(Number(data.id));
     },
     pumpBanners() {
@@ -1578,7 +1636,8 @@ const app = createApp({
     async markTicketNotificationRead(ticketId) {
       const matches = this.notifications.filter((n) => n.category === 'ticket' && n.ticket_id === ticketId && !n.read_at);
       if (!matches.length) return;
-      await Promise.all(matches.map((n) => this.api('/api/messages/' + n.id + '/read', { method: 'POST' }).catch(() => {})));
+      // 一次请求把该工单的全部未读消息标记已读（服务端推 message-read {ticket}，横幅/其他标签同步）
+      try { await this.api('/api/tickets/' + ticketId + '/read-messages', { method: 'POST' }); } catch {}
       const ids = new Set(matches.map((n) => n.id));
       this.notifications = this.notifications.filter((n) => !ids.has(n.id));
       for (const m of this.mcMessages) if (ids.has(m.id)) m.read_at = new Date().toISOString();
@@ -3862,6 +3921,7 @@ const app = createApp({
     window.removeEventListener('pagehide', this.bannerPagehideHandler);
     document.removeEventListener('visibilitychange', this.bannerVisibilityHandler);
     this.disconnectNotificationStream();
+    if (this._esReconnectTimer) { clearTimeout(this._esReconnectTimer); this._esReconnectTimer = null; }
     if (this.notifPoll) clearInterval(this.notifPoll);
   },
 });
