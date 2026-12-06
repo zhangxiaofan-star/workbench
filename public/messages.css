@@ -5,6 +5,14 @@
 .panel-msghead span{font-size:8.5px;color:#7896a9}
 .panel-msghead button{margin-left:auto;border:0;background:none;color:#7dd3fc;font:inherit;font-size:8.5px;cursor:pointer;padding:2px}
 .panel-msghead button:hover{text-decoration:underline;text-underline-offset:2px}
+.panel-msghead-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.panel-msghead-actions button{margin-left:0}
+.desktop-notif-btn{border:1px solid rgba(125,211,252,.28)!important;border-radius:999px;padding:3px 9px!important;color:#9db8ca!important;background:rgba(125,211,252,.05);font-size:8.5px!important;text-decoration:none!important;white-space:nowrap}
+.desktop-notif-btn:hover{background:rgba(125,211,252,.12);color:#c9ecff!important;text-decoration:none!important}
+.desktop-notif-btn.on{color:#fde047!important;border-color:rgba(250,204,21,.4)!important;background:rgba(250,204,21,.08)}
+html.light .desktop-notif-btn{color:#5b7889!important;border-color:rgba(2,132,199,.22)!important;background:rgba(2,132,199,.04)}
+html.light .desktop-notif-btn:hover{background:rgba(2,132,199,.1);color:#075985!important}
+html.light .desktop-notif-btn.on{color:#a16207!important;border-color:rgba(202,138,4,.4)!important;background:rgba(250,204,21,.12)}
 .notif-viewall{font-size:9px!important;padding:5px 11px!important}
 html.light .panel-msghead b{color:#0d3047}
 html.light .panel-msghead span{color:#6b8299}

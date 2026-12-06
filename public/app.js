@@ -187,6 +187,7 @@ const app = createApp({
       notifInitialized: false,
       notifPoll: null,
       notifSource: null,
+      desktopNotif: (() => { try { return localStorage.getItem('wb_desktop_notif') === '1'; } catch { return false; } })(),
       assignMembers: [],
       assignMembersProjectId: null,
       assignOpen: false,
@@ -399,6 +400,14 @@ const app = createApp({
     },
     bannerPendingCount() {
       return (this.bannerQueue?.length || 0) + (this.bannerDropped || 0);
+    },
+    desktopNotifSupported() {
+      return typeof window !== 'undefined' && 'Notification' in window;
+    },
+    desktopNotifTitle() {
+      if (!this.desktopNotifSupported) return '当前浏览器不支持桌面通知';
+      if (this.desktopNotif) return '桌面通知已开启：标签在后台时弹系统通知，点击前往对应消息';
+      return '开启桌面通知：标签在后台时弹系统通知';
     },
     drawerAssigneeOptions() {
       const names = new Set([this.user, this.ticketDrawer?.assignee, ...this.assignMembers.map((m) => m.username)]);
@@ -1319,6 +1328,7 @@ const app = createApp({
         if (this.upsertBannerMessage(message)) return;
         if (!this.claimBanner(message.id)) return;
         this.enqueueBanner(message);
+        this.showDesktopNotification(message);
       };
       // 多个标签页同时收到同一条 SSE：优先让当前聚焦的标签弹，其余标签延时后让位
       if (document.hasFocus()) enqueue();
@@ -1328,8 +1338,7 @@ const app = createApp({
       }, 260);
     },
     // 同一条消息被服务端更新（工单通知合并）时，刷新内容并置顶，不重复弹
-    upsertBannerMessage(message) {
-      const b = this.banners.find((x) => x.message.id === message.id);
+    upsertBannerMessage(message) {      const b = this.banners.find((x) => x.message.id === message.id);
       if (b) {
         b.message = message;
         b.paused = false;
@@ -1346,6 +1355,43 @@ const app = createApp({
       const q = this.bannerQueue.find((m) => m.id === message.id);
       if (q) { Object.assign(q, message); return true; }
       return false;
+    },
+    // 桌面系统通知：仅在标签后台/失焦时弹，点击聚焦窗口并跳到对应消息（与横幅同一认领方，多标签不重复）
+    showDesktopNotification(message) {
+      try {
+        if (!this.desktopNotif || !this.desktopNotifSupported) return;
+        if (Notification.permission !== 'granted') return;
+        if (!document.hidden && document.hasFocus()) return;
+        const n = new Notification(this.msgText(message.title || '研发工作台', message.actor || ''), {
+          body: this.msgText(message.body || '', message.actor || ''),
+          tag: 'wb-' + message.id,
+          icon: '/favicon-256.png',
+        });
+        n.onclick = () => {
+          try { window.focus(); n.close(); } catch {}
+          this.openNotification(message);
+        };
+      } catch {}
+    },
+    async toggleDesktopNotif() {
+      if (!this.desktopNotifSupported) { this.toastMsg('当前浏览器不支持桌面通知', true); return; }
+      if (this.desktopNotif) {
+        this.desktopNotif = false;
+        try { localStorage.setItem('wb_desktop_notif', '0'); } catch {}
+        this.toastMsg('桌面通知已关闭');
+        return;
+      }
+      let permission = Notification.permission;
+      if (permission === 'default') {
+        try { permission = await Notification.requestPermission(); } catch { permission = 'denied'; }
+      }
+      if (permission !== 'granted') {
+        this.toastMsg(permission === 'denied' ? '浏览器已禁止桌面通知，请在地址栏权限里手动允许' : '未授予桌面通知权限', true);
+        return;
+      }
+      this.desktopNotif = true;
+      try { localStorage.setItem('wb_desktop_notif', '1'); } catch {}
+      this.toastMsg('桌面通知已开启：标签在后台时弹系统通知');
     },
     claimBanner(id) {
       try {
