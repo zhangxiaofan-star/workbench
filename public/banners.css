@@ -19,9 +19,10 @@
   -webkit-backdrop-filter:blur(42px) saturate(180%);
   backdrop-filter:blur(42px) saturate(180%);
   box-shadow:0 26px 60px rgba(0,0,0,.36),0 8px 22px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.14);
-  animation:nbIn .58s cubic-bezier(.16,1.12,.32,1) .18s both;
+  animation:nbIn .6s cubic-bezier(.22,1.2,.32,1) .15s both;
   transition:box-shadow .24s ease,border-color .24s ease;
 }
+.nb-card.nb-out{animation:nbOut .3s cubic-bezier(.5,0,.72,.3) forwards}
 .nb-card::before{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
   background:
@@ -145,15 +146,23 @@ html.light .nb-more b{color:#0369a1}
 html.light .nb-card:focus-visible{border-color:#7dd3fc;box-shadow:0 30px 68px rgba(15,60,90,.22),0 0 0 3px rgba(56,189,248,.16),inset 0 1px 0 #fff}
 
 @keyframes nbIn{
-  0%{opacity:0;transform:translate3d(calc(100% + 42px),0,0) scale(.94);filter:blur(7px)}
-  62%{opacity:1;filter:blur(0)}
-  100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}
+  /* macOS 原生横幅：纯水平滑入（无缩放/模糊），滑过静止点轻微回弹 */
+  0%{opacity:0;transform:translate3d(calc(100% + 64px),0,0)}
+  16%{opacity:1}
+  68%{transform:translate3d(-7px,0,0)}
+  100%{opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes nbOut{
+  /* 消失：向右滑出屏幕（macOS 自动消失/手动关闭的动作） */
+  from{opacity:1;transform:translate3d(0,0,0)}
+  to{opacity:.3;transform:translate3d(calc(100% + 64px),0,0)}
 }
 @keyframes nbDrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @keyframes nbMoreIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 @media (prefers-reduced-motion: reduce){
   .nb-card{animation:none}
+  .nb-card.nb-out{animation:none;opacity:0}
   .nb-slot{transition:none}
 }
 @media (max-width:620px){

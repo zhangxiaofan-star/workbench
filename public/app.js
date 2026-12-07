@@ -1505,6 +1505,7 @@ const app = createApp({
         remaining: 8000,
         deadline: 0,
         timer: null,
+        leaving: false,
       };
       this.banners.unshift(b);
       this.banners.forEach((x, i) => { x.slot = i; });
@@ -1528,11 +1529,23 @@ const app = createApp({
       this.startBannerTimer(b);
     },
     removeBanner(b) {
-      if (!b) return;
+      if (!b || b.leaving) return;
       clearTimeout(b.timer);
       const i = this.banners.indexOf(b);
-      if (i >= 0) this.banners.splice(i, 1);
-      this.banners.forEach((x, j) => { x.slot = j; });
+      if (i < 0) return;
+      // macOS 消失动作：向右滑出屏幕再移除；弱化动效偏好时直接移除
+      const reduced = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        this.banners.splice(i, 1);
+        this.banners.forEach((x, j) => { x.slot = j; });
+        return;
+      }
+      b.leaving = true;
+      setTimeout(() => {
+        const j = this.banners.indexOf(b);
+        if (j >= 0) this.banners.splice(j, 1);
+        this.banners.forEach((x, k) => { x.slot = k; });
+      }, 280);
     },
     async openBanner(b) {
       if (!b) return;
