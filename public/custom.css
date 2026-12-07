@@ -1283,3 +1283,19 @@ html:not(.light) [data-lqtabs] .lqt-orbbox.orb-dragging .lqt-pill{
     0 0 0 1.5px rgba(56,189,248,.45),
     inset 0 1px 0 rgba(255,255,255,.55);
 }
+
+/* ---------- 拖放上传投放区 ---------- */
+.droppanel{position:relative}
+.dropoverlay{
+  position:absolute;inset:8px;z-index:30;border-radius:18px;
+  border:2px dashed rgba(56,189,248,.55);background:rgba(8,26,40,.58);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  display:flex;align-items:center;justify-content:center;pointer-events:none;
+}
+.dropoverlay b{display:block;font-size:14px;font-weight:750;color:#dff3ff;text-align:center}
+.dropoverlay span{display:block;margin-top:5px;font-size:10.5px;color:#8fb4c9;text-align:center}
+html.light .dropoverlay{background:rgba(255,255,255,.78);border-color:#38bdf8}
+html.light .dropoverlay b{color:#075985}
+html.light .dropoverlay span{color:#5c788d}
+.updtime{font-size:10.5px;color:var(--ink3)}
+html.light .updtime{color:#5b788f}

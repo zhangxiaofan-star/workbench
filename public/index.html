@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y49">
+<link rel="stylesheet" href="/custom.css?v=20261202y46">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -202,7 +202,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div class="stat glass"><div class="ring"></div><div class="k">工艺已反馈</div><div class="v stat-feedback">{{ stats.feedback }}</div><div class="d">等待提出人验收</div></div>
             <div class="stat glass"><div class="ring"></div><div class="k">已完成</div><div class="v" style="color:#34d399">{{ stats.done }}</div><div class="d">已关闭</div></div>
           </div>
-          <div class="panel glass" style="flex:1">
+          <div class="panel glass droppanel" :class="{dropactive:taskDropActive}" style="flex:1"
+               @dragover.prevent="taskDropActive=true" @dragleave="onPanelDragLeave($event,'task')" @drop.prevent="dropTaskToUpload">
+            <div v-if="taskDropActive" class="dropoverlay"><div><b>松开即可上传任务包</b><span>支持 .zip 或整个任务文件夹</span></div></div>
             <div class="ticketbar">
               <div class="tplpick">
                 <span class="sortlabel">工单模板</span>
@@ -270,6 +272,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                           <button v-if="col.field.primary" class="pencil-btn" @click.stop="openEdit(t)" :title="'修改' + col.field.label">✎</button>
                         </template>
                         <template v-else-if="col.kind==='time'">{{ t.last_tested_at || '-' }}</template>
+                        <template v-else-if="col.kind==='updated'"><span class="updtime">{{ timeText(t.updated_at) }}</span></template>
                         <template v-else-if="col.kind==='runs'">{{ t.runs.length }} 次</template>
                         <template v-else-if="col.kind==='issues'">
                           <div class="labelcell"><img v-if="latestIssue(t)?.images?.length" class="thumb thumb-zoom" :src="latestIssue(t).images[0].url" alt="" title="点击放大图片" @click.stop="lightboxUrl=latestIssue(t).images[0].url"><span v-else class="thumb-empty"></span><span class="lbl">{{ t.images.length }} 张</span></div>
@@ -915,6 +918,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                         <i v-if="(t.assignee_total||0) > 1">已完成 {{ t.assignee_done_count || 0 }}/{{ t.assignee_total }}</i>
                         <i v-if="t.is_primary && (t.assignee_total||0) > 1 && (t.assignee_done_count||0) >= t.assignee_total - 1" class="todo-ready">待你汇总</i>
                         <i v-if="t.status_at">{{ timeText(t.status_at) }}</i>
+                        <i v-if="t.updated_at">编辑 {{ timeText(t.updated_at) }}</i>
                       </small>
                     </span>
                     <span class="todo-status" :style="statusStyle(t.status)">{{ statusMeta(t.status).label }}</span>
@@ -1034,7 +1038,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <label class="btn primary" :class="{disabled:!canUploadFiles || folderUpload.active || fileUpload.active}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" @change="uploadCabinet"></label>
             </div>
           </div>
-          <div class="panel glass" style="flex:1;min-height:0;display:flex;flex-direction:column">
+          <div class="panel glass droppanel" :class="{dropactive:fileDropActive}" style="flex:1;min-height:0;display:flex;flex-direction:column"
+               @dragover.prevent="fileDropActive=true" @dragleave="onPanelDragLeave($event,'file')" @drop.prevent="dropCabinetFiles">
+            <div v-if="fileDropActive" class="dropoverlay"><div><b>松开即可上传到当前目录</b><span>支持文件或整个文件夹（保留层级）</span></div></div>
             <template v-if="canAccessFiles">
               <div class="filetool"><div class="breadcrumb"><button @click="goPath(-1)">文件柜</button><template v-for="(seg,i) in pathSegments" :key="i"><span>/</span><button @click="goPath(i)">{{ seg }}</button></template></div><div class="grow"></div><span class="muted" style="font-size:10.5px">{{ fileEntries.length }} 项</span></div>
               <div class="tablewrap">
@@ -1665,7 +1671,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261207z25"></script>
+<script src="/app.js?v=20261207z26"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

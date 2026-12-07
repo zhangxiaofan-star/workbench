@@ -209,6 +209,9 @@ try { db.exec("ALTER TABLE tickets ADD COLUMN assignee TEXT DEFAULT ''"); } catc
 try { db.exec("ALTER TABLE tickets ADD COLUMN proposer TEXT DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN assignees TEXT DEFAULT '[]'"); } catch {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN assignee_done TEXT DEFAULT '{}'"); } catch {}
+try { db.exec("ALTER TABLE tickets ADD COLUMN updated_at TEXT DEFAULT ''"); } catch {}
+// 历史数据用创建时间/最近测试时间回填编辑时间
+try { db.exec("UPDATE tickets SET updated_at = COALESCE(NULLIF(updated_at,''), last_tested_at, created_at) WHERE updated_at IS NULL OR updated_at = ''"); } catch {}
 db.exec(`CREATE TABLE IF NOT EXISTS ticket_status_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ticket_id INTEGER NOT NULL,
@@ -1206,6 +1209,11 @@ function setTaskAssignees(taskId, assignees) {
   for (const username of assignees) ins.run(taskId, username);
 }
 
+// 记录工单最后一次编辑时间（字段/状态/指派/说明/图片/上传等）
+function touchTicket(id, at) {
+  try { db.prepare('UPDATE tickets SET updated_at = ? WHERE id = ?').run(at || nowIso(), Number(id)); } catch {}
+}
+
 function ticketView(row) {
   const label = row.label_id ? db.prepare('SELECT * FROM label_defs WHERE id = ?').get(row.label_id) : null;
   const lbl = label || defaultLabel();
@@ -1232,6 +1240,7 @@ function ticketView(row) {
     extra_fields,
     values: { workpiece_type: row.workpiece_type, operation_id: row.operation_id, ...extra_fields },
     status: row.status, created_at: row.created_at, last_tested_at: row.last_tested_at,
+    updated_at: row.updated_at || row.last_tested_at || row.created_at || '',
     label: lbl ? { id: lbl.id, name: lbl.name, color: lbl.color } : null,
     label_note: row.label_note || '',
     assignee: row.assignee || '',
@@ -2317,6 +2326,7 @@ app.get('/api/projects/:id/tickets', (req, res) => {
   const sortMap = {
     proposer: 'proposer',
     assignee: 'assignee',
+    updated_at: 'updated_at',
     last_tested_at: 'last_tested_at',
     status: "CASE status WHEN 'rework_1' THEN 1 WHEN 'rework_2' THEN 2 WHEN 'rework_3' THEN 3 WHEN 'testing' THEN 4 WHEN 'feedback' THEN 5 WHEN 'done' THEN 6 ELSE 7 END",
   };
@@ -2445,6 +2455,7 @@ app.patch('/api/tickets/:id/key', (req, res) => {
   for (const f of template.fields.filter((x) => !x.system)) extra[f.key] = values[f.key];
   db.prepare('UPDATE tickets SET workpiece_type = ?, operation_id = ?, extra_fields = ?, key_hash = ? WHERE id = ?')
     .run(wp, op, JSON.stringify(extra), hash, id);
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 app.patch('/api/tickets/:id/label', (req, res) => {
@@ -2456,6 +2467,7 @@ app.patch('/api/tickets/:id/label', (req, res) => {
   if (labelId != null && !db.prepare('SELECT id FROM label_defs WHERE id = ?').get(labelId)) return res.status(400).json({ error: '标签不存在' });
   const note = typeof req.body?.note === 'string' ? req.body.note : row.label_note;
   db.prepare('UPDATE tickets SET label_id = ?, label_note = ? WHERE id = ?').run(labelId, note, id);
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -2517,6 +2529,7 @@ app.patch('/api/tickets/:id/status', (req, res) => {
     }
   }
   auditLog(req, 'ticket.status', { projectId: row.project_id, filePath: STATUS_LABELS[status], detail: '工单 #' + id + '：' + (STATUS_LABELS[old] || old) + ' → ' + STATUS_LABELS[status] });
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -2542,6 +2555,7 @@ app.post('/api/tickets/:id/assignee-done', (req, res) => {
   }
   broadcastTodos();
   auditLog(req, 'ticket.assignee_done', { projectId: row.project_id, filePath: ticketPath(row), detail: '工单 #' + id + '：' + req.user + (done ? ' 标记完成' : ' 撤销完成') });
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -2563,6 +2577,7 @@ app.patch('/api/tickets/:id/assignee', (req, res) => {
   }
   if (username && username !== req.user) notifyUser(username, id, row.project_id, req.user, 'assigned', req.user + ' 把工单指派给你');
   auditLog(req, 'ticket.assign', { projectId: row.project_id, filePath: username || '未指派', detail: '工单 #' + id });
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -2597,6 +2612,7 @@ app.patch('/api/tickets/:id/assignees', (req, res) => {
     notifyUser(primary, id, row.project_id, req.user, 'assigned', req.user + ' 把工单主负责人改为你');
   }
   auditLog(req, 'ticket.assign', { projectId: row.project_id, filePath: primary || '未指派', detail: JSON.stringify({ assignees: nextList, primary }) });
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -2620,6 +2636,7 @@ app.patch('/api/tickets/:id/proposer', (req, res) => {
   }
   if (username !== req.user) notifyUser(username, id, row.project_id, req.user, 'proposer', req.user + ' 把你设为工单提出人，待测试 / 工艺已反馈时由你验收');
   auditLog(req, 'ticket.proposer', { projectId: row.project_id, filePath: username, detail: '工单 #' + id + '：' + (old || '未设置') + ' → ' + username });
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -2665,6 +2682,7 @@ app.get('/api/my/todos', (req, res) => {
       assignee_done_count: (() => { const m = parseJsonObject(r.assignee_done); return ticketAssigneeList(r).filter((u) => m[u]).length; })(),
       thumb: r.thumb_path ? '/media/' + r.thumb_path : '',
       last_tested_at: r.last_tested_at || '', status_at: r.status_at || r.created_at || '',
+      updated_at: r.updated_at || r.last_tested_at || r.created_at || '',
     })),
   });
 });
@@ -2930,7 +2948,8 @@ app.put('/api/tickets/:id/images', async (req, res) => {
     let imgSize = null;
     try { imgSize = fs.statSync(path.join(DATA_DIR, rel)).size; } catch {}
     auditLog(req, 'ticket.image.upload', { projectId: row.project_id, filePath: name, size: imgSize, detail: '工单 #' + id });
-    res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
+    touchTicket(id);
+  res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
   } catch (e) {
     console.error('[image]', e);
     res.status(500).json({ error: '图片保存失败' });
@@ -2944,6 +2963,7 @@ app.delete('/api/tickets/:id/images/:imageId', (req, res) => {
   if (!img) return res.status(404).json({ error: '图片不存在' });
   db.prepare('DELETE FROM ticket_images WHERE id = ?').run(img.id);
   try { fs.unlinkSync(path.join(DATA_DIR, img.path)); } catch {}
+  touchTicket(id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -3022,9 +3042,13 @@ async function createOrAppendRun(req, res, projectId, fixedTicketId) {
     await extractZip(tmp, extractDir);
     fs.unlinkSync(tmp);
     db.prepare('INSERT INTO runs (ticket_id, task_name, tested_at, uploaded_by, dir, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(ticket.id, parsed ? parsed.taskName : base, testedAt, req.user, relDir, nowIso());
-    db.prepare('UPDATE tickets SET last_tested_at = ? WHERE id = ?').run(testedAt, ticket.id);
+    // 最近测试时间 = 最新一次上传的任务包时间
+    db.prepare('UPDATE tickets SET last_tested_at = (SELECT tested_at FROM runs WHERE ticket_id = ? ORDER BY id DESC LIMIT 1) WHERE id = ?').run(ticket.id, ticket.id);
+    touchTicket(ticket.id);
     auditLog(req, 'ticket.upload', { projectId: ticket.project_id, filePath: parsed ? parsed.taskName : base, size: zipSize, detail: '工单 #' + ticket.id });
-    res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticket.id)));
+    touchTicket(ticket.id);
+    touchTicket(ticket.id);
+  res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticket.id)));
   } catch (e) {
     console.error('[upload]', e);
     try { fs.unlinkSync(tmp); } catch {}
@@ -3244,9 +3268,11 @@ app.post('/api/runs/:runId/finalize', (req, res) => {
   const taskName = String(req.body?.task_name || session.taskName || 'task');
   db.prepare('INSERT INTO runs (ticket_id, task_name, tested_at, uploaded_by, dir, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(ticket.id, taskName, testedAt, req.user, session.relDir, nowIso());
-  db.prepare('UPDATE tickets SET last_tested_at = ? WHERE id = ?').run(testedAt, ticket.id);
+  db.prepare('UPDATE tickets SET last_tested_at = (SELECT tested_at FROM runs WHERE ticket_id = ? ORDER BY id DESC LIMIT 1) WHERE id = ?').run(ticket.id, ticket.id);
+  touchTicket(ticket.id);
   auditLog(req, 'ticket.upload', { projectId: ticket.project_id, filePath: taskName, size: stats.size, detail: '工单 #' + ticket.id + ' · 任务文件夹' });
   try { fs.unlinkSync(folderSessionFile(runId)); } catch {}
+  touchTicket(ticket.id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticket.id)));
 });
 

@@ -116,6 +116,8 @@ const app = createApp({
       editFieldDefs: [],
       editError: '',
       uploadMode: 'zip',
+      taskDropActive: false,
+      fileDropActive: false,
       uploadTemplateId: null,
       uploadFolderFiles: [],
       uploadFolderName: '',
@@ -336,6 +338,7 @@ const app = createApp({
       const cols = this.ticketFields.map((f) => ({ id: 'field:' + f.key, kind: 'field', field: f, label: f.label, sortKey: f.key, sortable: !!f.sortable, style: { minWidth: '120px' } }));
       cols.push(
         { id: 'last_tested_at', kind: 'time', label: '最近测试时间', sortKey: 'last_tested_at', sortable: true, style: { width: '130px' } },
+        { id: 'updated_at', kind: 'updated', label: '编辑时间', sortKey: 'updated_at', sortable: true, style: { width: '130px' } },
         { id: 'runs', kind: 'runs', label: '次数', style: { width: '70px' } },
         { id: 'issues', kind: 'issues', label: '图片', style: { width: '150px' } },
         { id: 'proposer', kind: 'proposer', label: '提出人', sortKey: 'proposer', sortable: true, style: { width: '112px' } },
@@ -2159,6 +2162,100 @@ const app = createApp({
           batch = await new Promise((res, rej) => reader.readEntries(res, rej));
           for (const child of batch) await this.readDroppedEntry(child, prefix + entry.name + '/', out);
         } while (batch.length);
+      }
+    },
+    // 拖到素单列表：zip / 文件夹 → 预填上传弹窗
+    onPanelDragLeave(e, which) {
+      if (e.currentTarget && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
+      if (which === 'task') this.taskDropActive = false;
+      else this.fileDropActive = false;
+    },
+    async dropTaskToUpload(e) {
+      this.taskDropActive = false;
+      if (!this.canWriteProject) { this.toastMsg('没有上传权限', true); return; }
+      try {
+        const items = Array.from(e.dataTransfer?.items || []);
+        const entries = items.map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+        const hasDir = entries.some((x) => x && x.isDirectory);
+        this.openUpload();
+        if (hasDir) {
+          this.applyUploadFolder(await this.folderFromDrop(e));
+          this.toastMsg('已载入文件夹，确认字段后点「开始上传」');
+          return;
+        }
+        const files = Array.from(e.dataTransfer?.files || []);
+        const zip = files.find((f) => /\.zip$/i.test(f.name));
+        if (zip) {
+          this.uploadMode = 'zip';
+          this.uploadFile = zip;
+          this.uploadFolderFiles = [];
+          this.uploadProgress = 0;
+          this.uploadError = '';
+          const parsed = this.parseTaskFilename(zip.name);
+          if (parsed) {
+            this.uploadFields.workpiece_type = this.uploadFields.workpiece_type || parsed.workpiece_type;
+            this.uploadFields.operation_id = this.uploadFields.operation_id || parsed.operation_id;
+          }
+          this.toastMsg('已载入压缩包，确认字段后点「开始上传」');
+        } else if (files.length) {
+          const wrapped = files.map((f) => { try { Object.defineProperty(f, 'webkitRelativePath', { value: f.name }); } catch {} return f; });
+          this.applyUploadFolder({ name: '任务文件夹', files: wrapped });
+          this.toastMsg('已载入文件，确认字段后点「开始上传」');
+        } else {
+          this.uploadOpen = false;
+        }
+      } catch (err) { this.toastMsg(err.message || '读取拖入内容失败', true); }
+    },
+    // 拖到文件柜：直接上传到当前目录（保留文件夹层级）
+    async dropCabinetFiles(e) {
+      this.fileDropActive = false;
+      if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }
+      if (this.folderUpload.active || this.fileUpload.active) { this.toastMsg('已有上传任务进行中，请稍候', true); return; }
+      try {
+        const items = Array.from(e.dataTransfer?.items || []);
+        const entries = items.map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+        let files = [];
+        if (entries.some((x) => x && x.isDirectory)) {
+          for (const d of entries.filter((x) => x && x.isDirectory)) await this.readDroppedEntry(d, d.name + '/', files);
+          for (const f of entries.filter((x) => x && x.isFile)) {
+            const file = await new Promise((res) => f.file(res, () => res(null)));
+            if (file) files.push(file);
+          }
+        } else {
+          files = Array.from(e.dataTransfer?.files || []);
+          for (const f of files) { try { Object.defineProperty(f, 'webkitRelativePath', { value: f.name }); } catch {} }
+        }
+        if (!files.length) { this.toastMsg('没有可上传的文件', true); return; }
+        this.folderUpload = { active: true, total: files.length, done: 0, failed: 0, name: '拖入的文件', current: '' };
+        const joinBase = (rel) => (this.filePath ? this.filePath + '/' + rel : rel);
+        const dirs = new Set();
+        for (const f of files) {
+          const rel = String(f.webkitRelativePath || f.name).replace(/\\/g, '/');
+          const parts = rel.split('/');
+          for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+        }
+        for (const dir of Array.from(dirs).sort((x, y) => x.split('/').length - y.split('/').length)) {
+          const res = await fetch('/api/files/mkdir?' + new URLSearchParams({ path: joinBase(dir) }), { method: 'POST' });
+          if (!res.ok) throw new Error(await this.cabinetResponseError(res));
+        }
+        const failures = [];
+        for (const f of files) {
+          const rel = String(f.webkitRelativePath || f.name).replace(/\\/g, '/');
+          this.folderUpload.current = rel;
+          try {
+            const res = await fetch('/api/files?' + new URLSearchParams({ path: joinBase(rel) }), { method: 'PUT', body: f });
+            if (!res.ok) throw new Error(await this.cabinetResponseError(res));
+            this.folderUpload.done += 1;
+          } catch (err) { this.folderUpload.failed += 1; failures.push(rel + '：' + err.message); }
+        }
+        await this.loadFiles();
+        if (failures.length) this.toastMsg('上传完成：成功 ' + this.folderUpload.done + ' 个，失败 ' + failures.length + ' 个；' + failures[0], true);
+        else this.toastMsg('已上传 ' + this.folderUpload.done + ' 个文件');
+      } catch (err) {
+        this.toastMsg('上传失败：' + (err.message || err), true);
+      } finally {
+        this.folderUpload.active = false;
+        this.folderUpload.current = '';
       }
     },
     async folderFromDrop(e) {
