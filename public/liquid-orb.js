@@ -1,4 +1,4 @@
-/* 悬浮球指示器（iOS 手势）：接管带 data-lqtabs-orb 的 Tab 容器。
+/* 悬浮球指示器（iOS 手势）：接管全部带 data-lqtabs 的 Tab 容器（横向/纵向）。
    - 静止时 = 玻璃药丸停在选中项（复用 .lqt-pill 样式，与 liquid-tabs 视觉一致）
    - 按住磁贴 ~80ms = 球弹出并跟随鼠标/手指（弹簧 + 挤压拉伸），所过磁贴点亮 + 磁吸偏移
    - 武装后松手：落在哪块磁贴 = 选中哪块（触发该磁贴原生 click → Vue 导航）；空白处 = 弹回
@@ -19,8 +19,13 @@
   const hidden = (container) => container.getBoundingClientRect().width === 0;
 
   function attach(container) {
-    const buttons = () => [...container.querySelectorAll(container.dataset.lqtabsSel || 'button, a')]
+    const buttonsRaw = () => [...container.querySelectorAll(container.dataset.lqtabsSel || 'button, a')]
       .filter((el) => !el.closest('.lqt-box') && !el.closest('.lqt-orb'));
+    const buttons = () => {
+      const list = buttonsRaw();
+      for (const el of list) if (!el.classList.contains('orb-target')) el.classList.add('orb-target');
+      return list;
+    };
     const activeBtn = () => buttons().find((b) => b.classList.contains('on')) || null;
 
     const box = document.createElement('div');
@@ -117,7 +122,8 @@
     container.addEventListener('dragstart', function (e) { e.preventDefault(); });
     // 点击是原生的（组级委托）：click 冒泡自哪块磁贴就切换哪块
     container.addEventListener('click', function (e) {
-      const t = e.target && e.target.closest ? e.target.closest('.b-tile, [data-lqtabs-sel] *') : null;
+      const sel = container.dataset.lqtabsSel || 'button, a';
+      const t = e.target && e.target.closest ? e.target.closest(sel) : null;
       const tile = t && buttons().includes(t) ? t : null;
       if (tile) pressing = false; // 点击即切换（Vue 导航），球静止态由观察器接管
     });
@@ -153,8 +159,10 @@
         const rs = relRectsCached();
         const rest = restTarget();
         if (engaged) {
+          const base = rest ? Math.max(rest.w, rest.h) : 54;
+          const dia = Math.max(34, Math.min(54, base * 0.72));
           target.x = mouse.x; target.y = mouse.y;
-          targetW = targetH = 54;
+          targetW = targetH = dia;
         } else if (hasActive && rest) {
           target.x = rest.x; target.y = rest.y;
           targetW = rest.w - 6; targetH = rest.h - 6;
@@ -234,7 +242,7 @@
   }
 
   function scan() {
-    document.querySelectorAll('[data-lqtabs-orb]').forEach((el) => {
+    document.querySelectorAll('[data-lqtabs]').forEach((el) => {
       if (!el.isConnected) return;
       if (!el.querySelector('.lqt-orbbox')) attach(el);
     });

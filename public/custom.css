@@ -900,3 +900,138 @@ html.light [data-lqtabs] .lqt-pill{
     inset 0 1px 0 #fff,
     inset 0 -4px 10px -6px rgba(2,132,199,.28);
 }
+
+/* =========================================================
+   亮色液态玻璃 v3（liquid-glass-js 的 rim/edge 思路，纯 CSS）
+   亮色不做降填充（会发灰），保持亮白底 + 五层边缘：
+   白 rim → 玻璃厚度 → 冷色过渡边 → 顶部高光 → 底部折射。
+   液态感来自边缘对比，不增加模糊半径（性能不变）。
+   ========================================================= */
+html.light{
+  --lg-glass:linear-gradient(150deg,
+    rgba(255,255,255,.96),
+    rgba(255,255,255,.86) 44%,
+    rgba(255,255,255,.92) 72%,
+    rgba(214,242,255,.62));
+}
+html.light .glass{
+  background-color:transparent;
+  box-shadow:
+    var(--lg-shadow),
+    var(--lg-inset),
+    inset 0 0 0 1px rgba(255,255,255,1),
+    inset 0 0 0 2.5px rgba(255,255,255,.45),
+    inset 0 0 0 3.5px rgba(56,189,248,.12),
+    inset 0 26px 34px -30px rgba(255,255,255,1),
+    inset 0 -24px 36px -30px rgba(2,132,199,.35);
+}
+/* 角部高光：左上白、右下冷，转角体积感 */
+html.light .glass::after{
+  background:
+    radial-gradient(120% 80% at 12% -12%,rgba(255,255,255,.92),rgba(255,255,255,0) 45%),
+    radial-gradient(90% 70% at 100% 0%,rgba(56,189,248,.12),rgba(56,189,248,0) 55%),
+    radial-gradient(70% 60% at 0% 0%,rgba(255,255,255,.82),rgba(255,255,255,0) 58%),
+    radial-gradient(70% 60% at 100% 100%,rgba(186,230,253,.34),rgba(186,230,253,0) 62%);
+  mix-blend-mode:normal;
+  opacity:.92;
+}
+
+/* 亮色主内容面板：它有自己的背景规则（优先级更高），单独覆盖成亮白玻璃 */
+html.light .panel.glass{
+  background:
+    radial-gradient(120% 72% at 0% -6%,rgba(255,255,255,.92),rgba(255,255,255,0) 54%),
+    radial-gradient(95% 80% at 102% 106%,rgba(94,234,212,.12),rgba(94,234,212,0) 58%),
+    linear-gradient(150deg,rgba(255,255,255,.97),rgba(243,252,255,.92) 48%,rgba(251,255,254,.95)),
+    rgba(255,255,255,.82);
+  box-shadow:
+    var(--lg-shadow),
+    var(--lg-inset),
+    inset 0 0 0 1px rgba(255,255,255,1),
+    inset 0 0 0 2.5px rgba(255,255,255,.45),
+    inset 0 0 0 3.5px rgba(56,189,248,.12),
+    inset 0 26px 34px -30px rgba(255,255,255,1),
+    inset 0 -24px 36px -30px rgba(2,132,199,.35);
+}
+
+/* 亮色玻璃：白底上靠"冷色细边 + 内环光"建立玻璃轮廓（暗色靠明暗对比，亮色只能靠色相） */
+html.light{
+  --lg-border:rgba(56,189,248,.30);
+}
+html.light .glass{
+  border-color:rgba(56,189,248,.26);
+  box-shadow:
+    var(--lg-shadow),
+    0 10px 26px -18px rgba(2,132,199,.22),
+    inset 0 0 0 1px rgba(255,255,255,1),
+    inset 0 0 0 2px rgba(56,189,248,.14),
+    inset 0 0 18px -8px rgba(186,230,253,.85),
+    inset 0 24px 30px -28px rgba(255,255,255,1),
+    inset 0 -22px 34px -30px rgba(2,132,199,.42);
+}
+html.light .panel.glass{
+  border-color:rgba(56,189,248,.22);
+}
+
+/* 亮色 v4：采用 liquid-glass-js 的「低填充 + 高亮度 + tint」组合
+   —— 填充降下来让背景色透出（液态），用 brightness 提升避免发灰，
+      边缘用白 rim + 冷边 + 内环光把玻璃轮廓立住。 */
+html.light{
+  --lg-blur:40px;
+  --lg-sat:155%;
+  --lg-glass:linear-gradient(150deg,
+    rgba(255,255,255,.66),
+    rgba(255,255,255,.50) 46%,
+    rgba(255,255,255,.58) 72%,
+    rgba(186,230,253,.30));
+}
+html.light .glass{
+  background-color:rgba(255,255,255,.34);
+  -webkit-backdrop-filter:blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.10);
+  backdrop-filter:blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(1.10);
+}
+html.light .panel.glass{
+  background:
+    radial-gradient(120% 72% at 0% -6%,rgba(255,255,255,.78),rgba(255,255,255,0) 54%),
+    radial-gradient(95% 80% at 102% 106%,rgba(94,234,212,.14),rgba(94,234,212,0) 58%),
+    linear-gradient(150deg,rgba(255,255,255,.78),rgba(236,250,255,.62) 48%,rgba(248,255,253,.70)),
+    rgba(255,255,255,.42);
+}
+
+/* =========================================================
+   关键修复：.glass::before 的"渐变描边"依赖 mask/mask-composite，
+   在当前 Chromium 内核下 mask 不生效时，整条渐变会变成覆盖全卡的
+   白纱（亮色主题发灰、玻璃质感丢失的根因）。
+   改为停用该层，边缘全部由 inset 阴影实现（各主题已在下方定义）。
+   ========================================================= */
+.glass::before{ background:none!important; opacity:0!important; }
+/* 边缘定义：白 rim + 冷色过渡边（暗色同样需要，防止边缘糊掉） */
+:root .glass{
+  box-shadow:
+    var(--lg-shadow),
+    var(--lg-inset),
+    inset 0 0 0 1px rgba(255,255,255,.92),
+    inset 0 0 0 2px rgba(125,211,252,.18),
+    inset 0 26px 34px -30px rgba(255,255,255,.85),
+    inset 0 -24px 36px -30px rgba(2,132,199,.38);
+}
+
+/* 高光层收敛：原来的多层径向渐变在部分内核下会退化成整面白纱（亮色发灰根因），
+   改为单层斜向镜面高光 + 低透明度，玻璃材质交给填充与 inset 边缘。 */
+.glass::after{
+  background:linear-gradient(115deg,
+    rgba(255,255,255,.20),
+    rgba(255,255,255,0) 26%,
+    rgba(255,255,255,0) 74%,
+    rgba(255,255,255,.10));
+  opacity:.7;
+  mix-blend-mode:screen;
+}
+html.light .glass::after{
+  background:linear-gradient(115deg,
+    rgba(255,255,255,.55),
+    rgba(255,255,255,0) 32%,
+    rgba(255,255,255,0) 70%,
+    rgba(255,255,255,.32));
+  opacity:.6;
+  mix-blend-mode:normal;
+}

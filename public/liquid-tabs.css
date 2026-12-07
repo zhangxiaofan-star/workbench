@@ -51,26 +51,23 @@ html.dark .lqt-ghost{background:rgba(56,189,248,.10);border-color:rgba(56,189,24
 
 /* ---------- 悬浮球指示器（data-lqtabs-orb，liquid-orb.js 驱动） ---------- */
 /* 邻近点亮层：距离球越近 --lit 越高（JS 每帧写入） */
-[data-lqtabs-orb] .b-tile::after,
-[data-lqtabs-orb] [data-lqtabs-sel]::after{
+[data-lqtabs] .orb-target::after{
   content:"";position:absolute;inset:0;border-radius:inherit;z-index:0;
   opacity:var(--lit,0);transition:opacity .1s linear;pointer-events:none;
   background:linear-gradient(150deg,rgba(125,211,252,.22),rgba(224,247,255,.10) 55%,rgba(190,235,252,.14));
   border:1px solid rgba(125,211,252,.34);
   box-shadow:0 10px 26px rgba(56,189,248,.20),inset 0 1px 0 rgba(255,255,255,.22);
 }
-html.light [data-lqtabs-orb] .b-tile::after,
-html.light [data-lqtabs-orb] [data-lqtabs-sel]::after{
+html.light [data-lqtabs] .orb-target::after{
   background:linear-gradient(150deg,rgba(255,255,255,.88),rgba(224,247,255,.44) 55%,rgba(190,235,252,.58));
   border-color:rgba(255,255,255,.95);
   box-shadow:0 10px 26px rgba(56,189,248,.22),inset 0 1px 0 #fff;
 }
-[data-lqtabs-orb] .b-tile.orb-lit,
-[data-lqtabs-orb] [data-lqtabs-sel].orb-lit{color:var(--ink)}
-html.light [data-lqtabs-orb] .b-tile.orb-lit{color:#075985}
+[data-lqtabs] .orb-target.orb-lit{color:var(--ink)}
+html.light [data-lqtabs] .orb-target.orb-lit{color:#075985}
 /* 按住中的磁贴压缩（JS 写 transform） */
-[data-lqtabs-orb] .b-tile.orb-pressed svg{transform:scale(.88)}
-[data-lqtabs-orb] .b-tile > svg,[data-lqtabs-orb] .b-tile > span{position:relative;z-index:1}
+[data-lqtabs] .orb-target.orb-pressed > svg{transform:scale(.88)}
+[data-lqtabs] .orb-target > svg,[data-lqtabs] .orb-target > span{position:relative;z-index:1}
 /* 球本体：复用 .lqt-pill 玻璃；跟随中加光晕 */
-[data-lqtabs-orb] .lqt-orbbox{position:absolute;inset:0;pointer-events:none;z-index:0}
-[data-lqtabs-orb] .lqt-orbbox .lqt-pill{will-change:transform,width,height;transition:none}
+[data-lqtabs] .lqt-orbbox{position:absolute;inset:0;pointer-events:none;z-index:0}
+[data-lqtabs] .lqt-orbbox .lqt-pill{will-change:transform,width,height;transition:none}
