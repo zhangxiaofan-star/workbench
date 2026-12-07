@@ -208,6 +208,7 @@ try { db.exec("ALTER TABLE ticket_templates ADD COLUMN default_proposer TEXT DEF
 try { db.exec("ALTER TABLE tickets ADD COLUMN assignee TEXT DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN proposer TEXT DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN assignees TEXT DEFAULT '[]'"); } catch {}
+try { db.exec("ALTER TABLE tickets ADD COLUMN assignee_done TEXT DEFAULT '{}'"); } catch {}
 db.exec(`CREATE TABLE IF NOT EXISTS ticket_status_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ticket_id INTEGER NOT NULL,
@@ -1048,7 +1049,8 @@ function statusTransitionError(row, user, target) {
     const owners = ticketAssigneeList(row);
     if (!owners.length) return '工单还没有指派人，无法提交';
     if (!proposer) return '工单还没有提出人，无法提交';
-    if (!owners.includes(user)) return '只有工单负责人可以提交';
+    // 待测试/工艺已反馈 = 整单可以验收，只能由主负责人拍板；协办用「我已处理完」标记
+    if (assignee !== user) return '只有主负责人可以提交测试';
     return null;
   }
   if ((fromKind === 'testing' || fromKind === 'feedback') && toKind === 'done') {
@@ -1218,6 +1220,9 @@ function ticketView(row) {
   const assignees = parseStringArray(row.assignees);
   if (row.assignee && !assignees.includes(row.assignee)) assignees.unshift(row.assignee);
   const template = templateById(row.template_id);
+  const doneMap = parseJsonObject(row.assignee_done);
+  const ownerList = ticketAssigneeList(row);
+  const doneCount = ownerList.filter((u) => doneMap[u]).length;
   return {
     id: row.id, project_id: row.project_id,
     template_id: row.template_id,
@@ -1232,6 +1237,9 @@ function ticketView(row) {
     assignee: row.assignee || '',
     assignees,
     proposer: row.proposer || '',
+    assignee_done: doneMap,
+    assignee_total: ownerList.length,
+    assignee_done_count: doneCount,
     status_history,
     issues,
     issue_count: issues.length,
@@ -2473,6 +2481,10 @@ app.patch('/api/tickets/:id/status', (req, res) => {
   db.exec('BEGIN');
   try {
     db.prepare('UPDATE tickets SET status = ? WHERE id = ?').run(status, id);
+    // 离开待修改、或从别的状态重新进入待修改 = 新一轮：清空「我已处理完」标记
+    if (!String(status).startsWith('rework') || !String(old).startsWith('rework')) {
+      db.prepare("UPDATE tickets SET assignee_done = '{}' WHERE id = ?").run(id);
+    }
     db.prepare('INSERT INTO ticket_status_events (ticket_id, from_status, to_status, actor, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, old, status, req.user, note || eventAction, nowIso());
     db.exec('COMMIT');
@@ -2505,6 +2517,31 @@ app.patch('/api/tickets/:id/status', (req, res) => {
     }
   }
   auditLog(req, 'ticket.status', { projectId: row.project_id, filePath: STATUS_LABELS[status], detail: '工单 #' + id + '：' + (STATUS_LABELS[old] || old) + ' → ' + STATUS_LABELS[status] });
+  res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
+});
+
+// 协办标记自己的部分已完成（主负责人据此汇总后提交待测试）
+app.post('/api/tickets/:id/assignee-done', (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: '工单不存在' });
+  if (!canRead(row.project_id, req.user)) return deny(res);
+  if (!isAdminReq(req) && !projectActive(row.project_id)) return deny(res, '项目已停用');
+  const owners = ticketAssigneeList(row);
+  if (!owners.includes(req.user)) return res.status(403).json({ error: '只有工单负责人可以标记' });
+  if (row.assignee === req.user) return res.status(400).json({ error: '主负责人直接提交测试即可' });
+  if (!String(row.status || '').startsWith('rework')) return res.status(400).json({ error: '当前状态不需要标记完成' });
+  const done = req.body?.done !== false;
+  const map = parseJsonObject(row.assignee_done);
+  if (done) map[req.user] = nowIso(); else delete map[req.user];
+  db.prepare('UPDATE tickets SET assignee_done = ? WHERE id = ?').run(JSON.stringify(map), id);
+  const doneCount = owners.filter((u) => map[u]).length;
+  if (done && row.assignee && row.assignee !== req.user) {
+    notifyUser(row.assignee, id, row.project_id, req.user, 'progress',
+      req.user + ' 已处理完（' + doneCount + '/' + owners.length + '），等待你汇总提交测试');
+  }
+  broadcastTodos();
+  auditLog(req, 'ticket.assignee_done', { projectId: row.project_id, filePath: ticketPath(row), detail: '工单 #' + id + '：' + req.user + (done ? ' 标记完成' : ' 撤销完成') });
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
@@ -2624,6 +2661,8 @@ app.get('/api/my/todos', (req, res) => {
       proposer: r.proposer || '', assignee: r.assignee || '',
       assignees: (() => { const list = parseStringArray(r.assignees); if (r.assignee && !list.includes(r.assignee)) list.unshift(r.assignee); return list; })(),
       is_primary: r.assignee === req.user,
+      assignee_total: ticketAssigneeList(r).length,
+      assignee_done_count: (() => { const m = parseJsonObject(r.assignee_done); return ticketAssigneeList(r).filter((u) => m[u]).length; })(),
       thumb: r.thumb_path ? '/media/' + r.thumb_path : '',
       last_tested_at: r.last_tested_at || '', status_at: r.status_at || r.created_at || '',
     })),

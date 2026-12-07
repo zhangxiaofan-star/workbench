@@ -2905,6 +2905,33 @@ const app = createApp({
         '协办人 ' + names + ' 可能还未完成。强制改为「' + label + '」后会通知提出人验收，是否继续？',
         { okText: '强制提交', cancelText: '再等等' });
     },
+    // 协办：标记自己这部分已完成（主负责人据此汇总后提交待测试）
+    isPrimaryAssignee(t) {
+      return !!t && !!t.assignee && t.assignee === this.user;
+    },
+    myDoneAt(t) {
+      return t && t.assignee_done ? t.assignee_done[this.user] || '' : '';
+    },
+    canMarkMyPart(t) {
+      return !!t && String(t.status || '').startsWith('rework')
+        && this.isTicketAnyAssignee(t) && !this.isPrimaryAssignee(t);
+    },
+    async toggleMyDone() {
+      const t = this.detail;
+      if (!t || !this.canMarkMyPart(t)) return;
+      const done = !this.myDoneAt(t);
+      try {
+        const updated = await this.api('/api/tickets/' + t.id + '/assignee-done', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ done }),
+        });
+        this.detail = updated;
+        if (this.ticketDrawer && this.ticketDrawer.id === updated.id) this.ticketDrawer = updated;
+        await this.loadTickets();
+        await this.loadTodos(true);
+        this.toastMsg(done ? '已标记「我已处理完」，已通知主负责人汇总' : '已撤销完成标记');
+      } catch (e) { this.toastMsg(e.message, true); }
+    },
     canEditProposer(t) {
       if (!t) return false;
       if (!t.proposer) return this.isProjectAdminRole() || this.canWriteProject;
@@ -2915,12 +2942,14 @@ const app = createApp({
       if (!t) return all;
       const s = t.status || 'rework_2';
       const proposer = this.isTicketProposer(t);
-      const assignee = this.isTicketAnyAssignee(t);
+      const anyOwner = this.isTicketAnyAssignee(t);
+      const primary = !!t.assignee && t.assignee === this.user;
       const withCurrent = (list) => list.some((o) => o.value === s) ? list : all.filter((o) => o.value === s).concat(list);
-      if (!proposer && !assignee) return all.filter((o) => o.value === s);
+      if (!proposer && !anyOwner) return all.filter((o) => o.value === s);
       if (String(s).startsWith('rework')) {
         const base = all.filter((o) => String(o.value).startsWith('rework'));
-        return withCurrent(assignee ? base.concat(all.filter((o) => o.value === 'testing' || o.value === 'feedback')) : base);
+        // 待测试 / 工艺已反馈 = 整单可验收，只有主负责人能设
+        return withCurrent(primary ? base.concat(all.filter((o) => o.value === 'testing' || o.value === 'feedback')) : base);
       }
       if (s === 'testing' || s === 'feedback') return withCurrent(proposer ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       if (s === 'done') return withCurrent(proposer ? all.filter((o) => String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
@@ -2932,15 +2961,15 @@ const app = createApp({
     statusLockHint(t) {
       if (!t) return '';
       if (t.status === 'testing' || t.status === 'feedback') return '仅提出人可验收 / 退回修改';
-      if (String(t.status).startsWith('rework')) return '仅工单负责人可提交测试 / 工艺反馈';
+      if (String(t.status).startsWith('rework')) return '仅主负责人可提交测试；协办可标记「我已处理完」';
       if (t.status === 'done') return '仅提出人可重新打开';
       return '当前账号没有状态操作权限';
     },
     canSubmitTesting(t) {
-      return !!t && String(t.status || '').startsWith('rework') && this.isTicketAnyAssignee(t);
+      return !!t && String(t.status || '').startsWith('rework') && !!t.assignee && t.assignee === this.user;
     },
     canSubmitFeedback(t) {
-      return !!t && String(t.status || '').startsWith('rework') && this.isTicketAnyAssignee(t);
+      return !!t && String(t.status || '').startsWith('rework') && !!t.assignee && t.assignee === this.user;
     },
     canVerify(t) {
       return !!t && (t.status === 'testing' || t.status === 'feedback') && this.isTicketProposer(t);
