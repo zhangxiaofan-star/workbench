@@ -193,7 +193,8 @@
             if (!r) return;
             const d = Math.hypot(r.x + r.w / 2 - pos.x, r.y + r.h / 2 - pos.y);
             const reach = Math.max(r.w, orbW) * 0.85;
-            const lit = engaged ? Math.max(0, 1 - d / reach) : (el.classList.contains('on') ? 1 : 0);
+            // 静止时只由药丸表示选中，不再给选中项叠点亮层（否则出现双描边/发虚）
+            const lit = engaged ? Math.max(0, 1 - d / reach) : 0;
             const litQ = Math.round(lit * 40);            // 量化到 1/40，减少无效样式写入
             if (lastLit[i] !== litQ) {
               lastLit[i] = litQ;

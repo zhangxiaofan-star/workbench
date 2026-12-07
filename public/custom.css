@@ -1035,3 +1035,30 @@ html.light .glass::after{
   opacity:.6;
   mix-blend-mode:normal;
 }
+
+/* =========================================================
+   亮色主题：对齐 iOS 的做法
+   1) 分段控件轨道用「中性浅灰」而不是蓝白 —— 白色药丸才有对比
+   2) 药丸用不透明纯白 + 发丝描边 + 极轻中性阴影（不再有蓝色光晕/重影）
+   3) 亮色背景整体降饱和提亮 —— iOS 浅色壁纸是柔和的，玻璃才显干净
+   ========================================================= */
+html.light .tabs,
+html.light .projecttabs,
+html.light .sched-segment,
+html.light .detail-anchornav,
+html.light .profile-tabs,
+html.light .admin-dock{
+  background:rgba(118,132,148,.11);
+  border-color:rgba(15,40,60,.055);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75), inset 0 0 0 1px rgba(255,255,255,.30);
+}
+html.light [data-lqtabs] .lqt-pill{
+  background:#fff;
+  border:1px solid rgba(15,40,60,.06);
+  box-shadow:
+    0 1px 1px rgba(16,44,66,.05),
+    0 2px 7px rgba(16,44,66,.07),
+    inset 0 1px 0 #fff;
+}
+/* 亮色背景：降饱和 + 提亮，接近 iOS 浅色壁纸的柔和度 */
+html.light .bg{filter:saturate(.62) brightness(1.06)}
