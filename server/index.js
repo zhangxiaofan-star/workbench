@@ -1228,6 +1228,14 @@ function ticketView(row) {
   const assignees = parseStringArray(row.assignees);
   if (row.assignee && !assignees.includes(row.assignee)) assignees.unshift(row.assignee);
   const template = templateById(row.template_id);
+  // 编辑时间：任务包上传、文字说明、状态变更（含字段/指派等 touch）里的最新时间
+  const lastRunAt = (db.prepare('SELECT MAX(created_at) AS c FROM runs WHERE ticket_id = ?').get(row.id) || {}).c || '';
+  const lastIssueAt = (db.prepare('SELECT MAX(updated_at) AS c FROM ticket_issues WHERE ticket_id = ?').get(row.id) || {}).c || '';
+  const lastEventAt = (db.prepare('SELECT MAX(created_at) AS c FROM ticket_status_events WHERE ticket_id = ?').get(row.id) || {}).c || '';
+  const updatedCandidates = [row.updated_at, lastRunAt, lastIssueAt, lastEventAt, row.created_at]
+    .filter(Boolean)
+    .sort((x, y) => (new Date(y).getTime() || 0) - (new Date(x).getTime() || 0));
+  const updatedAt = updatedCandidates[0] || row.created_at || '';
   const doneMap = parseJsonObject(row.assignee_done);
   const ownerList = ticketAssigneeList(row);
   const doneCount = ownerList.filter((u) => doneMap[u]).length;
@@ -1240,7 +1248,7 @@ function ticketView(row) {
     extra_fields,
     values: { workpiece_type: row.workpiece_type, operation_id: row.operation_id, ...extra_fields },
     status: row.status, created_at: row.created_at, last_tested_at: row.last_tested_at,
-    updated_at: row.updated_at || row.last_tested_at || row.created_at || '',
+    updated_at: updatedAt,
     label: lbl ? { id: lbl.id, name: lbl.name, color: lbl.color } : null,
     label_note: row.label_note || '',
     assignee: row.assignee || '',
@@ -3774,6 +3782,27 @@ function pruneOldData() {
     console.error('[retention]', e.message);
   }
 }
+// 历史编辑时间回填：取任务包上传 / 说明编辑 / 状态变更里最新的时间
+(function backfillUpdatedAt() {
+  try {
+    const rows = db.prepare('SELECT id, created_at, updated_at FROM tickets').all();
+    const upd = db.prepare('UPDATE tickets SET updated_at = ? WHERE id = ?');
+    let n = 0;
+    for (const r of rows) {
+      const cands = [
+        r.updated_at,
+        (db.prepare('SELECT MAX(created_at) AS c FROM runs WHERE ticket_id = ?').get(r.id) || {}).c,
+        (db.prepare('SELECT MAX(updated_at) AS c FROM ticket_issues WHERE ticket_id = ?').get(r.id) || {}).c,
+        (db.prepare('SELECT MAX(created_at) AS c FROM ticket_status_events WHERE ticket_id = ?').get(r.id) || {}).c,
+        r.created_at,
+      ].filter(Boolean).sort((x, y) => (new Date(y).getTime() || 0) - (new Date(x).getTime() || 0));
+      const best = cands[0] || r.created_at || '';
+      if (best && best !== r.updated_at) { upd.run(best, r.id); n++; }
+    }
+    if (n) console.log('[updated_at] backfilled', n);
+  } catch (e) { console.error('[updated_at]', e.message); }
+})();
+
 pruneOldData();
 setInterval(pruneOldData, 24 * 3600 * 1000).unref?.();
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
