@@ -38,7 +38,8 @@
     let down = null, lastPointerType = '', downTime = 0;
     let lastSelName = null;
 
-    const relRects = () => buttons().map((el) => relRect(el, container));
+    // 布局坐标：offsetLeft/Top 不含 transform，磁吸偏移不会污染测量（避免弹簧永不收敛）
+    const relRects = () => buttons().map((el) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
     const restTarget = () => {
       const rs = relRects();
       const a = activeBtn();
@@ -122,22 +123,34 @@
     });
 
     // ---- 选中项跟随：Vue 切换 .on 后球自动归位 ----
-    const mo = new MutationObserver(() => {
-      const a = activeBtn();
-      const name = a ? (a.textContent || '').trim() : null;
-      if (name !== lastSelName) lastSelName = name;
-    });
+    const mo = new MutationObserver(() => { wake(); });
     mo.observe(container, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
-    // ---- 渲染循环 ----
+    // ---- 渲染循环（按需）：只在弹簧运动/交互中运行，静止后完全停掉 rAF ----
+    let rectCache = null;           // 磁贴局部布局矩形缓存（transform 不改布局，缓存有效）
+    let lastLit = [-1, -1, -1, -1];
+    let lastOpacity = null;
+    function refreshRects() { rectCache = relRects(); }
+    function relRectsCached() { return rectCache || (rectCache = relRects()); }
+    const tileList = () => buttons();
+
+    let rafId = null;
+    function wake() {
+      if (rafId == null && !reduce) { refreshRects(); rafId = requestAnimationFrame(frame); }
+      else if (rafId == null && reduce) { frame(); } // 弱化动效：单次落位，不进循环
+    }
     function frame() {
       const vis = !hidden(container);
       const hasActive = !!activeBtn();
       const engaged = pressing;
-      // 工单视图下四块磁贴都没有 .on：与原 liquid-tabs 一致，静止药丸隐藏
-      box.style.opacity = vis && (engaged || hasActive) ? '1' : '0';
+      const wantShow = vis && (engaged || hasActive);
+      if (lastOpacity !== wantShow) {
+        box.style.opacity = wantShow ? '1' : '0';
+        lastOpacity = wantShow;
+      }
+      let moving = false;
       if (vis) {
-        const rs = relRects();
+        const rs = relRectsCached();
         const rest = restTarget();
         if (engaged) {
           target.x = mouse.x; target.y = mouse.y;
@@ -161,19 +174,24 @@
           pill.style.width = orbW + 'px';
           pill.style.height = orbH + 'px';
           pill.style.borderRadius = radius;
-          pill.style.transform = `translate(${(pos.x - orbW / 2)}px, ${(pos.y - orbH / 2)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+          pill.style.transform = `translate(${(pos.x - orbW / 2).toFixed(2)}px, ${(pos.y - orbH / 2).toFixed(2)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
           box.style.width = container.offsetWidth + 'px';
           box.style.height = container.offsetHeight + 'px';
 
-          // 邻近点亮 + 磁吸 + 按压压缩
-          buttons().forEach((el, i) => {
+          // 邻近点亮 + 磁吸 + 按压压缩（只在值变化时写样式）
+          const list = tileList();
+          list.forEach((el, i) => {
             const r = rs[i];
             if (!r) return;
             const d = Math.hypot(r.x + r.w / 2 - pos.x, r.y + r.h / 2 - pos.y);
             const reach = Math.max(r.w, orbW) * 0.85;
             const lit = engaged ? Math.max(0, 1 - d / reach) : (el.classList.contains('on') ? 1 : 0);
-            el.style.setProperty('--lit', (lit * lit * 1.15).toFixed(3));
-            el.classList.toggle('orb-lit', lit > 0.28);
+            const litQ = Math.round(lit * 40);            // 量化到 1/40，减少无效样式写入
+            if (lastLit[i] !== litQ) {
+              lastLit[i] = litQ;
+              el.style.setProperty('--lit', ((litQ / 40) * (litQ / 40) * 1.15).toFixed(3));
+              el.classList.toggle('orb-lit', litQ > 11);
+            }
             if (engaged && lit > 0.05) {
               const dx = (pos.x - (r.x + r.w / 2)) * 0.06, dy = (pos.y - (r.y + r.h / 2)) * 0.06;
               let sc = 1 + lit * 0.04;
@@ -183,12 +201,36 @@
               el.style.transform = '';
             }
           });
+          // 弹簧是否仍在运动：运动则继续下一帧，静止则停掉 rAF（CPU 归零）
+          moving = engaged
+            || sp > 0.15
+            || Math.abs(target.x - pos.x) > 0.5 || Math.abs(target.y - pos.y) > 0.5
+            || Math.abs(targetW - orbW) > 0.5 || Math.abs(targetH - orbH) > 0.5;
         }
       }
-      requestAnimationFrame(frame);
+      if (moving && !reduce) {
+        rafId = requestAnimationFrame(frame);
+      } else {
+        rafId = null;                     // 完全静止：停止渲染循环
+        // 停止前把弹簧残量清掉，避免下次唤醒跳变
+        vel.x = 0; vel.y = 0;
+        pos.x = target.x; pos.y = target.y;
+        orbW = targetW; orbH = targetH;
+        pill.style.transform = `translate(${(pos.x - orbW / 2).toFixed(2)}px, ${(pos.y - orbH / 2).toFixed(2)}px)`;
+      }
     }
-    requestAnimationFrame(frame);
-    new ResizeObserver(() => {}).observe(container);
+
+    container.__orbIdle = function(){ return rafId === null; }; // 调试：true=循环已停止
+    // 唤醒源：鼠标进入/移动、按下、选中变化、尺寸变化、窗口尺寸变化
+    container.addEventListener('pointerenter', function (e) { updateMouse(e); wake(); });
+    container.addEventListener('pointermove', function (e) { updateMouse(e); wake(); });
+    container.addEventListener('pointerdown', function (e) { updateMouse(e); wake(); });
+    container.addEventListener('mousemove', function (e) { updateMouse(e); wake(); });
+    const ro = new ResizeObserver(function () { rectCache = null; wake(); });
+    ro.observe(container);
+    window.addEventListener('resize', function () { rectCache = null; wake(); });
+    document.addEventListener('DOMContentLoaded', function () { rectCache = null; wake(); });
+    wake();
   }
 
   function scan() {
