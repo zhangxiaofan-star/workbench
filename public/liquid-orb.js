@@ -150,6 +150,8 @@
       const hasActive = !!activeBtn();
       const engaged = pressing;
       const wantShow = vis && (engaged || hasActive);
+      // 拖动中的球要浮到磁贴上层（否则被磁贴背景盖住看不见）
+      if (box.classList.contains('orb-dragging') !== engaged) box.classList.toggle('orb-dragging', engaged);
       if (lastOpacity !== wantShow) {
         box.style.opacity = wantShow ? '1' : '0';
         lastOpacity = wantShow;
