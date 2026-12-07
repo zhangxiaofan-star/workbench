@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y17">
+<link rel="stylesheet" href="/custom.css?v=20261202y19">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -262,10 +262,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </tr></thead>
                 <tbody>
                   <template v-for="t in filteredTickets" :key="t.id">
-                    <tr class="rowsel" :class="{selected: expandedId===t.id}" @click="openTicketDrawer(t)">
-                      <td v-for="col in tableColumns" :key="col.id">
+                    <tr class="rowsel" :class="{selected: expandedId===t.id, viewed: t.id===lastViewedId}" @click="openTicketDrawer(t)">
+                      <td v-for="(col, ci) in tableColumns" :key="col.id">
                         <template v-if="col.kind==='field'">
                           <span :class="{mono:col.field.system}">{{ col.field.system ? t[col.field.key] : (t.extra_fields?.[col.field.key] || '—') }}</span>
+                          <span v-if="ci===0 && t.id===lastViewedId" class="viewed-tag" title="你刚刚查看过这张工单">刚刚看过</span>
                           <button v-if="col.field.primary" class="pencil-btn" @click.stop="openEdit(t)" :title="'修改' + col.field.label">✎</button>
                         </template>
                         <template v-else-if="col.kind==='time'">{{ t.last_tested_at || '-' }}</template>
@@ -748,7 +749,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         </section>
 
         <section v-if="view==='detail' && detail" class="screen on">
-          <div class="crumbs"><button class="linkbtn muted" @click="backToList">工单列表</button><span>/</span><span>{{ currentProject?.name }}</span><span>/</span><b>#T-{{ String(detail.id).padStart(3,'0') }}</b></div>
+          <div class="crumbs"><button class="linkbtn muted" @click="backToList">{{ detailFrom==='todos' ? '← 返回待办' : '← 工单列表' }}</button><span>/</span><span>{{ currentProject?.name }}</span><span>/</span><b>#T-{{ String(detail.id).padStart(3,'0') }}</b></div>
           <div class="pagehead" id="detail-overview">
             <div class="detail-head-main">
               <div class="detail-titleline">
@@ -899,12 +900,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <div class="todo-headright"><span class="todo-live"><i></i>实时</span><span class="todo-count rework">待修改 {{ todosCounts.rework || 0 }}</span><span class="todo-count testing">待测试 {{ todosCounts.testing || 0 }}</span><span class="todo-count feedback">工艺已反馈 {{ todosCounts.feedback || 0 }}</span></div>
                 </div>
                 <div v-if="todos.length" class="todolist">
-                  <button type="button" class="todo-item" v-for="t in todos" :key="t.id" @click="openTodo(t)">
+                  <button type="button" class="todo-item" :class="{viewed: t.id===lastViewedId}" v-for="t in todos" :key="t.id" @click="openTodo(t)">
                     <span class="todo-accent" :style="{ background: statusMeta(t.status).color }"></span>
                     <span class="todo-thumb"><img v-if="t.thumb" :src="t.thumb" alt="" loading="lazy"><span v-else class="todo-thumb-empty">无图</span></span>
                     <span class="todo-proj">{{ t.project_name }}</span>
                     <span class="todo-main">
-                      <b>{{ t.path || ('#T-' + t.id) }}</b>
+                      <b>{{ t.path || ('#T-' + t.id) }}</b><span v-if="t.id===lastViewedId" class="todo-viewed-tag" title="你刚刚查看过这张工单">刚刚看过</span>
                       <small>
                         <i>{{ t.template_name }}</i>
                         <i>提出人 {{ dn(t.proposer) || '-' }}</i>
@@ -1660,7 +1661,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261204z20"></script>
+<script src="/app.js?v=20261204z22"></script>
 <script src="/liquid-tabs.js?v=20261204t4"></script>
 <script src="/liquid-orb.js?v=20261207o4"></script>
 </body>

@@ -80,6 +80,8 @@ const app = createApp({
         { value: 'done', label: '已完成' },
       ],
       expandedId: null,
+      lastViewedId: null,   // 本会话刚刚查看过的工单（sessionStorage 持久化，随标签页关闭清除）
+      detailFrom: 'tickets', // 详情来源：tickets = 工单列表；todos = 个人主页待办
       ticketDrawer: null,
       drawerImage: '',
       detail: null,
@@ -750,6 +752,8 @@ const app = createApp({
       this._esOpenedOnce = false;
       this._esErrors = 0;
       try { await fetch('/api/logout', { method: 'POST' }); } catch {}
+      this.lastViewedId = null;
+      try { sessionStorage.removeItem('wb_lastviewed_' + (this.user || '')); } catch {}
       this.user = null;
       this.tickets = [];
       this.notifications = [];
@@ -772,6 +776,7 @@ const app = createApp({
       catch { this.labels = []; }
     },
     async loadAll() {
+      try { this.lastViewedId = Number(sessionStorage.getItem('wb_lastviewed_' + this.user)) || null; } catch (e) { this.lastViewedId = null; }
       this.projects = await this.api('/api/projects');
       await this.loadLabels();
       const enabled = this.projects.filter((p) => p.enabled !== 0);
@@ -950,9 +955,19 @@ const app = createApp({
     },
     backToList() {
       if (this._detailSpy) { this._detailSpy.disconnect(); this._detailSpy = null; }
-      this.view = 'tickets';
+      const from = this.detailFrom;
       this.detail = null;
       this.closeTicketDrawer();
+      if (from === 'todos') {
+        // 待办进入 → 回个人主页待办 Tab（保留各项目待办汇总视图）
+        this.detailFrom = 'tickets';
+        this.view = 'profile';
+        this.profileTab = 'todo';
+        this.loadTodos(true);
+        return;
+      }
+      // 工单列表进入 → 回原列表页（page / 筛选 / 排序均保留）
+      this.view = 'tickets';
       this.loadTickets();
     },
     notifTime(ts) {
@@ -1218,7 +1233,7 @@ const app = createApp({
           this.templateId = t.template_id || this.templateId;
           await this.loadTickets();
         }
-        await this.openDetail({ id: t.id });
+        await this.openDetail({ id: t.id }, { from: 'todos' });
       } catch (e) { this.toastMsg(e.message, true); }
     },
     async loadNotifications(silent = false) {
@@ -1783,7 +1798,7 @@ const app = createApp({
         await this.loadTemplates();
         await this.loadTickets();
       }
-      await this.openDetail({ id: n.ticket_id });
+      await this.openDetail({ id: n.ticket_id }, { from: 'tickets' });
     },
     assigneeInitial(name) {
       return name ? this.dnInitial(name) : '?';
@@ -1949,6 +1964,10 @@ const app = createApp({
       }
       this.detailNavActive = id;
     },
+    markRecentlyViewed(id) {
+      this.lastViewedId = id;
+      try { sessionStorage.setItem('wb_lastviewed_' + (this.user || ''), String(id)); } catch {}
+    },
     setupDetailSpy() {
       if (this._detailSpy) { this._detailSpy.disconnect(); this._detailSpy = null; }
       if (this.view !== 'detail') return;
@@ -1964,10 +1983,12 @@ const app = createApp({
       }, { root: screen, rootMargin: '-64px 0px -58% 0px', threshold: [0, 0.1, 0.4] });
       sections.forEach((section) => this._detailSpy.observe(section));
     },
-    async openDetail(t) {
+    async openDetail(t, opts = {}) {
+      this.detailFrom = opts.from || (this.view === 'profile' ? 'todos' : 'tickets');
       this.closeTicketDrawer();
       try {
         this.detail = await this.api(`/api/tickets/${t.id}`);
+        this.markRecentlyViewed(t.id);
         const def = this.labels.find((l) => l.is_default);
         this.detailLabelId = this.detail.label ? this.detail.label.id : (def ? def.id : null);
         this.detailNote = this.detail.label_note || '';

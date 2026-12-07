@@ -720,3 +720,22 @@ html.light .flowset-hint{color:#5b788f}
 /* 右侧抽屉状态设置 */
 .drawer-statushint{font-size:8.5px;color:var(--ink3);margin:6px 2px 0;line-height:1.55;opacity:.9}
 html.light .drawer-statushint{color:#5b788f}
+
+/* ---------- 「刚刚看过」行标记（本会话最近查看的工单） ---------- */
+.viewed-tag,.todo-viewed-tag{
+  display:inline-block;vertical-align:middle;margin-left:7px;padding:1.5px 7px;border-radius:999px;
+  font-size:8.5px;font-weight:650;letter-spacing:.3px;white-space:nowrap;
+  color:#7dd3fc;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.26);
+}
+.todo-viewed-tag{margin-left:0;align-self:flex-start;width:fit-content}
+.ticket-table tr.rowsel.viewed td{background:rgba(56,189,248,.065)}
+.ticket-table tr.rowsel.viewed td:first-child{box-shadow:inset 3px 0 0 rgba(56,189,248,.85)}
+.ticket-table tr.rowsel.viewed:hover td{background:rgba(56,189,248,.10)}
+.ticket-table tr.rowsel.viewed.selected td{background:rgba(56,189,248,.12)}
+html.light .viewed-tag,html.light .todo-viewed-tag{color:#0369a1;background:#e0f2fe;border-color:#7dd3fc}
+html.light .ticket-table tr.rowsel.viewed td{background:rgba(56,189,248,.09)}
+html.light .ticket-table tr.rowsel.viewed td:first-child{box-shadow:inset 3px 0 0 #0284c7}
+html.light .ticket-table tr.rowsel.viewed:hover td{background:rgba(56,189,248,.13)}
+html.light .ticket-table tr.rowsel.viewed.selected td{background:rgba(56,189,248,.15)}
+.todo-item.viewed{border-color:rgba(56,189,248,.30);background:linear-gradient(150deg,rgba(56,189,248,.10),rgba(56,189,248,.03))}
+html.light .todo-item.viewed{border-color:#7dd3fc;background:linear-gradient(150deg,#eff9ff,#e3f4fd)}
