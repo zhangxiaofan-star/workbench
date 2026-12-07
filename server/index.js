@@ -2582,7 +2582,14 @@ app.get('/api/my/todos', (req, res) => {
   const admin = isAdminReq(req);
   const rows = db.prepare(`
     SELECT t.*, p.name AS project_name, p.enabled AS project_enabled, tpl.name AS template_name,
-      (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id) AS status_at
+      (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id) AS status_at,
+      COALESCE(
+        (SELECT ii.path FROM ticket_issues i2
+          JOIN ticket_issue_images ii ON ii.issue_id = i2.id
+         WHERE i2.ticket_id = t.id
+         ORDER BY i2.id DESC, ii.id ASC LIMIT 1),
+        (SELECT ti.path FROM ticket_images ti WHERE ti.ticket_id = t.id ORDER BY ti.id DESC LIMIT 1)
+      ) AS thumb_path
     FROM tickets t
     JOIN projects p ON p.id = t.project_id
     LEFT JOIN ticket_templates tpl ON tpl.id = t.template_id
@@ -2609,6 +2616,7 @@ app.get('/api/my/todos', (req, res) => {
       proposer: r.proposer || '', assignee: r.assignee || '',
       assignees: (() => { const list = parseStringArray(r.assignees); if (r.assignee && !list.includes(r.assignee)) list.unshift(r.assignee); return list; })(),
       is_primary: r.assignee === req.user,
+      thumb: r.thumb_path ? '/media/' + r.thumb_path : '',
       last_tested_at: r.last_tested_at || '', status_at: r.status_at || r.created_at || '',
     })),
   });

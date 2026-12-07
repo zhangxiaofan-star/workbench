@@ -8,11 +8,22 @@
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="apple-touch-icon" href="/favicon-180.png">
 <meta name="theme-color" content="#08131d">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="研发工作台">
+<meta name="mobile-web-app-capable" content="yes">
+<script>
+// PWA：Service Worker 仅在安全上下文注册（HTTPS 或 localhost；生产请走 https://主机:8443）
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+}
+</script>
 <script>try{var t=localStorage.getItem("wb_theme")||"dark";document.documentElement.classList.toggle("light",t==="light");}catch(e){}</script>
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y16">
+<link rel="stylesheet" href="/custom.css?v=20261202y17">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -890,6 +901,7 @@
                 <div v-if="todos.length" class="todolist">
                   <button type="button" class="todo-item" v-for="t in todos" :key="t.id" @click="openTodo(t)">
                     <span class="todo-accent" :style="{ background: statusMeta(t.status).color }"></span>
+                    <span class="todo-thumb"><img v-if="t.thumb" :src="t.thumb" alt="" loading="lazy"><span v-else class="todo-thumb-empty">无图</span></span>
                     <span class="todo-proj">{{ t.project_name }}</span>
                     <span class="todo-main">
                       <b>{{ t.path || ('#T-' + t.id) }}</b>
@@ -1262,7 +1274,7 @@
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:12px 0">{{ backupStatus?.status==='running' ? '正在写入首个完整快照，完成后会显示在这里' : '还没有备份' }}</div>
-                <div class="note" style="margin-top:8px">恢复整个系统（会停服务，恢复数据库、工单资料、文件柜、应用代码、证书/服务配置后重启）：<code>sudo bash scripts/restore-workbench.sh /var/lib/system-backups/&lt;快照目录名&gt;</code>。Excel 用于查看和归档，不作为恢复导入。</div>
+                <div class="note" style="margin-top:8px">恢复整个系统（会停服务，恢复数据库、工单资料、文件柜、应用代码、证书/服务配置后重启）：<code>sudo bash /opt/workbench/scripts/restore-workbench.sh /srv/workbench/system-backups/&lt;快照目录名&gt;</code>。Excel 用于查看和归档，不作为恢复导入。</div>
               </div></div>
               <div class="panel glass" style="grid-column:1/-1"><div class="block">
                 <div class="permheadline"><div><h3>系统公告</h3><div class="desc">发布后所有在线用户立即收到居中弹窗，离线用户下次登录看到；每个用户确认一次。</div></div></div>
@@ -1648,7 +1660,7 @@
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261204z19"></script>
+<script src="/app.js?v=20261204z20"></script>
 <script src="/liquid-tabs.js?v=20261204t3"></script>
 </body>
 </html>
