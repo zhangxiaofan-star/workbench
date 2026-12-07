@@ -1062,3 +1062,33 @@ html.light [data-lqtabs] .lqt-pill{
 }
 /* 亮色背景：降饱和 + 提亮，接近 iOS 浅色壁纸的柔和度 */
 html.light .bg{filter:saturate(.62) brightness(1.06)}
+
+/* =========================================================
+   大磁贴 / 项目列表的选中态：白药丸在浅色侧栏上不够明显，
+   改成「淡蓝玻璃 + 青色描边 + 图标文字染蓝」，一眼可辨
+   ========================================================= */
+html.light .b-tiles .lqt-orbbox .lqt-pill,
+html.light .b-groupitems .lqt-orbbox .lqt-pill{
+  background:linear-gradient(165deg,#effaff,#d8efff 55%,#c9e7fc);
+  border:1px solid rgba(56,189,248,.60);
+  box-shadow:
+    0 2px 10px rgba(2,132,199,.16),
+    inset 0 1px 0 #fff,
+    inset 0 -6px 14px -10px rgba(2,132,199,.35);
+}
+html.light .b-tile.on,
+html.light .b-pill.on{color:#075985}
+html.light .b-tile.on svg{opacity:1;color:#0284c7}
+
+/* 暗色下也加一档对比：药丸更亮、描边更实 */
+[data-lqtabs] .b-tiles .lqt-orbbox .lqt-pill,
+[data-lqtabs] .b-groupitems .lqt-orbbox .lqt-pill,
+.b-tiles .lqt-orbbox .lqt-pill,
+.b-groupitems .lqt-orbbox .lqt-pill{
+  background:linear-gradient(165deg,rgba(56,189,248,.46),rgba(14,116,144,.34) 55%,rgba(125,211,252,.30));
+  border:1px solid rgba(125,211,252,.65);
+  box-shadow:
+    0 3px 12px rgba(0,20,40,.36),
+    inset 0 1px 0 rgba(255,255,255,.55);
+}
+.b-tile.on,.b-pill.on{color:#eafaff}
