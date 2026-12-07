@@ -1208,3 +1208,55 @@ html:not(.light) [data-lqtabs] .lqt-orbbox.orb-dragging .lqt-pill{
   backdrop-filter: blur(3px) saturate(210%) brightness(1.10);
   border-color:rgba(186,230,253,.75);
 }
+
+/* 透镜再降雾度：几乎不模糊、不填白，只留边缘环——下方内容原样可读 */
+html.light [data-lqtabs] .lqt-orbbox.orb-dragging .lqt-pill{
+  background:
+    radial-gradient(130% 130% at 30% 14%, rgba(255,255,255,.16), rgba(255,255,255,.03) 40%, rgba(255,255,255,0) 60%),
+    linear-gradient(160deg, rgba(186,230,253,.07), rgba(56,189,248,.04));
+  -webkit-backdrop-filter: blur(1.5px) saturate(200%) brightness(1.04);
+  backdrop-filter: blur(1.5px) saturate(200%) brightness(1.04);
+  border:1px solid rgba(255,255,255,.98);
+  box-shadow:
+    0 5px 14px rgba(2,132,199,.20),
+    0 0 0 1.5px rgba(2,132,199,.35),
+    inset 0 1px 0 #fff,
+    inset 0 -6px 12px -10px rgba(2,132,199,.25);
+}
+html:not(.light) [data-lqtabs] .lqt-orbbox.orb-dragging .lqt-pill{
+  background:
+    radial-gradient(130% 130% at 30% 14%, rgba(255,255,255,.14), rgba(255,255,255,.03) 40%, rgba(255,255,255,0) 60%),
+    linear-gradient(160deg, rgba(125,211,252,.07), rgba(56,189,248,.04));
+  -webkit-backdrop-filter: blur(1.5px) saturate(200%) brightness(1.06);
+  backdrop-filter: blur(1.5px) saturate(200%) brightness(1.06);
+  border-color:rgba(186,230,253,.90);
+  box-shadow:
+    0 5px 14px rgba(0,0,0,.35),
+    0 0 0 1.5px rgba(56,189,248,.35),
+    inset 0 1px 0 rgba(255,255,255,.65);
+}
+
+/* 透镜定稿：边缘更清晰（双环 + 高光弧），内部仍几乎透明 */
+html.light [data-lqtabs] .lqt-orbbox.orb-dragging .lqt-pill{
+  background:
+    radial-gradient(120% 120% at 32% 12%, rgba(255,255,255,.30), rgba(255,255,255,.05) 34%, rgba(255,255,255,0) 56%),
+    linear-gradient(160deg, rgba(186,230,253,.09), rgba(56,189,248,.05));
+  border:1px solid rgba(255,255,255,1);
+  box-shadow:
+    0 6px 16px rgba(2,132,199,.24),
+    0 0 0 1.5px rgba(2,132,199,.50),
+    0 0 0 3px rgba(255,255,255,.55),
+    inset 0 1px 0 #fff,
+    inset 0 -6px 12px -9px rgba(2,132,199,.30);
+}
+html:not(.light) [data-lqtabs] .lqt-orbbox.orb-dragging .lqt-pill{
+  background:
+    radial-gradient(120% 120% at 32% 12%, rgba(255,255,255,.24), rgba(255,255,255,.04) 34%, rgba(255,255,255,0) 56%),
+    linear-gradient(160deg, rgba(125,211,252,.09), rgba(56,189,248,.05));
+  border-color:rgba(210,240,255,.95);
+  box-shadow:
+    0 6px 16px rgba(0,0,0,.40),
+    0 0 0 1.5px rgba(56,189,248,.55),
+    0 0 0 3px rgba(10,28,42,.55),
+    inset 0 1px 0 rgba(255,255,255,.75);
+}
