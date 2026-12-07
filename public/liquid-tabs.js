@@ -15,6 +15,8 @@
   const hidden = (container) => container.getBoundingClientRect().width === 0;
 
   function attach(container) {
+    // 悬浮球容器（data-lqtabs-orb）：指示器由 liquid-orb.js 接管，这里不建药丸
+    if (container.hasAttribute('data-lqtabs-orb')) return;
     const vertical = container.hasAttribute('data-lqtabs-v');
     const sel = container.dataset.lqtabsSel || 'button, a';
     const box = document.createElement('div');

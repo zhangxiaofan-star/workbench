@@ -59,7 +59,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <div><div class="brand-name">研发工作台</div><div class="brand-sub">R&amp;D WORKBENCH</div></div>
       </div>
       <div class="b-status"><i></i>Gogs 已连接 · {{ enabledProjects.length }} 个仓库</div>
-      <div class="b-tiles" data-lqtabs data-lqtabs-sel=".b-tile">
+      <div class="b-tiles" data-lqtabs data-lqtabs-orb data-lqtabs-sel=".b-tile">
         <button type="button" class="b-tile" :class="{on:view==='profile'}" @click="openProfile">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
           <span>个人主页</span>
@@ -1661,6 +1661,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
 <script src="/app.js?v=20261204z20"></script>
-<script src="/liquid-tabs.js?v=20261204t3"></script>
+<script src="/liquid-tabs.js?v=20261204t4"></script>
+<script src="/liquid-orb.js?v=20261207o1"></script>
 </body>
 </html>
