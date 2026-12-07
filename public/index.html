@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y19">
+<link rel="stylesheet" href="/custom.css?v=20261202y22">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -905,7 +905,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <span class="todo-thumb"><img v-if="t.thumb" :src="t.thumb" alt="" loading="lazy"><span v-else class="todo-thumb-empty">无图</span></span>
                     <span class="todo-proj">{{ t.project_name }}</span>
                     <span class="todo-main">
-                      <b>{{ t.path || ('#T-' + t.id) }}</b><span v-if="t.id===lastViewedId" class="todo-viewed-tag" title="你刚刚查看过这张工单">刚刚看过</span>
+                      <span class="todo-titleline"><b>{{ t.path || ('#T-' + t.id) }}</b><span v-if="t.id===lastViewedId" class="todo-viewed-tag" title="你刚刚查看过这张工单">刚刚看过</span></span>
                       <small>
                         <i>{{ t.template_name }}</i>
                         <i>提出人 {{ dn(t.proposer) || '-' }}</i>
