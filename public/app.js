@@ -2882,6 +2882,29 @@ const app = createApp({
     isTicketAssignee(t) {
       return !!t && !!t.assignee && t.assignee === this.user;
     },
+    // 主负责人或任一协办人：提交测试 / 工艺反馈都允许
+    isTicketAnyAssignee(t) {
+      if (!t) return false;
+      if (t.assignee && t.assignee === this.user) return true;
+      return Array.isArray(t.assignees) && t.assignees.includes(this.user);
+    },
+    otherAssignees(t) {
+      if (!t) return [];
+      const list = [...new Set([t.assignee, ...(t.assignees || [])].filter(Boolean))];
+      return list.filter((u) => u !== this.user);
+    },
+    async confirmMultiAssigneeSubmit(t, status) {
+      if (status !== 'testing' && status !== 'feedback') return true;
+      // 只有主负责人强制提交时，才提醒协办人未完成（协办人自己提交不需要拦）
+      if (!t || !t.assignee || t.assignee !== this.user) return true;
+      const others = this.otherAssignees(t);
+      if (!others.length) return true;
+      const names = others.map((u) => this.dn(u)).join('、');
+      const label = status === 'testing' ? '待测试' : '工艺已反馈';
+      return await this.confirmDialog('还有协办人未完成',
+        '协办人 ' + names + ' 可能还未完成。强制改为「' + label + '」后会通知提出人验收，是否继续？',
+        { okText: '强制提交', cancelText: '再等等' });
+    },
     canEditProposer(t) {
       if (!t) return false;
       if (!t.proposer) return this.isProjectAdminRole() || this.canWriteProject;
@@ -2892,7 +2915,7 @@ const app = createApp({
       if (!t) return all;
       const s = t.status || 'rework_2';
       const proposer = this.isTicketProposer(t);
-      const assignee = this.isTicketAssignee(t);
+      const assignee = this.isTicketAnyAssignee(t);
       const withCurrent = (list) => list.some((o) => o.value === s) ? list : all.filter((o) => o.value === s).concat(list);
       if (!proposer && !assignee) return all.filter((o) => o.value === s);
       if (String(s).startsWith('rework')) {
@@ -2909,15 +2932,15 @@ const app = createApp({
     statusLockHint(t) {
       if (!t) return '';
       if (t.status === 'testing' || t.status === 'feedback') return '仅提出人可验收 / 退回修改';
-      if (String(t.status).startsWith('rework')) return '仅主负责人可提交测试 / 工艺反馈';
+      if (String(t.status).startsWith('rework')) return '仅工单负责人可提交测试 / 工艺反馈';
       if (t.status === 'done') return '仅提出人可重新打开';
       return '当前账号没有状态操作权限';
     },
     canSubmitTesting(t) {
-      return !!t && String(t.status || '').startsWith('rework') && this.isTicketAssignee(t);
+      return !!t && String(t.status || '').startsWith('rework') && this.isTicketAnyAssignee(t);
     },
     canSubmitFeedback(t) {
-      return !!t && String(t.status || '').startsWith('rework') && this.isTicketAssignee(t);
+      return !!t && String(t.status || '').startsWith('rework') && this.isTicketAnyAssignee(t);
     },
     canVerify(t) {
       return !!t && (t.status === 'testing' || t.status === 'feedback') && this.isTicketProposer(t);
@@ -2993,6 +3016,7 @@ const app = createApp({
     },
     async changeStatus(t, status, note = '') {
       if (!t || status === t.status) return;
+      if (!(await this.confirmMultiAssigneeSubmit(t, status))) return;
       const from = t.status;
       try {
         await this.api('/api/tickets/' + t.id + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, note }) });
@@ -3010,6 +3034,7 @@ const app = createApp({
     async changeDrawerStatus(status) {
       const t = this.ticketDrawer;
       if (!t || status === t.status) return;
+      if (!(await this.confirmMultiAssigneeSubmit(t, status))) return;
       const from = t.status;
       try {
         const updated = await this.api('/api/tickets/' + t.id + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, note: '' }) });
@@ -3028,6 +3053,7 @@ const app = createApp({
     },
     async changeDetailStatus(status, note = '') {
       if (!this.detail || status === this.detail.status) return;
+      if (!(await this.confirmMultiAssigneeSubmit(this.detail, status))) return;
       const from = this.detail.status;
       try {
         this.detail = await this.api('/api/tickets/' + this.detail.id + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, note }) });

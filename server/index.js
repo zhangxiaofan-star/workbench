@@ -1030,6 +1030,13 @@ function resolveFlowUser(projectId, requested, templateDefault, fallback) {
   if (templateDefault && projectMemberExists(projectId, templateDefault)) return templateDefault;
   return fallback;
 }
+function ticketAssigneeList(row) {
+  const list = [];
+  const push = (u) => { const v = String(u || '').trim(); if (v && !list.includes(v)) list.push(v); };
+  push(row.assignee);
+  for (const u of parseStringArray(row.assignees)) push(u);
+  return list;
+}
 function statusTransitionError(row, user, target) {
   const from = String(row.status || '');
   if (from === target) return null;
@@ -1038,9 +1045,10 @@ function statusTransitionError(row, user, target) {
   const assignee = row.assignee || '';
   const proposer = row.proposer || '';
   if (fromKind === 'rework' && (toKind === 'testing' || toKind === 'feedback')) {
-    if (!assignee) return '工单还没有指派人，无法提交';
+    const owners = ticketAssigneeList(row);
+    if (!owners.length) return '工单还没有指派人，无法提交';
     if (!proposer) return '工单还没有提出人，无法提交';
-    if (assignee !== user) return '只有主负责人可以提交';
+    if (!owners.includes(user)) return '只有工单负责人可以提交';
     return null;
   }
   if ((fromKind === 'testing' || fromKind === 'feedback') && toKind === 'done') {
@@ -1059,7 +1067,7 @@ function statusTransitionError(row, user, target) {
     return null;
   }
   if (fromKind === 'rework' && toKind === 'rework') {
-    if (assignee !== user && proposer !== user) return '只有提出人或指派人可以调整待修改等级';
+    if (!ticketAssigneeList(row).includes(user) && proposer !== user) return '只有提出人或负责人可以调整待修改等级';
     return null;
   }
   return '不允许从「' + (STATUS_LABELS[from] || from) + '」流转到「' + (STATUS_LABELS[target] || target) + '」';
