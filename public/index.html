@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y31">
+<link rel="stylesheet" href="/custom.css?v=20261202y32">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -91,7 +91,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <span class="b-gcount">{{ g.projects.length }}</span>
             <svg class="b-chev" :class="{open:!isOwnerCollapsed(g.owner)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
           </button>
-          <div v-show="!isOwnerCollapsed(g.owner)" class="b-groupitems">
+          <div v-show="!isOwnerCollapsed(g.owner)" class="b-groupitems" data-lqtabs data-lqtabs-v data-lqtabs-sel=".b-pill">
             <button type="button" v-for="p in g.projects" :key="p.id" class="b-pill" :class="{on: (view==='tickets' || view==='schedule') && p.id===projectId}" @click="selectProject(p.id)">
               <span class="b-dot"></span><span class="b-pname">{{ p.name }}</span>
             </button>

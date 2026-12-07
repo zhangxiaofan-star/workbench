@@ -879,3 +879,24 @@ html:not(.light) .o2{opacity:.55}
 html:not(.light) .o3{opacity:.36}
 html:not(.light) .o4{opacity:.42}
 html:not(.light) .caustic{opacity:.55}
+
+/* =========================================================
+   药丸对比度：Tab 条加乳后，白色药丸在乳白底上会"消失"，
+   给药丸一层冷色玻璃 + 明确描边/投影，滑动时看得见
+   ========================================================= */
+[data-lqtabs] .lqt-pill{
+  background:linear-gradient(165deg,rgba(56,189,248,.34),rgba(13,110,140,.26) 52%,rgba(186,230,253,.22));
+  border:1px solid rgba(125,211,252,.50);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.55),
+    inset 0 -6px 14px -8px rgba(2,132,199,.55),
+    0 6px 18px rgba(0,20,40,.32);
+}
+html.light [data-lqtabs] .lqt-pill{
+  background:linear-gradient(165deg,#ffffff,rgba(230,246,255,.98) 54%,rgba(206,237,255,.96));
+  border:1px solid rgba(56,189,248,.75);
+  box-shadow:
+    0 5px 14px rgba(2,132,199,.18),
+    inset 0 1px 0 #fff,
+    inset 0 -4px 10px -6px rgba(2,132,199,.28);
+}
