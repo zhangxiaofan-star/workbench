@@ -744,3 +744,13 @@ html.light .ticket-table tr.rowsel.viewed:hover td{background:rgba(56,189,248,.1
 html.light .ticket-table tr.rowsel.viewed.selected td{background:rgba(56,189,248,.15)}
 .todo-item.viewed{border-color:rgba(56,189,248,.30);background:linear-gradient(150deg,rgba(56,189,248,.10),rgba(56,189,248,.03))}
 html.light .todo-item.viewed{border-color:#7dd3fc;background:linear-gradient(150deg,#eff9ff,#e3f4fd)}
+
+
+/* ---------- 列表缩略图可点击放大 ---------- */
+.todo-thumb.zoomable{cursor:zoom-in;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.todo-thumb.zoomable:hover{border-color:rgba(125,211,252,.45);box-shadow:0 0 0 2px rgba(56,189,248,.16);transform:scale(1.03)}
+.todo-thumb.zoomable img{transition:transform .2s ease}
+.todo-thumb.zoomable:hover img{transform:scale(1.06)}
+html.light .todo-thumb.zoomable:hover{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(2,132,199,.14)}
+.thumb-zoom{cursor:zoom-in}
+.thumb-zoom:hover{box-shadow:0 0 0 2px rgba(56,189,248,.35)}

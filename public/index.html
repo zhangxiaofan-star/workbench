@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y22">
+<link rel="stylesheet" href="/custom.css?v=20261202y23">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -272,7 +272,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                         <template v-else-if="col.kind==='time'">{{ t.last_tested_at || '-' }}</template>
                         <template v-else-if="col.kind==='runs'">{{ t.runs.length }} 次</template>
                         <template v-else-if="col.kind==='issues'">
-                          <div class="labelcell"><img v-if="latestIssue(t)?.images?.length" class="thumb" :src="latestIssue(t).images[0].url" alt=""><span v-else class="thumb-empty"></span><span class="lbl">{{ t.images.length }} 张</span></div>
+                          <div class="labelcell"><img v-if="latestIssue(t)?.images?.length" class="thumb thumb-zoom" :src="latestIssue(t).images[0].url" alt="" title="点击放大图片" @click.stop="lightboxUrl=latestIssue(t).images[0].url"><span v-else class="thumb-empty"></span><span class="lbl">{{ t.images.length }} 张</span></div>
                         </template>
                         <template v-else-if="col.kind==='proposer'">
                           <div v-if="t.proposer" class="assigncell proposercell"><span class="assign-avatar proposer-avatar">{{ assigneeInitial(t.proposer) }}</span><span>{{ dn(t.proposer) }}</span></div>
@@ -902,7 +902,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 <div v-if="todos.length" class="todolist">
                   <button type="button" class="todo-item" :class="{viewed: t.id===lastViewedId}" v-for="t in todos" :key="t.id" @click="openTodo(t)">
                     <span class="todo-accent" :style="{ background: statusMeta(t.status).color }"></span>
-                    <span class="todo-thumb"><img v-if="t.thumb" :src="t.thumb" alt="" loading="lazy"><span v-else class="todo-thumb-empty">无图</span></span>
+                    <span class="todo-thumb" :class="{zoomable: !!t.thumb}" title="点击放大图片"><img v-if="t.thumb" :src="t.thumb" alt="" loading="lazy" @click.stop="lightboxUrl=t.thumb"><span v-else class="todo-thumb-empty">无图</span></span>
                     <span class="todo-proj">{{ t.project_name }}</span>
                     <span class="todo-main">
                       <span class="todo-titleline"><b>{{ t.path || ('#T-' + t.id) }}</b><span v-if="t.id===lastViewedId" class="todo-viewed-tag" title="你刚刚查看过这张工单">刚刚看过</span></span>
