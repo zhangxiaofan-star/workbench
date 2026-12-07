@@ -162,7 +162,7 @@
         const rest = restTarget();
         if (engaged) {
           const base = rest ? Math.max(rest.w, rest.h) : 54;
-          const dia = Math.max(34, Math.min(54, base * 0.72));
+          const dia = Math.max(28, Math.min(40, base * 0.50));
           target.x = mouse.x; target.y = mouse.y;
           targetW = targetH = dia;
         } else if (hasActive && rest) {
