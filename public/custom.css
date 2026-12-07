@@ -840,3 +840,42 @@ html.light [data-lqtabs] .lqt-pill{
     0 8px 20px rgba(23,74,104,.16),
     inset 0 1px 0 #fff;
 }
+
+/* =========================================================
+   玻璃加乳：提高不透明度，让材质本身可见
+   —— 背景色块不再大面积穿透，折射/高光才读得出来
+   ========================================================= */
+:root{
+  --lg-blur:38px;
+  --lg-sat:135%;
+  --lg-glass:linear-gradient(145deg,
+    rgba(255,255,255,.28),
+    rgba(255,255,255,.13) 38%,
+    rgba(255,255,255,.19) 72%,
+    rgba(125,211,252,.09));
+}
+html.light{
+  --lg-blur:46px;
+  --lg-sat:145%;
+  --lg-glass:linear-gradient(145deg,
+    rgba(255,255,255,.97),
+    rgba(255,255,255,.86) 42%,
+    rgba(255,255,255,.93) 72%,
+    rgba(226,246,255,.80));
+}
+/* 暗色：白色渐变下再垫一层深色底，既保留暗调又挡住背景色块 */
+.glass{ background-color:rgba(7,19,30,.70); }
+/* 侧栏磁贴同步加乳，避免和侧栏玻璃脱节 */
+.b-tile{
+  background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.06));
+}
+html.light .b-tile{
+  background:linear-gradient(160deg,rgba(255,255,255,.86),rgba(255,255,255,.66));
+}
+
+/* 背景装饰降一档：光球不再抢玻璃的戏（玻璃加乳后背景只需给一点色相暗示） */
+html:not(.light) .o1{opacity:.62}
+html:not(.light) .o2{opacity:.55}
+html:not(.light) .o3{opacity:.36}
+html:not(.light) .o4{opacity:.42}
+html:not(.light) .caustic{opacity:.55}
