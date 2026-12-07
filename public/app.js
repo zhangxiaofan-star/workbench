@@ -187,7 +187,15 @@ const app = createApp({
       notifInitialized: false,
       notifPoll: null,
       notifSource: null,
-      desktopNotif: (() => { try { return localStorage.getItem('wb_desktop_notif') === '1'; } catch { return false; } })(),
+      desktopNotif: (() => {
+        // 默认开启：未做过选择且浏览器已授权 → 直接启用；明确点过「关」才保持关闭
+        try {
+          const v = localStorage.getItem('wb_desktop_notif');
+          if (v === '1') return true;
+          if (v === '0') return false;
+          return typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted';
+        } catch { return false; }
+      })(),
       assignMembers: [],
       assignMembersProjectId: null,
       assignOpen: false,
@@ -407,7 +415,7 @@ const app = createApp({
     desktopNotifTitle() {
       if (!this.desktopNotifSupported) return '当前浏览器不支持桌面通知';
       if (this.desktopNotif) return '桌面通知已开启：标签在后台时弹系统通知，点击前往对应消息';
-      return '开启桌面通知：标签在后台时弹系统通知';
+      return '桌面通知默认开启（首次点击时自动申请权限），点此手动开启';
     },
     drawerAssigneeOptions() {
       const names = new Set([this.user, this.ticketDrawer?.assignee, ...this.assignMembers.map((m) => m.username)]);
@@ -736,6 +744,7 @@ const app = createApp({
     async logout() {
       this.disconnectNotificationStream();
       this.clearBanners();
+      if (this._desktopNotifAsk) { document.removeEventListener('click', this._desktopNotifAsk, true); this._desktopNotifAsk = null; }
       if (this._esReconnectTimer) { clearTimeout(this._esReconnectTimer); this._esReconnectTimer = null; }
       this._lastSeenMsgId = 0;
       this._esOpenedOnce = false;
@@ -785,6 +794,7 @@ const app = createApp({
       await this.loadNotifications();
       await this.initMessageBaseline();
       this.connectNotificationStream();
+      this.armDesktopNotifAutoplay();
       this.notifInitialized = true;
     },
     async loadTemplates() {
@@ -1392,6 +1402,29 @@ const app = createApp({
       this.desktopNotif = true;
       try { localStorage.setItem('wb_desktop_notif', '1'); } catch {}
       this.toastMsg('桌面通知已开启：标签在后台时弹系统通知');
+    },
+    // 默认允许：登录后借用户的第一次点击（浏览器要求权限申请必须由手势触发）代为申请一次，
+    // 授权后自动开启；明确点过「关」(localStorage '0') 的人不再打扰
+    armDesktopNotifAutoplay() {
+      if (!this.desktopNotifSupported) return;
+      try {
+        if (localStorage.getItem('wb_desktop_notif') === '0') return;
+        if (Notification.permission !== 'default') return;
+        if (this._desktopNotifAsk) document.removeEventListener('click', this._desktopNotifAsk, true);
+        const ask = () => {
+          document.removeEventListener('click', ask, true);
+          this._desktopNotifAsk = null;
+          Notification.requestPermission().then((p) => {
+            if (p === 'granted' && localStorage.getItem('wb_desktop_notif') !== '0') {
+              this.desktopNotif = true;
+              try { localStorage.setItem('wb_desktop_notif', '1'); } catch {}
+              this.toastMsg('桌面通知已默认开启，可点铃铛面板里的开关关闭');
+            }
+          }).catch(() => {});
+        };
+        this._desktopNotifAsk = ask;
+        document.addEventListener('click', ask, true);
+      } catch {}
     },
     claimBanner(id) {
       try {
@@ -3967,6 +4000,7 @@ const app = createApp({
     window.removeEventListener('pagehide', this.bannerPagehideHandler);
     document.removeEventListener('visibilitychange', this.bannerVisibilityHandler);
     this.disconnectNotificationStream();
+    if (this._desktopNotifAsk) { document.removeEventListener('click', this._desktopNotifAsk, true); this._desktopNotifAsk = null; }
     if (this._esReconnectTimer) { clearTimeout(this._esReconnectTimer); this._esReconnectTimer = null; }
     if (this.notifPoll) clearInterval(this.notifPoll);
   },
