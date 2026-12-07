@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y25">
+<link rel="stylesheet" href="/custom.css?v=20261202y27">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -320,7 +320,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
           <div class="panel glass sched-panel">
             <div class="sched-toolbar">
-              <div class="sched-segment">
+              <div class="sched-segment" data-lqtabs data-lqtabs-sel="button">
                 <button type="button" :class="{on: scheduleView==='week'}" @click="scheduleSetView('week')">周</button>
                 <button type="button" :class="{on: scheduleView==='month'}" @click="scheduleSetView('month')">月</button>
                 <button type="button" :class="{on: scheduleView==='list'}" @click="scheduleSetView('list')">清单</button>
@@ -786,7 +786,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </div>
             <div class="phead-r"><button class="btn ghost" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M15 18l-6-6 6-6"/></svg>返回列表</button><button v-if="canWriteProject" class="btn ghost" @click="openEdit(detail)">编辑工单字段</button><button v-if="canWriteProject" class="btn primary" @click="openUpdate(detail)">更新资料包</button><button v-if="canWriteProject" class="btn ghost del-btn" @click="deleteTicket(detail)">删除工单</button></div>
           </div>
-          <div class="detail-anchornav glass">
+          <div class="detail-anchornav glass" data-lqtabs data-lqtabs-sel="button:not(.danav-top)">
             <span class="danav-kicker">页内导航</span>
             <button v-for="item in detailNavItems" :key="item.id" type="button" :class="{on:detailNavActive===item.id}" @click="scrollToSection(item.id)">{{ item.label }}</button>
             <span class="grow"></span>
@@ -1662,7 +1662,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
 <script src="/app.js?v=20261204z22"></script>
-<script src="/liquid-tabs.js?v=20261204t4"></script>
+<script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o4"></script>
 </body>
 </html>

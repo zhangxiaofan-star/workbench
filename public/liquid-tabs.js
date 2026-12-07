@@ -126,12 +126,22 @@
     });
     st.ro.observe(container);
 
+    // 供 scan() 的「视图回归重建」路径使用（原先缺失导致 buttons_retag 抛错、整个扫描中断）
+    st.buttons = buttons;
+    st.activeBtn = activeBtn;
+    st.apply = apply;
     registry.set(container, st);
     apply(false);
   }
 
   function scan() {
     document.querySelectorAll('[data-lqtabs]').forEach((el) => {
+      try { scanOne(el); } catch (e) { window.__lqtErr = (e && (e.stack || e.message)) || String(e); }
+    });
+  }
+  function scanOne(el) {
+    {
+      
       if (!el.isConnected) { registry.delete(el); return; }
       if (registry.has(el)) {
         const st = registry.get(el);
@@ -144,7 +154,7 @@
         return;
       }
       attach(el);
-    });
+    }
   }
   function buttons_retag(st) {
     st.buttons().forEach((b) => b.classList.add('lqt-btn'));
@@ -153,7 +163,7 @@
 
   const mo = new MutationObserver(() => { requestAnimationFrame(scan); });
   mo.observe(document.body, { subtree: true, childList: true });
-  scan();
+  try { scan(); } catch (e) { window.__lqtErr = (e && (e.stack || e.message)) || String(e); }
   window.addEventListener('resize', () => {
     for (const st of registry.values()) if (!st.hidden) st.apply(false);
   });
