@@ -1126,27 +1126,25 @@ const app = createApp({
           if (this._esOpenedOnce) await this.catchUpMissedMessages();
           this._esOpenedOnce = true;
         };
-        es.addEventListener('message', async (ev) => {
+        es.addEventListener('message', (ev) => {
           let payload = {};
           try { payload = JSON.parse(ev.data || '{}'); } catch {}
-          await this.loadNotifications(true);
           if (payload && payload.message && payload.message.id) {
             this._lastSeenMsgId = Math.max(this._lastSeenMsgId || 0, Number(payload.message.id));
           }
-          if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
           if (payload && payload.message) {
             this.queueBanner(payload.message);
             if (payload.message.target_type === 'file-access' && this.profile?.is_admin) this.loadFileRequests();
           }
+          this.scheduleNotifRefresh();
           this.notifPulse = true;
           setTimeout(() => { this.notifPulse = false; }, 1800);
         });
-        es.addEventListener('message-read', async (ev) => {
+        es.addEventListener('message-read', (ev) => {
           let data = {};
           try { data = JSON.parse(ev.data || '{}'); } catch {}
           this.applyBannerRead(data);
-          await this.loadNotifications(true);
-          if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
+          this.scheduleNotifRefresh();
         });
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('file-perms', async () => {
@@ -1239,6 +1237,15 @@ const app = createApp({
         }
         await this.openDetail({ id: t.id }, { from: 'todos' });
       } catch (e) { this.toastMsg(e.message, true); }
+    },
+    // 消息/已读事件可能成批到达：合并成一次请求
+    scheduleNotifRefresh(delay = 220) {
+      clearTimeout(this._notifRefreshTimer);
+      this._notifRefreshTimer = setTimeout(async () => {
+        this._notifRefreshTimer = null;
+        await this.loadNotifications(true);
+        if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
+      }, delay);
     },
     async loadNotifications(silent = false) {
       this.notifLoading = true;

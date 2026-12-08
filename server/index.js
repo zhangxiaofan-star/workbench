@@ -183,6 +183,21 @@ CREATE INDEX IF NOT EXISTS idx_messages_user_created ON messages(username, creat
 CREATE INDEX IF NOT EXISTS idx_messages_user_unread ON messages(username, read_at, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_user_category ON messages(username, category, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_ticket ON messages(ticket_id);
+CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT);
+-- 消息全文索引：trigram 分词（中文可按任意 3 字子串检索），external content 跟随 messages
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+  title, body, path, content='messages', content_rowid='id', tokenize='trigram'
+);
+CREATE TRIGGER IF NOT EXISTS messages_fts_ai AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts(rowid, title, body, path) VALUES (new.id, new.title, new.body, new.path);
+END;
+CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts, rowid, title, body, path) VALUES('delete', old.id, old.title, old.body, old.path);
+END;
+CREATE TRIGGER IF NOT EXISTS messages_fts_au AFTER UPDATE OF title, body, path ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts, rowid, title, body, path) VALUES('delete', old.id, old.title, old.body, old.path);
+  INSERT INTO messages_fts(rowid, title, body, path) VALUES (new.id, new.title, new.body, new.path);
+END;
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -2830,9 +2845,22 @@ app.get('/api/messages', (req, res) => {
   else if (MESSAGE_CATEGORIES.has(category)) { where.push('category = ?'); args.push(category); }
   const keyword = String(req.query.q || '').trim().slice(0, 100);
   if (keyword) {
-    const like = '%' + keyword.replace(/[!%_]/g, '!$&') + '%';
-    where.push("(title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!' OR path LIKE ? ESCAPE '!')");
-    args.push(like, like, like);
+    let ftsQuery = '';
+    if (keyword.length >= 3) {
+      try {
+        const q = '"' + keyword.replace(/"/g, '""') + '"';
+        db.prepare('SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? LIMIT 1').get(q);
+        ftsQuery = q;
+      } catch { ftsQuery = ''; }
+    }
+    if (ftsQuery) {
+      where.push('id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)');
+      args.push(ftsQuery);
+    } else {
+      const like = '%' + keyword.replace(/[!%_]/g, '!$&') + '%';
+      where.push("(title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!' OR path LIKE ? ESCAPE '!')");
+      args.push(like, like, like);
+    }
   }
   const whereSql = where.join(' AND ');
   const total = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE ' + whereSql).get(...args).c;
@@ -3802,6 +3830,14 @@ app.use((err, req, res, next) => {
 });
 
 const uploadRequestTimeout = Number(process.env.UPLOAD_REQUEST_TIMEOUT_MS || 0);
+try {
+  const built = db.prepare("SELECT value FROM app_meta WHERE key = 'messages_fts_v1'").get();
+  if (!built) {
+    db.exec("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')");
+    db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('messages_fts_v1', ?)").run(nowIso());
+    console.log('[messages] fts index rebuilt:', db.prepare('SELECT COUNT(*) c FROM messages').get().c);
+  }
+} catch (e) { console.error('[messages] fts init', e.message); }
 try { migrateLegacyMessages(); } catch (e) { console.error('[messages] migrate', e.message); }
 try { migrateAnnouncementMessages(); } catch (e) { console.error('[messages] announcements', e.message); }
 
