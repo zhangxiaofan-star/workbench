@@ -1499,3 +1499,16 @@ html.light .comment-main{background:#fff;border-color:rgba(15,40,60,.09)}
 .comment-body{font-size:12px;line-height:1.55;color:var(--ink2);word-break:break-word}
 .mention-tag{display:inline-block;padding:0 6px;border-radius:99px;background:rgba(56,189,248,.16);color:#7dd3fc;font-weight:650;font-size:11px}
 html.light .mention-tag{background:#e0f2fe;color:#0369a1}
+
+
+/* ---------- 公告图片 + 多公告 ---------- */
+.ann-more{margin-left:10px;font-size:9.5px;color:#fbbf24;font-weight:650}
+.announcement-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 0 2px}
+.ann-img{border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.12);aspect-ratio:4/3;cursor:zoom-in;background:rgba(255,255,255,.04)}
+.ann-img img{width:100%;height:100%;object-fit:cover;display:block}
+html.light .ann-img{border-color:rgba(15,40,60,.1)}
+.ann-imgedit{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ann-imgadd{cursor:pointer}
+.ann-imgchip{position:relative;width:52px;height:40px;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.14)}
+.ann-imgchip img{width:100%;height:100%;object-fit:cover;display:block}
+.ann-imgdel{position:absolute;top:1px;right:1px;width:16px;height:16px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}

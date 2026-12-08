@@ -268,6 +268,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS announcements (
   created_at TEXT NOT NULL
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_announcements_active ON announcements(active, id)');
+try { db.exec("ALTER TABLE announcements ADD COLUMN images TEXT NOT NULL DEFAULT '[]'"); } catch {}
 db.exec(`CREATE TABLE IF NOT EXISTS user_names (
   username TEXT PRIMARY KEY,
   display_name TEXT NOT NULL DEFAULT '',
@@ -3089,9 +3090,26 @@ app.get('/api/events', requireAuth, (req, res) => {
 });
 
 app.get('/api/announcement', (req, res) => {
-  const row = db.prepare('SELECT id, title, body, active, created_by, created_at FROM announcements WHERE active = 1 ORDER BY id DESC LIMIT 1').get();
+  const rows = db.prepare('SELECT id, title, body, images, active, created_by, created_at FROM announcements WHERE active = 1 ORDER BY id ASC').all();
   res.setHeader('Cache-Control', 'no-store');
-  res.json(announcementView(req.user, row));
+  res.json({
+    items: rows.map((row) => ({ ...announcementView(req.user, row), images: parseStringArray(row.images) })),
+  });
+});
+
+// 公告图片上传（管理员，PUT 原始流）
+app.put('/api/admin/announcements/images', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const name = path.basename(String(req.query.name || 'image.png')).replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
+  const rel = 'announcements/' + crypto.randomUUID() + '-' + name;
+  const type = String(req.headers['content-type'] || '');
+  if (!type.startsWith('image/')) return res.status(400).json({ error: '只支持图片文件' });
+  saveRaw(req, path.join(DATA_DIR, rel)).then(() => {
+    res.json({ path: rel, url: '/media/' + rel });
+  }).catch((e) => {
+    console.error('[announcement-image]', e);
+    res.status(500).json({ error: '图片保存失败' });
+  });
 });
 
 app.post('/api/admin/announcements', (req, res) => {
@@ -3099,12 +3117,13 @@ app.post('/api/admin/announcements', (req, res) => {
   const title = String(req.body?.title || '').trim().slice(0, 120);
   const body = String(req.body?.body || '').trim().slice(0, 4000);
   if (!title || !body) return res.status(400).json({ error: '请填写公告标题和内容' });
+  const images = Array.isArray(req.body?.images) ? req.body.images.map((p) => String(p)).filter((p) => /^announcements\/[\w.-]+$/.test(p)).slice(0, 6) : [];
   const now = nowIso();
   db.exec('BEGIN');
   let announcement;
   try {
-    db.prepare('UPDATE announcements SET active = 0 WHERE active = 1').run();
-    const r = db.prepare('INSERT INTO announcements (title, body, active, created_by, created_at) VALUES (?, ?, 1, ?, ?)').run(title, body, req.user, now);
+    // 多公告机制：新公告直接置 active=1，旧的保持 active——前端按未读顺序堆叠弹窗
+    const r = db.prepare('INSERT INTO announcements (title, body, active, created_by, created_at, images) VALUES (?, ?, 1, ?, ?, ?)').run(title, body, req.user, now, JSON.stringify(images));
     const id = Number(r.lastInsertRowid);
     for (const username of knownUsernames()) {
       insertMessage({
@@ -3115,7 +3134,7 @@ app.post('/api/admin/announcements', (req, res) => {
         read_at: username === req.user ? now : null,
       });
     }
-    announcement = db.prepare('SELECT id, title, body, active, created_by, created_at FROM announcements WHERE id = ?').get(id);
+    announcement = db.prepare('SELECT id, title, body, images, active, created_by, created_at FROM announcements WHERE id = ?').get(id);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
@@ -4131,6 +4150,7 @@ app.get('/workbench-ca.crt', (req, res) => {
 });
 
 app.use('/media/tickets', express.static(path.join(DATA_DIR, 'tickets'), { fallthrough: false }));
+app.use('/media/announcements', express.static(path.join(DATA_DIR, 'announcements'), { fallthrough: false }));
 app.use(express.static(PUBLIC_DIR));
 app.get('*', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 

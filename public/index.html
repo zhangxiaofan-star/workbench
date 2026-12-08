@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y57">
+<link rel="stylesheet" href="/custom.css?v=20261202y58">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -1509,6 +1509,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 <div class="announce-editor">
                   <input v-model="announcementForm.title" class="admin-input" maxlength="120" placeholder="公告标题，例如：系统更新公告">
                   <textarea v-model="announcementForm.body" class="admin-input announce-textarea" maxlength="4000" placeholder="公告内容，支持换行"></textarea>
+                  <div class="ann-imgedit">
+                    <label class="btn small ghost ann-imgadd" :class="{disabled: announcementUploading || announcementImages.length >= 6}">{{ announcementUploading ? '上传中…' : '+ 添加图片（最多 6 张）' }}<input type="file" accept="image/*" style="display:none" @change="uploadAnnouncementImage($event.target.files[0]); $event.target.value = ''"></label>
+                    <span class="ann-imgchip" v-for="(img, i) in announcementImages" :key="img.path"><img :src="img.url"><button type="button" class="ann-imgdel" @click="removeAnnouncementImage(i)">×</button></span>
+                  </div>
                   <div class="announce-editor-foot"><span v-if="announcement" class="mini-note">当前公告：{{ announcement.title }} · {{ timeText(announcement.created_at) }}</span><span v-else class="mini-note">当前没有公告</span><button class="btn small primary" :disabled="announcementSaving" @click="publishAnnouncement">{{ announcementSaving ? '发布中…' : '发布公告' }}</button></div>
                 </div>
               </div></div>
@@ -1875,9 +1879,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
     <div class="announcement-card glass" role="dialog" aria-modal="true" :aria-label="announcement.title">
       <button type="button" class="announcement-x" title="关闭公告" @click="dismissAnnouncement">×</button>
       <div class="announcement-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></div>
-      <div class="announcement-kicker">系统公告 · {{ timeText(announcement.created_at) }}</div>
+      <div class="announcement-kicker">系统公告 · {{ timeText(announcement.created_at) }}<span v-if="announcementUnreadCount > 1" class="ann-more">还有 {{ announcementUnreadCount - 1 }} 条未读公告</span></div>
       <h2>{{ announcement.title }}</h2>
       <div class="announcement-body">{{ announcement.body }}</div>
+      <div class="announcement-gallery" v-if="(announcement.images || []).length">
+        <div class="ann-img" v-for="(img, i) in announcement.images" :key="img"><img :src="'/media/' + img" alt="" @click="lightboxUrl = '/media/' + img"></div>
+      </div>
       <div class="announcement-foot"><button type="button" class="btn primary" @click="dismissAnnouncement">我知道了</button></div>
     </div>
   </div>
@@ -1888,7 +1895,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261208z45"></script>
+<script src="/app.js?v=20261208z46"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

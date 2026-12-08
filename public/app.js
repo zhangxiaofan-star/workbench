@@ -257,9 +257,12 @@ const app = createApp({
       backupStatus: null,
       backupPoll: null,
       announcement: null,
+      announcementQueue: [],
       announcementOpen: false,
       announcementSaving: false,
       announcementForm: { title: '', body: '' },
+      announcementImages: [],
+      announcementUploading: false,
       gogsUsers: [],
       gogsUserBusy: false,
       gogsUserMsg: '',
@@ -333,6 +336,9 @@ const app = createApp({
         feedback: this.counts.feedback || 0,
         done: this.counts.done || 0,
       };
+    },
+    announcementUnreadCount() {
+      return this._announcementUnread || 0;
     },
     mentionCandidates() {
       if (!this.mentionOpen) return [];
@@ -1325,6 +1331,12 @@ const app = createApp({
         });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
+        es.addEventListener('message', (ev) => {
+          try {
+            const d = JSON.parse(ev.data || '{}');
+            if (d && d.category === 'announcement') this.loadAnnouncement();
+          } catch {}
+        });
         es.addEventListener('names', async () => {
           try {
             const res = await this.api('/api/display-names');
@@ -1858,19 +1870,49 @@ const app = createApp({
     },
     async loadAnnouncement() {
       try {
-        const a = await this.api('/api/announcement');
-        this.announcement = a || null;
-        if (a && a.message_id && !a.read) this.announcementOpen = true;
+        const res = await this.api('/api/announcement');
+        const items = (res && res.items) || [];
+        // 多公告堆叠：全部 active 公告入队；把第一条（最早的未读）弹出来，确认后自动弹下一条
+        const unread = items.filter((a) => a.message_id && !a.read);
+        this._announcementUnread = unread.length;
+        this.announcement = unread.length ? unread[0] : (items.length ? items[items.length - 1] : null);
+        if (unread.length) this.announcementOpen = true;
       } catch {}
     },
     async dismissAnnouncement() {
       this.announcementOpen = false;
       const a = this.announcement;
-      if (!a || !a.message_id || a.read) return;
-      a.read = true;
-      try { await this.api('/api/messages/' + a.message_id + '/read', { method: 'POST' }); } catch { a.read = false; }
-      await this.refreshMessageCounts();
+      if (a && a.message_id && !a.read) {
+        a.read = true;
+        try { await this.api('/api/messages/' + a.message_id + '/read', { method: 'POST' }); } catch { a.read = false; }
+        await this.refreshMessageCounts();
+      }
+      // 队列里还有未读 → 弹下一条
+      const res = await this.api('/api/announcement').catch(() => null);
+      const next = ((res && res.items) || []).find((x) => x.message_id && !x.read);
+      if (next) {
+        this.announcement = next;
+        this.announcementOpen = true;
+      }
     },
+    async uploadAnnouncementImage(file) {
+      if (!file) return;
+      if (!file.type.startsWith('image/')) { this.toastMsg('只支持图片文件', true); return; }
+      if (file.size > 8 * 1024 * 1024) { this.toastMsg('图片不能超过 8MB', true); return; }
+      if (this.announcementImages.length >= 6) { this.toastMsg('最多 6 张图', true); return; }
+      this.announcementUploading = true;
+      try {
+        const res = await fetch('/api/admin/announcements/images?name=' + encodeURIComponent(file.name), {
+          method: 'PUT', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, credentials: 'same-origin',
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '上传失败');
+        const j = await res.json();
+        this.announcementImages.push(j);
+        this.toastMsg('图片已添加');
+      } catch (e) { this.toastMsg(e.message, true); }
+      finally { this.announcementUploading = false; }
+    },
+    removeAnnouncementImage(i) { this.announcementImages.splice(i, 1); },
     async publishAnnouncement() {
       const title = String(this.announcementForm.title || '').trim();
       const body = String(this.announcementForm.body || '').trim();
@@ -1879,11 +1921,12 @@ const app = createApp({
       try {
         const a = await this.api('/api/admin/announcements', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, body }),
+          body: JSON.stringify({ title, body, images: this.announcementImages.map((x) => x.path) }),
         });
         this.announcement = a;
         this.announcementOpen = true;
         this.announcementForm = { title: '', body: '' };
+        this.announcementImages = [];
         this.toastMsg('公告已发布，所有在线用户会立即收到');
         this.refreshAudit();
       } catch (e) {
