@@ -1299,3 +1299,12 @@ html.light .dropoverlay b{color:#075985}
 html.light .dropoverlay span{color:#5c788d}
 .updtime{font-size:10.5px;color:var(--ink3)}
 html.light .updtime{color:#5b788f}
+
+
+/* ---------- 「提醒」消息分类（notice） ---------- */
+.mc-dot-notice{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.10)}
+.notif-st.st-notice{color:#b45309;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.30)}
+html.light .notif-st.st-notice{color:#a16207;background:#fefce8;border-color:#fde68a}
+.appico-notice{background:radial-gradient(circle at 35% 28%,#fff8e6,#fbbf24 40%,#b45309 82%)}
+.nb-kind-notice{color:#fcd34d;background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.18)}
+html.light .nb-kind-notice{color:#a16207;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.22)}

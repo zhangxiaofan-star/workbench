@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y46">
+<link rel="stylesheet" href="/custom.css?v=20261202y50">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -170,6 +170,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div class="nb-icon" :class="'nb-icon-'+b.message.category">
               <svg v-if="b.message.category==='file'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 7h6l2 2h8v10H4z"/><path d="M4 11h16"/></svg>
               <svg v-else-if="b.message.category==='announcement'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+              <svg v-else-if="b.message.category==='notice'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
               <svg v-else-if="b.message.category==='system'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c.7-3.4 3.5-5.4 7-5.4s6.3 2 7 5.4"/><path d="M19 5l1.4-1.4"/></svg>
               <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
             </div>
@@ -810,6 +811,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </div>
             <span v-if="(detail.assignee_total||0) > 1" class="flowprogress">负责人进度 {{ detail.assignee_done_count || 0 }}/{{ detail.assignee_total }}</span>
             <button v-if="canMarkMyPart(detail)" class="btn small ghost flowbtn" :class="{done: !!myDoneAt(detail)}" @click="toggleMyDone">{{ myDoneAt(detail) ? '✓ 已完成，撤销' : '我已处理完' }}</button>
+            <button v-if="canRemind(detail)" class="btn small ghost flowbtn" @click="remindAssignees" title="提醒协办人尽快完成">🔔 提醒协办</button>
             <button v-if="canSubmitFeedback(detail)" class="btn small primary flowbtn" @click="submitFeedback">工艺已反馈</button>
             <button v-if="canSubmitTesting(detail)" class="btn small ghost flowbtn" @click="submitTesting">提交测试</button>
             <template v-if="canVerify(detail)">
@@ -1671,7 +1673,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261207z26"></script>
+<script src="/app.js?v=20261208z27"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

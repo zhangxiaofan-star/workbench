@@ -2567,6 +2567,38 @@ app.post('/api/tickets/:id/assignee-done', (req, res) => {
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id)));
 });
 
+// 主负责人提醒协办人尽快完成（独立「提醒」消息分类，5 分钟内防重复）
+app.post('/api/tickets/:id/remind', (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: '工单不存在' });
+  if (!canRead(row.project_id, req.user)) return deny(res);
+  if (!isAdminReq(req) && !projectActive(row.project_id)) return deny(res, '项目已停用');
+  const isPrimary = !!row.assignee && row.assignee === req.user;
+  if (!isPrimary && !isAdminReq(req)) return res.status(403).json({ error: '只有主负责人可以提醒协办人' });
+  const others = ticketAssigneeList(row).filter((u) => u && u !== row.assignee);
+  if (!others.length) return res.status(400).json({ error: '这张工单没有其他协办人' });
+  const last = db.prepare("SELECT created_at FROM messages WHERE ticket_id = ? AND type = 'remind' AND actor = ? ORDER BY id DESC LIMIT 1").get(id, req.user);
+  if (last && Date.now() - new Date(last.created_at).getTime() < 5 * 60 * 1000) {
+    return res.status(429).json({ error: '刚刚提醒过，请 5 分钟后再试' });
+  }
+  const now = nowIso();
+  const path = ticketPath(row);
+  const title = '工单提醒 · #T-' + String(id).padStart(3, '0');
+  const body = displayNameFor(req.user) + ' 提醒你尽快完成「' + (path || '这张工单') + '」';
+  for (const u of others) {
+    const r = insertMessage({
+      username: u, category: 'notice', actor: req.user, type: 'remind',
+      title, body, target_type: 'ticket', target_id: String(id),
+      path, project_id: row.project_id, ticket_id: id, created_at: now,
+    });
+    const msg = messageById(Number(r.lastInsertRowid), u);
+    pushUserEvent(u, 'message', { category: 'notice', message: msg || null });
+  }
+  auditLog(req, 'ticket.remind', { projectId: row.project_id, filePath: '#' + id, detail: '提醒协办：' + others.join('、') });
+  res.json({ ok: true, reminded: others });
+});
+
 app.patch('/api/tickets/:id/assignee', (req, res) => {
   const id = Number(req.params.id);
   const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
@@ -2759,7 +2791,7 @@ app.post('/api/admin/announcements', (req, res) => {
   res.json(announcementView(req.user, announcement));
 });
 
-const MESSAGE_CATEGORIES = new Set(['ticket', 'file', 'announcement', 'system']);
+const MESSAGE_CATEGORIES = new Set(['ticket', 'file', 'announcement', 'system', 'notice']);
 function messageCountsFor(username) {
   const counts = { ticket: { total: 0, unread: 0 }, file: { total: 0, unread: 0 }, announcement: { total: 0, unread: 0 }, system: { total: 0, unread: 0 } };
   const rows = db.prepare('SELECT category, COUNT(*) AS total, SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread FROM messages WHERE username = ? GROUP BY category').all(username);

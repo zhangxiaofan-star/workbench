@@ -373,6 +373,7 @@ const app = createApp({
         { key: 'unread', label: '未读', count: this.messageUnread || 0 },
         { key: 'all', label: '全部', count: c.all?.total || 0 },
         { key: 'ticket', label: '工单', count: c.ticket?.total || 0 },
+        { key: 'notice', label: '提醒', count: c.notice?.total || 0 },
         { key: 'file', label: '文件柜', count: c.file?.total || 0 },
         { key: 'announcement', label: '公告', count: c.announcement?.total || 0 },
         { key: 'system', label: '系统', count: c.system?.total || 0 },
@@ -1112,7 +1113,7 @@ const app = createApp({
       return !n.path || (!!reqPath && n.path === reqPath);
     },
     messageCategoryLabel(category) {
-      return { ticket: '工单', file: '文件柜', announcement: '公告', system: '系统' }[category] || '消息';
+      return { ticket: '工单', file: '文件柜', announcement: '公告', system: '系统', notice: '提醒' }[category] || '消息';
     },
     connectNotificationStream() {
       if (this.notifSource || !this.user || typeof EventSource === 'undefined') return;
@@ -3139,6 +3140,21 @@ const app = createApp({
       } catch (e) {
         this.toastMsg(e.message, true);
       }
+    },
+    // 主负责人可提醒协办人（有待处理的协办人才显示）
+    canRemind(t) {
+      if (!t || !t.assignee || t.assignee !== this.user) return false;
+      if (!String(t.status || '').startsWith('rework')) return false;
+      return (Array.isArray(t.assignees) ? t.assignees : []).some((u) => u && u !== t.assignee);
+    },
+    async remindAssignees() {
+      const t = this.detail || this.ticketDrawer;
+      if (!t) return;
+      try {
+        const res = await this.api('/api/tickets/' + t.id + '/remind', { method: 'POST' });
+        const names = (res.reminded || []).map((u) => this.dn(u)).join('、');
+        this.toastMsg('已提醒 ' + (names || '协办人') + ' 尽快完成');
+      } catch (e) { this.toastMsg(e.message, true); }
     },
     async changeStatus(t, status, note = '') {
       if (!t || status === t.status) return;
