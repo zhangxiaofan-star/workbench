@@ -2258,9 +2258,16 @@ const app = createApp({
             const top = segs.length > 1 ? segs[0] : rel;
             tops.set(top, segs.length > 1);
           }
-          for (const [name] of tops) {
-            try { await this.saveFileNote(joinBase(name), name); } catch {}
-          }
+          const topList = [...tops.keys()];
+          try {
+            if (topList.length === 1) {
+              await this.saveFileNote(joinBase(topList[0]), topList[0]);
+            } else {
+              // 多个顶层项目 → 聚合成一条，避免一次拖拽刷出十几条消息
+              const desc = '拖拽上传 ' + this.folderUpload.done + ' 个文件：' + topList.slice(0, 5).join('、') + (topList.length > 5 ? ' 等' : '');
+              await this.saveFileNote(joinBase(topList[0]), desc, { count: this.folderUpload.done, names: topList.slice(0, 5) });
+            }
+          } catch {}
         }
         await this.loadFiles();
         if (failures.length) this.toastMsg('上传完成：成功 ' + this.folderUpload.done + ' 个，失败 ' + failures.length + ' 个；' + failures[0], true);
@@ -3645,10 +3652,12 @@ const app = createApp({
       if (value === null) return null;
       return String(value).trim() || defaultText;
     },
-    async saveFileNote(rel, description) {
+    async saveFileNote(rel, description, batch = null) {
+      const payload = { path: rel, description };
+      if (batch && batch.count > 1) { payload.batch_count = batch.count; payload.batch_names = batch.names || []; }
       return this.api('/api/files/note', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: rel, description }),
+        body: JSON.stringify(payload),
       });
     },
     async uploadCabinet(e) {

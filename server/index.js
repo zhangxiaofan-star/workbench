@@ -1352,6 +1352,13 @@ function notificationView(row) {
   };
 }
 
+// 文件柜通知收件人：只有拥有文件柜访问权限的用户 + 管理员（避免把文件名/路径发给无权用户）
+function fileNotifyRecipients() {
+  const rows = db.prepare('SELECT username FROM file_permissions WHERE file_access = 1').all();
+  const names = new Set(rows.map((r) => String(r.username || '').trim()).filter(Boolean));
+  names.add(ADMIN_USER);
+  return [...names];
+}
 function knownUsernames() {
   const rows = db.prepare(`
     SELECT username FROM file_permissions
@@ -3440,8 +3447,11 @@ app.post('/api/files/note', (req, res) => {
   db.prepare('INSERT INTO file_descriptions (path, description, uploader, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET description = excluded.description, uploader = excluded.uploader, updated_at = excluded.updated_at')
     .run(rel, description, req.user, now);
   const isDir = st.isDirectory();
-  const title = displayNameFor(req.user) + ' 上传了' + (isDir ? '文件夹' : '文件') + '「' + path.basename(target) + '」';
-  for (const username of knownUsernames()) {
+  const batchCount = Math.max(0, Number(req.body?.batch_count) || 0);
+  const title = batchCount > 1
+    ? displayNameFor(req.user) + ' 上传了 ' + batchCount + ' 个文件'
+    : displayNameFor(req.user) + ' 上传了' + (isDir ? '文件夹' : '文件') + '「' + path.basename(target) + '」';
+  for (const username of fileNotifyRecipients()) {
     const r = insertMessage({
       username, category: 'file', actor: req.user, title, body: description,
       target_type: isDir ? 'folder' : 'file', target_id: rel, path: rel, is_dir: isDir,
