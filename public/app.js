@@ -83,11 +83,6 @@ const app = createApp({
       lastViewedId: null,   // 本会话刚刚查看过的工单（sessionStorage 持久化，随标签页关闭清除）
       detailFrom: 'tickets', // 详情来源：tickets = 工单列表；todos = 个人主页待办
       ticketDrawer: null,
-      ticketViewMode: (() => { try { return localStorage.getItem('wb_ticket_view') || 'table'; } catch { return 'table'; } })(),
-      kanbanTickets: [],
-      kanbanLoading: false,
-      kbOver: '',
-      kbDragId: null,
       drawerImage: '',
       detail: null,
       detailNavActive: 'detail-overview',
@@ -196,6 +191,18 @@ const app = createApp({
       notifInitialized: false,
       notifPoll: null,
       notifSource: null,
+      notifCats: [
+        { key: 'ticket', label: '工单' },
+        { key: 'notice', label: '提醒' },
+        { key: 'file', label: '文件柜' },
+        { key: 'system', label: '系统' },
+      ],
+      desktopNotifCats: (() => {
+        try {
+          const v = JSON.parse(localStorage.getItem('wb_desktop_ncats') || 'null');
+          return Array.isArray(v) ? v : ['ticket', 'notice', 'file', 'system'];
+        } catch { return ['ticket', 'notice', 'file', 'system']; }
+      })(),
       desktopNotif: (() => {
         // 默认开启：未做过选择且浏览器已授权 → 直接启用；明确点过「关」才保持关闭
         try {
@@ -267,6 +274,10 @@ const app = createApp({
       auditPageSize: 50,
       auditTotal: 0,
       adminTab: 'projects',
+      summary: null,
+      summaryLoading: false,
+      adminSessions: [],
+      adminSessionsLoading: false,
       adminStats: null,
       adminStatsDays: 30,
       adminStatsLoading: false,
@@ -283,7 +294,7 @@ const app = createApp({
       return this.projects.find((p) => p.id === this.projectId) || null;
     },
     currentViewLabel() {
-      return { tickets: '工单', schedule: '项目日程', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心' }[this.view] || '研发工作台';
+      return { tickets: '工单', schedule: '项目日程', summary: '项目汇总', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心' }[this.view] || '研发工作台';
     },
     detailIssues() {
       return (this.detail?.issues || []).slice().sort((a, b) => {
@@ -305,15 +316,6 @@ const app = createApp({
     filteredTickets() {
       return this.tickets;
     },
-    kanbanColumns() {
-      const groups = [
-        { key: 'rework', label: '待修改', dot: '#ef4444', match: (s) => String(s).startsWith('rework') },
-        { key: 'testing', label: '待测试', dot: '#facc15', match: (s) => s === 'testing' },
-        { key: 'feedback', label: '工艺已反馈', dot: '#38bdf8', match: (s) => s === 'feedback' },
-        { key: 'done', label: '已完成', dot: '#34d399', match: (s) => s === 'done' },
-      ];
-      return groups.map((g) => ({ ...g, items: this.kanbanTickets.filter((t) => g.match(t.status)) }));
-    },
     stats() {
       return {
         total: this.counts.all || this.total,
@@ -322,6 +324,25 @@ const app = createApp({
         feedback: this.counts.feedback || 0,
         done: this.counts.done || 0,
       };
+    },
+    summaryDonut() {
+      if (!this.summary) return [];
+      const c = this.summary.statusCounts;
+      const total = Math.max(1, (c.rework || 0) + (c.testing || 0) + (c.feedback || 0) + (c.done || 0));
+      const C = 2 * Math.PI * 44;
+      const defs = [
+        { key: 'rework', label: '待修改', value: c.rework || 0, color: '#ef4444' },
+        { key: 'testing', label: '待测试', value: c.testing || 0, color: '#facc15' },
+        { key: 'feedback', label: '工艺已反馈', value: c.feedback || 0, color: '#38bdf8' },
+        { key: 'done', label: '已完成', value: c.done || 0, color: '#34d399' },
+      ];
+      let acc = 0;
+      return defs.map((d) => {
+        const len = (d.value / total) * C;
+        const seg = { ...d, dash: len + ' ' + (C - len), offset: -acc };
+        acc += len;
+        return seg;
+      });
     },
     pageCount() {
       return Math.max(1, Math.ceil(this.total / this.pageSize));
@@ -842,7 +863,6 @@ const app = createApp({
       this.filters = nextFilters;
     },
     async loadTickets() {
-      this.scheduleKanbanRefresh();
       if (this.ticketDrawer) this.closeTicketDrawer();
       if (!this.projectId) {
         this.tickets = [];
@@ -892,12 +912,13 @@ const app = createApp({
       if (selected.enabled === 0) { this.toastMsg('项目已停用', true); return; }
       this.expandOwner(this.ownerOfProject(selected));
       const staySchedule = this.view === 'schedule';
+      const staySummary = this.view === 'summary';
       if (this.scheduleDrawerOpen) this.closeScheduleDrawer();
       this.projectId = id;
       this.assignMembers = [];
       this.assignMembersProjectId = null;
       this.assigneeFilter = '';
-      this.view = staySchedule ? 'schedule' : 'tickets';
+      this.view = staySchedule ? 'schedule' : (staySummary ? 'summary' : 'tickets');
       this.expandedId = null;
       this.detail = null;
       this.templateId = null;
@@ -914,6 +935,8 @@ const app = createApp({
         this.filterOptions = {};
         await this.refreshScheduleMembers();
         await this.loadSchedule();
+      } else if (staySummary) {
+        await this.loadSummary();
       } else {
         await this.loadTickets();
       }
@@ -1163,6 +1186,10 @@ const app = createApp({
           try { data = JSON.parse(ev.data || '{}'); } catch {}
           this.applyBannerRead(data);
           this.scheduleNotifRefresh();
+        });
+        es.addEventListener('force-logout', async () => {
+          try { await this.logout(); } catch {}
+          this.toastMsg('你已被管理员强制下线', true);
         });
         es.addEventListener('todos', () => { this.loadTodos(true); });
         es.addEventListener('file-perms', async () => {
@@ -1414,6 +1441,7 @@ const app = createApp({
     showDesktopNotification(message) {
       try {
         if (!this.desktopNotif || !this.desktopNotifSupported) return;
+        if (Array.isArray(this.desktopNotifCats) && !this.desktopNotifCats.includes(message.category)) return;
         if (Notification.permission !== 'granted') return;
         if (!document.hidden && document.hasFocus()) return;
         const n = new Notification(this.msgText(message.title || '研发工作台', message.actor || ''), {
@@ -1426,6 +1454,21 @@ const app = createApp({
           this.openNotification(message);
         };
       } catch {}
+    },
+    notifCatOptions() {
+      return [
+        { key: 'ticket', label: '工单' },
+        { key: 'notice', label: '提醒' },
+        { key: 'file', label: '文件柜' },
+        { key: 'system', label: '系统' },
+      ];
+    },
+    toggleDesktopNotifCat(key) {
+      if (!this.desktopNotif) { this.toastMsg('请先开启桌面通知', true); return; }
+      const set = new Set(Array.isArray(this.desktopNotifCats) ? this.desktopNotifCats : []);
+      if (set.has(key)) set.delete(key); else set.add(key);
+      this.desktopNotifCats = [...set];
+      try { localStorage.setItem('wb_desktop_ncats', JSON.stringify(this.desktopNotifCats)); } catch {}
     },
     async toggleDesktopNotif() {
       if (!this.desktopNotifSupported) { this.toastMsg('当前浏览器不支持桌面通知', true); return; }
@@ -2985,63 +3028,33 @@ const app = createApp({
       if (this.searchTimer) clearTimeout(this.searchTimer);
       this.searchTimer = setTimeout(() => { this.page = 1; this.loadTickets(); }, 300);
     },
-    setTicketViewMode(mode) {
-      this.ticketViewMode = mode;
-      try { localStorage.setItem('wb_ticket_view', mode); } catch {}
-      if (mode === 'kanban') this.loadKanban();
+    async openSummary() {
+      if (this.ticketDrawer) this.closeTicketDrawer();
+      this.closeScheduleDrawer && this.closeScheduleDrawer();
+      this.view = 'summary';
+      this.notifOpen = false;
+      await this.loadSummary();
     },
-    kbThumb(t) {
-      const iss = this.latestIssue(t);
-      if (iss && iss.images && iss.images.length) return iss.images[0].url;
-      if (t.images && t.images.length) return t.images[0].url;
-      return '';
-    },
-    scheduleKanbanRefresh(delay = 250) {
-      if (this.ticketViewMode !== 'kanban') return;
-      clearTimeout(this._kbTimer);
-      this._kbTimer = setTimeout(() => { this._kbTimer = null; this.loadKanban(); }, delay);
-    },
-    async loadKanban() {
-      if (!this.projectId || !this.templateId) { this.kanbanTickets = []; return; }
-      this.kanbanLoading = true;
+    async loadSummary() {
+      if (!this.projectId) { this.summary = null; return; }
+      this.summaryLoading = true;
       try {
-        const params = new URLSearchParams({ status: 'all', pageSize: '100' });
-        params.set('template_id', String(this.templateId));
-        if (this.search.trim()) params.set('search', this.search.trim());
-        if (this.assigneeFilter) params.set('assignee', this.assigneeFilter);
-        for (const [k, v] of Object.entries(this.filters)) if (v !== '' && v != null) params.set('filter_' + k, String(v));
-        let page = 1, total = Infinity, out = [];
-        while (out.length < total && page <= 20) {
-          params.set('page', String(page));
-          const res = await this.api('/api/projects/' + this.projectId + '/tickets?' + params);
-          const items = Array.isArray(res) ? res : (res.items || []);
-          total = Array.isArray(res) ? items.length : (res.total || items.length);
-          out = out.concat(items);
-          if (!items.length) break;
-          page += 1;
-        }
-        this.kanbanTickets = out;
-      } catch (e) {
-        this.toastMsg(e.message, true);
-      } finally {
-        this.kanbanLoading = false;
-      }
+        this.summary = await this.api('/api/projects/' + this.projectId + '/stats?days=30');
+      } catch (e) { this.toastMsg(e.message, true); }
+      finally { this.summaryLoading = false; }
     },
-    kbDragStart(t, e) {
-      this.kbDragId = t.id;
-      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)); } catch {}
+    trendY(v) {
+      const max = Math.max(1, ...(this.summary ? this.summary.trend.map((m) => Math.max(m.created, m.done)) : [1]));
+      return 100 - (v / max) * 85;
     },
-    kbDragEnd() { this.kbDragId = null; this.kbOver = ''; },
-    kbLeave(key) { if (this.kbOver === key) this.kbOver = ''; },
-    async kbDrop(colKey) {
-      this.kbOver = '';
-      const t = this.kanbanTickets.find((x) => x.id === this.kbDragId);
-      this.kbDragId = null;
-      if (!t) return;
-      const target = colKey === 'rework' ? 'rework_2' : colKey;
-      if (String(t.status) === target || (colKey === 'rework' && String(t.status).startsWith('rework'))) return;
-      await this.changeStatus(t, target);
-      await this.loadKanban();
+    trendPoints(key) {
+      if (!this.summary) return '';
+      return this.summary.trend.map((m, i) => (8 + i * (304 / 5)) + ',' + this.trendY(m[key]).toFixed(1)).join(' ');
+    },
+    hbarWidth(a) {
+      if (!this.summary) return '0%';
+      const max = Math.max(1, ...this.summary.byAssignee.map((x) => x.open + x.done));
+      return Math.round(((a.open + a.done) / max) * 100) + '%';
     },
     setStatusTab(k) {
       this.statusTab = k;
@@ -4101,6 +4114,26 @@ const app = createApp({
         this.adminStats = await this.api('/api/admin/stats?days=' + this.adminStatsDays);
       } catch (e) { this.toastMsg(e.message, true); }
       finally { this.adminStatsLoading = false; }
+    },
+    async loadSessions() {
+      if (!this.profile?.is_admin) return;
+      this.adminSessionsLoading = true;
+      try {
+        const res = await this.api('/api/admin/sessions');
+        this.adminSessions = res.items || [];
+      } catch (e) { this.toastMsg(e.message, true); }
+      finally { this.adminSessionsLoading = false; }
+    },
+    async revokeSession(s) {
+      if (!s || s.current) return;
+      if (!(await this.confirmDialog('强制下线', '让「' + this.dn(s.username) + '」的这个登录会话立即失效？', { danger: true, okText: '强制下线' }))) return;
+      try {
+        await this.api('/api/admin/sessions/revoke', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }),
+        });
+        await this.loadSessions();
+        this.toastMsg('已强制下线 ' + this.dn(s.username));
+      } catch (e) { this.toastMsg(e.message, true); }
     },
     async loadAuditLogs(resetPage = false) {
       if (resetPage) this.auditPage = 1;

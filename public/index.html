@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y52">
+<link rel="stylesheet" href="/custom.css?v=20261202y55">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -92,7 +92,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <svg class="b-chev" :class="{open:!isOwnerCollapsed(g.owner)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
           </button>
           <div v-show="!isOwnerCollapsed(g.owner)" class="b-groupitems" data-lqtabs data-lqtabs-v data-lqtabs-sel=".b-pill">
-            <button type="button" v-for="p in g.projects" :key="p.id" class="b-pill" :class="{on: (view==='tickets' || view==='schedule') && p.id===projectId}" @click="selectProject(p.id)">
+            <button type="button" v-for="p in g.projects" :key="p.id" class="b-pill" :class="{on: (view==='tickets' || view==='schedule' || view==='summary') && p.id===projectId}" @click="selectProject(p.id)">
               <span class="b-dot"></span><span class="b-pname">{{ p.name }}</span>
             </button>
           </div>
@@ -111,7 +111,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
     <div class="main">
       <div class="topbar glass">
-        <div v-if="view==='tickets' || view==='schedule'" class="topcontext topcontext-project">
+        <div v-if="view==='tickets' || view==='schedule' || view==='summary'" class="topcontext topcontext-project">
           <div class="tc-project">
             <div class="tc-project-line">
               <b>{{ currentProject?.name || '未选择项目' }}</b>
@@ -119,16 +119,18 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <div class="projecttabs" data-lqtabs data-lqtabs-sel="button">
                 <button type="button" :class="{on: view==='tickets'}" @click="switchProjectView('tickets')">工单</button>
                 <button type="button" :class="{on: view==='schedule'}" @click="switchProjectView('schedule')">日程</button>
+                <button type="button" :class="{on: view==='summary'}" @click="openSummary()">汇总</button>
               </div>
             </div>
             <div class="tc-project-sub" v-if="view==='tickets'">Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 一次展示一种工单模板</div>
+            <div class="tc-project-sub" v-else-if="view==='summary'">Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 项目汇总 · 处理周期 / 返修率 / 趋势</div>
             <div class="tc-project-sub" v-else>Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 项目日程 · 按人员查看本周、下周与后续计划</div>
           </div>
         </div>
         <div v-else class="topcontext"><span class="tc-app">研发工作台</span><span class="tc-slash">/</span><b>{{ currentViewLabel }}</b><span class="tc-live"><i></i>Gogs 已连接</span></div>
         <div class="topbar-right">
-          <div v-if="view==='tickets' || view==='schedule'" class="topactions">
-            <button type="button" class="btn small ghost" @click="view==='schedule' ? reloadSchedule() : reloadTickets()">刷新</button>
+          <div v-if="view==='tickets' || view==='schedule' || view==='summary'" class="topactions">
+            <button type="button" class="btn small ghost" @click="view==='schedule' ? reloadSchedule() : (view==='summary' ? loadSummary() : reloadTickets())">刷新</button>
             <button v-if="view==='tickets' && canWriteProject" type="button" class="btn small primary" @click="openUpload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V7"/><path d="M7 12l5-5 5 5"/><path d="M4 20h16"/></svg>上传任务</button>
             <button v-if="view==='schedule' && scheduleWriteAllowed" type="button" class="btn small primary" @click="scheduleOpenCreate()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>新建任务</button>
           </div>
@@ -215,11 +217,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <div class="ticketbar-sep"></div>
               <div class="tabs" data-lqtabs data-lqtabs-sel=".tab"><div v-for="tab in statusTabs" :key="tab.key" class="tab" :class="{on: statusTab===tab.key}" @click="setStatusTab(tab.key)">{{ tab.label }}<span class="tabcount">{{ tabCount(tab.key) }}</span></div></div>
               <div class="grow"></div>
-              <div class="ticketviewseg" data-lqtabs data-lqtabs-sel=".tvseg-btn">
-                <button type="button" class="tvseg-btn" :class="{on:ticketViewMode==='table'}" @click="setTicketViewMode('table')">表格</button>
-                <button type="button" class="tvseg-btn" :class="{on:ticketViewMode==='kanban'}" @click="setTicketViewMode('kanban')">看板</button>
-              </div>
-              <button v-if="ticketViewMode==='table'" class="linkbtn" @click="openColumnSettings">列设置</button>
+              <button class="linkbtn" @click="openColumnSettings">列设置</button>
               <button v-if="canManageTemplates" class="linkbtn" @click="openTemplates">管理模板</button>
             </div>
             <div class="querybar">
@@ -253,7 +251,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
               <span class="qcount">{{ total }} 条</span>
             </div>
-            <div class="tablewrap" v-show="ticketViewMode==='table'">
+            <div class="tablewrap">
               <table class="ticket-table" :style="{ minWidth: (ticketFields.length * 130 + 640) + 'px' }">
                 <thead><tr>
                   <th v-for="col in tableColumns" :key="col.id" :class="{sortable:col.sortable, draggable:col.kind!=='actions', dragging:dragColId===col.id, dragover:dragOverColId===col.id}" :style="col.style" :draggable="col.kind!=='actions'" @click="onHeaderClick(col)" @dragstart="startColumnDrag(col,$event)" @dragover.prevent="overColumn(col)" @dragleave="leaveColumn(col)" @drop.prevent="dropColumn(col)" @dragend="endColumnDrag" :title="col.kind!=='actions' ? '拖动可调整列顺序（所有成员共享）' : ''">
@@ -304,48 +302,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </tbody>
               </table>
             </div>
-            <div class="kanban-wrap" v-show="ticketViewMode==='kanban'">
-              <div v-if="kanbanLoading" class="kb-loading">正在加载看板…</div>
-              <div v-else class="kanban">
-                <section class="kb-col" v-for="col in kanbanColumns" :key="col.key"
-                         :class="{over: kbOver===col.key}"
-                         @dragover.prevent="kbOver=col.key" @dragleave="kbLeave(col.key)" @drop.prevent="kbDrop(col.key)">
-                  <header class="kb-head">
-                    <span class="kb-dot" :style="{background:col.dot}"></span>
-                    <b>{{ col.label }}</b>
-                    <em>{{ col.items.length }}</em>
-                  </header>
-                  <div class="kb-body">
-                    <article class="kb-card" v-for="t in col.items" :key="t.id" draggable="true"
-                             @dragstart="kbDragStart(t,$event)" @dragend="kbDragEnd" @click="openDetail(t)">
-                      <div class="kb-cardtop">
-                        <img v-if="kbThumb(t)" class="kb-thumb" :src="kbThumb(t)" alt="">
-                        <span v-else class="kb-thumb kb-thumb-empty"></span>
-                        <div class="kb-titlewrap">
-                          <div class="kb-title">{{ ticketSummary(t) || ('#T-' + t.id) }}</div>
-                          <div class="kb-sub">{{ t.template_name }} · #T-{{ t.id }}</div>
-                        </div>
-                      </div>
-                      <div class="kb-meta">
-                        <span class="kb-status" :style="statusStyle(t.status)">{{ statusMeta(t.status).label }}</span>
-                        <span class="kb-people">
-                          <span class="kb-av">{{ assigneeInitial(t.assignee) }}</span>
-                          <span>{{ dn(t.assignee) || '未指派' }}</span>
-                          <small v-if="assigneeList(t).length > 1">+{{ assigneeList(t).length - 1 }}</small>
-                          <span v-if="t.assignee_done_count" class="kb-done">{{ t.assignee_done_count }}/{{ assigneeList(t).length }} 已处理</span>
-                        </span>
-                      </div>
-                      <div class="kb-foot">
-                        <span>{{ dn(t.proposer) || '-' }} 提出</span>
-                        <span>{{ (t.last_tested_at || t.created_at || '').slice(0, 10) }}</span>
-                      </div>
-                    </article>
-                    <div v-if="!col.items.length" class="kb-empty">拖到这里</div>
-                  </div>
-                </section>
-              </div>
-            </div>
-            <div class="pager" v-show="ticketViewMode==='table'">
+            <div class="pager">
               <span>共 {{ total }} 条 · 第 {{ page }} / {{ pageCount }} 页</span>
               <div class="pages">
                 <button class="pno" :disabled="page<=1" @click="changePage(-1)">‹</button>
@@ -355,6 +312,56 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
             </div>
           </div>
+        </section>
+
+        <section v-if="view==='summary'" class="screen on summary-screen">
+          <div class="stats sched-stats" v-if="summary">
+            <div class="stat glass"><div class="ring"></div><div class="k">进行中</div><div class="v">{{ summary.statusCounts.rework + summary.statusCounts.testing + summary.statusCounts.feedback }}</div><div class="d">待修改 {{ summary.statusCounts.rework }} · 待测试 {{ summary.statusCounts.testing }} · 已反馈 {{ summary.statusCounts.feedback }}</div></div>
+            <div class="stat glass"><div class="ring"></div><div class="k">窗口完成</div><div class="v">{{ summary.cycle.count }}</div><div class="d">近 {{ summary.days }} 天</div></div>
+            <div class="stat glass"><div class="ring"></div><div class="k">平均周期</div><div class="v">{{ summary.cycle.avgHours }}<span style="font-size:12px">h</span></div><div class="d">P50 {{ summary.cycle.p50 }}h · P90 {{ summary.cycle.p90 }}h</div></div>
+            <div class="stat glass"><div class="ring"></div><div class="k">返修率</div><div class="v">{{ summary.rework.rate }}<span style="font-size:12px">%</span></div><div class="d">{{ summary.rework.reworkDone }} / {{ summary.rework.doneCount }} 被退回</div></div>
+          </div>
+          <div class="summary-grid" v-if="summary">
+            <div class="panel glass"><div class="block">
+              <div class="shead"><h3>状态分布</h3><span class="hint">全部 {{ summary.total }} 张</span></div>
+              <div class="donutwrap">
+                <svg viewBox="0 0 120 120" class="donut">
+                  <circle cx="60" cy="60" r="44" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="14"/>
+                  <circle v-for="seg in summaryDonut" :key="seg.key" cx="60" cy="60" r="44" fill="none"
+                          :stroke="seg.color" stroke-width="14" :stroke-dasharray="seg.dash" :stroke-dashoffset="seg.offset"
+                          transform="rotate(-90 60 60)"/>
+                </svg>
+                <div class="donutlegend">
+                  <span v-for="seg in summaryDonut" :key="seg.key"><i :style="{background:seg.color}"></i>{{ seg.label }} <b>{{ seg.value }}</b></span>
+                </div>
+              </div>
+            </div></div>
+            <div class="panel glass"><div class="block">
+              <div class="shead"><h3>近 6 个月 创建 / 完成</h3><span class="hint"><i style="background:#38bdf8"></i>创建 <i style="background:#34d399"></i>完成</span></div>
+              <svg viewBox="0 0 320 140" class="trendsvg" preserveAspectRatio="none">
+                <line v-for="n in 4" :key="n" x1="8" :y1="10 + (n-1)*30" x2="312" :y2="10 + (n-1)*30" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
+                <polyline :points="trendPoints('created')" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+                <polyline :points="trendPoints('done')" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+                <g v-for="(v,i) in summary.trend" :key="v.key">
+                  <circle :cx="8 + i*(304/5)" :cy="trendY(v.created)" r="3" fill="#38bdf8"/>
+                  <circle :cx="8 + i*(304/5)" :cy="trendY(v.done)" r="3" fill="#34d399"/>
+                  <text :x="8 + i*(304/5)" y="134" text-anchor="middle" class="trendlabel">{{ v.key.slice(5) }}月</text>
+                  <text v-if="v.created" :x="8 + i*(304/5)" :y="trendY(v.created) - 6" text-anchor="middle" class="trendval">{{ v.created }}</text>
+                  <text v-if="v.done" :x="8 + i*(304/5)" :y="trendY(v.done) + 12" text-anchor="middle" class="trendval done">{{ v.done }}</text>
+                </g>
+              </svg>
+            </div></div>
+            <div class="panel glass"><div class="block">
+              <div class="shead"><h3>按负责人</h3><span class="hint">进行中 / 已完成</span></div>
+              <div class="hbar" v-for="a in summary.byAssignee" :key="a.username">
+                <span class="hb-name">{{ dn(a.username) }}</span>
+                <div class="hb-track"><i :style="{width: hbarWidth(a)}"></i></div>
+                <span class="hb-val">{{ a.open }} / {{ a.done }}</span>
+              </div>
+              <div v-if="!summary.byAssignee.length" class="empty" style="padding:14px 0">暂无数据</div>
+            </div></div>
+          </div>
+          <div v-else class="panel glass" style="padding:40px;text-align:center;color:var(--ink3);font-size:12px">{{ summaryLoading ? '正在统计…' : '暂无数据' }}</div>
         </section>
 
         <section v-if="view==='schedule'" class="screen on schedule-screen">
@@ -987,6 +994,19 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </div>
             <div class="panel glass" v-show="profileTab==='account'">
               <div class="block">
+                <div class="permheadline">
+                  <div><h3>通知偏好</h3><div class="desc">桌面系统通知只在标签页处于后台时弹出；横幅提示不受此设置影响。</div></div>
+                  <div class="permheadright"><button class="btn small ghost" @click="toggleDesktopNotif">{{ desktopNotif ? '关闭桌面通知' : '开启桌面通知' }}</button></div>
+                </div>
+                <div class="notifcatrow">
+                  <button v-for="c in notifCats" :key="c.key" type="button" class="notifcat"
+                          :class="{on: desktopNotifCats.includes(c.key), dim: !desktopNotif}"
+                          @click="toggleDesktopNotifCat(c.key)">{{ c.label }}</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel glass" v-show="profileTab==='account'">
+              <div class="block">
                 <h3>修改密码</h3><div class="desc">修改的是 Gogs 账号密码，改完请用新密码重新登录</div>
                 <div class="field"><label>旧密码</label><input type="password" v-model="passwordForm.old" autocomplete="current-password"></div>
                 <div class="field"><label>新密码</label><input type="password" v-model="passwordForm.new" autocomplete="new-password"></div>
@@ -1155,7 +1175,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <button type="button" class="admin-tab" :class="{on:adminTab==='projects'}" @click="adminTab='projects'">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h6l2 2h10v10H3z"/></svg>项目<span class="admin-tab-n">{{ projects.length }}</span>
             </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='users'}" @click="adminTab='users'">
+            <button type="button" class="admin-tab" :class="{on:adminTab==='users'}" @click="adminTab='users'; loadSessions()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>用户<span class="admin-tab-n">{{ gogsUsers.length }}</span>
             </button>
             <button type="button" class="admin-tab" :class="{on:adminTab==='projectPerms'}" @click="adminTab='projectPerms'">
@@ -1222,6 +1242,21 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </div></div>
                 <div class="panel glass"><div class="block"><h3>说明</h3><div class="desc">Gogs 是唯一账号源。这里修改的密码、禁用状态、管理员身份都会直接作用到 Gogs；工作台不再维护第二套用户体系。</div></div></div>
               </div>
+              <div class="panel glass" style="grid-column:1/-1"><div class="block">
+                <div class="permheadline">
+                  <div><h3>在线会话</h3><div class="desc">最近 200 条登录会话；强制下线后对方下一次请求即失效，正在打开的页面会收到实时通知并回到登录页。</div></div>
+                  <div class="permheadright"><span class="membercount">{{ adminSessions.length }} 个</span><button class="btn small ghost" :disabled="adminSessionsLoading" @click="loadSessions">{{ adminSessionsLoading ? '读取中…' : '刷新' }}</button></div>
+                </div>
+                <table class="minitable stattable"><thead><tr><th>用户</th><th>登录时间</th><th>身份</th><th></th></tr></thead><tbody>
+                  <tr v-for="s in adminSessions" :key="s.token">
+                    <td><b>{{ dn(s.username) }}</b> <span class="muted mono" style="font-size:9px">{{ s.masked }}</span></td>
+                    <td>{{ timeText(s.created_at) }}</td>
+                    <td><span v-if="s.gogs_admin" class="rolebadge">管理员</span><span v-if="s.current" class="rolebadge" style="color:#7dd3fc">当前会话</span></td>
+                    <td style="text-align:right"><button class="linkbtn" :disabled="s.current" @click="revokeSession(s)">{{ s.current ? '—' : '强制下线' }}</button></td>
+                  </tr>
+                  <tr v-if="!adminSessions.length"><td colspan="4" class="muted" style="font-size:10.5px">暂无会话记录</td></tr>
+                </tbody></table>
+              </div></div>
             </div>
 
             <div v-show="adminTab==='projectPerms'" class="admin-section admin-grid">
@@ -1767,7 +1802,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261208z33"></script>
+<script src="/app.js?v=20261208z38"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

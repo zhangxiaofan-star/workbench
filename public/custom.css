@@ -1385,3 +1385,42 @@ html.light .stattable td{border-bottom-color:rgba(15,40,60,.05);color:#33526a}
 .trendcol small{font-size:9px;color:var(--ink3)}
 .trendcol em{font-style:normal;font-size:8.5px;color:var(--ink3);opacity:.85}
 html.light .trendcol small,html.light .trendcol em{color:#6b8299}
+
+
+/* ---------- 通知偏好（个人主页） ---------- */
+.notifcatrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.notifcat{height:28px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:var(--ink3);font:inherit;font-size:11px;font-weight:650;cursor:pointer;transition:all .16s}
+.notifcat.on{color:#06364a;background:linear-gradient(180deg,#9be8ff,#38bdf8);border-color:transparent;box-shadow:0 4px 12px rgba(56,189,248,.28)}
+.notifcat.dim{opacity:.5}
+html.light .notifcat{background:#eef4f9;border-color:rgba(15,40,60,.10);color:#4a6b84}
+html.light .notifcat.on{color:#fff;background:linear-gradient(180deg,#38bdf8,#0284c7);border-color:transparent}
+
+
+/* ================= 项目汇总看板 ================= */
+.summary-screen{display:flex;flex-direction:column;gap:12px;padding:2px 2px 12px;overflow:auto}
+.summary-screen .stats{margin-bottom:2px}
+.summary-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.3fr) minmax(260px,1fr);gap:12px;align-items:start}
+@media(max-width:1180px){.summary-grid{grid-template-columns:1fr 1fr}.summary-grid .panel:last-child{grid-column:1/-1}}
+@media(max-width:760px){.summary-grid{grid-template-columns:1fr}}
+.summary-grid .panel{padding:14px 16px}
+.summary-grid .shead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.summary-grid .shead h3{font-size:12px;font-weight:700;margin:0}
+.summary-grid .shead .hint{margin-left:auto;font-size:9px;color:var(--ink3);display:inline-flex;align-items:center;gap:5px}
+.summary-grid .shead .hint i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.donutwrap{display:flex;align-items:center;gap:14px}
+.donut{width:132px;height:132px;flex:0 0 auto}
+.donutlegend{display:flex;flex-direction:column;gap:6px;font-size:10px;color:var(--ink3)}
+.donutlegend span{display:inline-flex;align-items:center;gap:6px}
+.donutlegend i{width:8px;height:8px;border-radius:2px}
+.donutlegend b{color:var(--ink);font-weight:700}
+.trendsvg{width:100%;height:150px;display:block}
+.trendlabel{font-size:8px;fill:var(--ink3)}
+.hbar{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:10.5px}
+.hb-name{width:64px;flex:0 0 64px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-track{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.hb-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#34d399)}
+.hb-val{width:52px;text-align:right;color:var(--ink3);font-size:9.5px;flex:0 0 52px}
+html.light .hb-track{background:rgba(15,40,60,.08)}
+
+.trendval{font-size:7.5px;fill:#7dd3fc;font-weight:700}
+.trendval.done{fill:#6ee7b7}

@@ -473,7 +473,7 @@ async function createSystemBackup(reason = 'manual', nameOverride = '') {
       files: { tickets: 'files/tickets', cabinet: 'files/cabinet/shared' },
       config: { certs: 'config/certs', systemd: 'config/workbench.service', package: 'config/package.json' },
       code: { server: 'code/server', public: 'code/public', scripts: 'code/scripts', package: 'code/package.json', lock: 'code/package-lock.json' },
-      excluded: ['Gogs 自身数据', '外部文件源目录', '临时目录', '备份目录自身', 'node_modules'],
+      excluded: ['Gogs 自身数据（/home/git/gogs）', '/srv/dufs 源目录', '临时目录', '备份目录自身', 'node_modules'],
       db_size: fs.statSync(dbFile).size,
     };
     fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
@@ -2198,13 +2198,77 @@ app.post('/api/admin/file-perms/:username', (req, res) => {
   res.json({ ok: true, perms: flags });
 });
 
+// 项目汇总（所有可读成员）：周期、返修率、按负责人、近 6 月趋势
+app.get('/api/projects/:id/stats', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canRead(projectId, req.user)) return deny(res);
+  const days = Math.min(365, Math.max(7, Number(req.query.days) || 30));
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  const rows = db.prepare(`SELECT t.id, t.status, t.assignee, t.created_at,
+      CASE WHEN EXISTS (SELECT 1 FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done')
+         THEN (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done')
+         WHEN t.status = 'done' THEN t.last_tested_at END AS done_at,
+      (SELECT COUNT(*) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.from_status IN ('testing','feedback','viewing') AND e.to_status LIKE 'rework%') AS rework_count
+    FROM tickets t WHERE t.project_id = ?`).all(projectId);
+  const statusCounts = { rework: 0, testing: 0, feedback: 0, done: 0 };
+  for (const r of rows) {
+    if (String(r.status).startsWith('rework')) statusCounts.rework += 1;
+    else if (statusCounts[r.status] != null) statusCounts[r.status] += 1;
+  }
+  const doneRows = rows.filter((r) => r.status === 'done' && r.done_at && r.done_at >= since);
+  const hours = doneRows
+    .map((r) => (new Date(r.done_at).getTime() - new Date(r.created_at).getTime()) / 3600000)
+    .filter((h) => isFinite(h) && h >= 0).sort((a, b) => a - b);
+  const pct = (p) => (hours.length ? hours[Math.min(hours.length - 1, Math.floor(p * hours.length))] : 0);
+  const avg = hours.length ? hours.reduce((a, b) => a + b, 0) / hours.length : 0;
+  const reworkDone = doneRows.filter((r) => Number(r.rework_count) > 0).length;
+  const byAssignee = {};
+  for (const r of rows) {
+    if (!r.assignee) continue;
+    const a = byAssignee[r.assignee] || (byAssignee[r.assignee] = { username: r.assignee, open: 0, done: 0, hours: [] });
+    if (r.status === 'done') a.done += 1; else a.open += 1;
+    if (r.done_at && r.done_at >= since) {
+      const h = (new Date(r.done_at).getTime() - new Date(r.created_at).getTime()) / 3600000;
+      if (isFinite(h) && h >= 0) a.hours.push(h);
+    }
+  }
+  const months = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({ key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), created: 0, done: 0 });
+  }
+  const idx = new Map(months.map((m, i) => [m.key, i]));
+  for (const r of rows) {
+    const ck = String(r.created_at || '').slice(0, 7);
+    if (idx.has(ck)) months[idx.get(ck)].created += 1;
+    const dk = String(r.done_at || '').slice(0, 7);
+    if (idx.has(dk)) months[idx.get(dk)].done += 1;
+  }
+  res.json({
+    days,
+    total: rows.length,
+    statusCounts,
+    cycle: { count: hours.length, avgHours: Number(avg.toFixed(1)), p50: Number(pct(0.5).toFixed(1)), p90: Number(pct(0.9).toFixed(1)) },
+    rework: { doneCount: doneRows.length, reworkDone, rate: doneRows.length ? Number(((reworkDone / doneRows.length) * 100).toFixed(1)) : 0 },
+    byAssignee: Object.values(byAssignee).map((a) => ({
+      username: a.username, open: a.open, done: a.done,
+      avgHours: Number((a.hours.length ? a.hours.reduce((x, y) => x + y, 0) / a.hours.length : 0).toFixed(1)),
+    })).sort((a, b) => (b.open + b.done) - (a.open + a.done)),
+    trend: months,
+  });
+});
+
 // 工单统计（管理后台）：周期、返修率、按项目/负责人、月度趋势
 app.get('/api/admin/stats', (req, res) => {
   if (!isAdminReq(req)) return deny(res);
   const days = Math.min(365, Math.max(7, Number(req.query.days) || 30));
   const since = new Date(Date.now() - days * 86400000).toISOString();
   const rows = db.prepare(`SELECT t.id, t.project_id, p.name AS project_name, t.status, t.assignee, t.proposer, t.created_at,
-      (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done') AS done_at,
+      CASE WHEN EXISTS (SELECT 1 FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done')
+         THEN (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done')
+         WHEN t.status = 'done' THEN t.last_tested_at END AS done_at,
       (SELECT COUNT(*) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.from_status IN ('testing','feedback','viewing') AND e.to_status LIKE 'rework%') AS rework_count
     FROM tickets t JOIN projects p ON p.id = t.project_id`).all();
   const statusCounts = { rework: 0, testing: 0, feedback: 0, done: 0 };
@@ -2212,7 +2276,7 @@ app.get('/api/admin/stats', (req, res) => {
     if (String(r.status).startsWith('rework')) statusCounts.rework += 1;
     else if (statusCounts[r.status] != null) statusCounts[r.status] += 1;
   }
-  const doneRows = rows.filter((r) => r.done_at && r.done_at >= since);
+  const doneRows = rows.filter((r) => r.status === 'done' && r.done_at && r.done_at >= since);
   const hours = doneRows
     .map((r) => (new Date(r.done_at).getTime() - new Date(r.created_at).getTime()) / 3600000)
     .filter((h) => isFinite(h) && h >= 0)
@@ -2277,6 +2341,35 @@ app.get('/api/admin/stats', (req, res) => {
     })).sort((a, b) => (b.open + b.done) - (a.open + a.done)),
     trend: months,
   });
+});
+
+// 在线会话（管理员）：列表与强制下线
+app.get('/api/admin/sessions', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const cur = parseCookies(req).wb_session || '';
+  const rows = db.prepare('SELECT token, username, created_at, gogs_admin FROM sessions ORDER BY created_at DESC LIMIT 200').all();
+  res.json({
+    items: rows.map((r) => ({
+      token: r.token,
+      masked: String(r.token).slice(0, 6) + '…' + String(r.token).slice(-4),
+      username: r.username,
+      created_at: r.created_at,
+      gogs_admin: !!r.gogs_admin,
+      current: r.token === cur,
+    })),
+  });
+});
+
+app.post('/api/admin/sessions/revoke', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const token = String(req.body?.token || '');
+  if (!token) return res.status(400).json({ error: '缺少会话标识' });
+  const row = db.prepare('SELECT username FROM sessions WHERE token = ?').get(token);
+  if (!row) return res.status(404).json({ error: '会话不存在或已退出' });
+  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  pushUserEvent(row.username, 'force-logout', {});
+  auditLog(req, 'session.revoke', { filePath: row.username, detail: '强制下线 ' + row.username });
+  res.json({ ok: true, username: row.username });
 });
 
 app.get('/api/admin/file-requests', (req, res) => {
