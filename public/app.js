@@ -2249,6 +2249,19 @@ const app = createApp({
             this.folderUpload.done += 1;
           } catch (err) { this.folderUpload.failed += 1; failures.push(rel + '：' + err.message); }
         }
+        // 拖拽上传补齐「上传说明/消息」：与按钮上传一致，按顶层项目各生成一条通知
+        if (this.folderUpload.done) {
+          const tops = new Map();
+          for (const f of files) {
+            const rel = String(f.webkitRelativePath || f.name).split(String.fromCharCode(92)).join('/');
+            const segs = rel.split('/');
+            const top = segs.length > 1 ? segs[0] : rel;
+            tops.set(top, segs.length > 1);
+          }
+          for (const [name] of tops) {
+            try { await this.saveFileNote(joinBase(name), name); } catch {}
+          }
+        }
         await this.loadFiles();
         if (failures.length) this.toastMsg('上传完成：成功 ' + this.folderUpload.done + ' 个，失败 ' + failures.length + ' 个；' + failures[0], true);
         else this.toastMsg('已上传 ' + this.folderUpload.done + ' 个文件');
