@@ -6,13 +6,15 @@
 
 > 以下截图使用虚构的项目、人员、工单和文件数据，仅用于展示界面；不包含任何真实公司信息。
 
-### 工单列表
+### 液态玻璃界面 · 双主题
 
-![工单列表](docs/screenshots/tickets.png)
+![工单列表 · 暗色液态玻璃](docs/screenshots/tickets-dark.png)
 
-### 工单详情与验收流程
+![工单列表 · 浅色 iOS 风](docs/screenshots/tickets-light.png)
 
-![工单详情](docs/screenshots/ticket-detail.png)
+### 工单详情 · 分节大画布（编号分节 / 锚点导航 / 评论与流程内嵌）
+
+![工单详情](docs/screenshots/ticket-detail-sections.png)
 
 ### 文件柜与文件夹上传进度
 
