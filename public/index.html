@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y58">
+<link rel="stylesheet" href="/custom.css?v=20261202y61">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -31,6 +31,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
+<link rel="stylesheet" href="/vendor/vditor/dist/index.css">
+<link rel="stylesheet" href="/journal.css?v=20261208r1">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -71,6 +73,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <button type="button" class="b-tile" :class="{on:view==='files'}" @click="showFiles">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 10h16"/></svg>
           <span>文件柜</span>
+        </button>
+        <button type="button" class="b-tile" :class="{on:view==='journal'}" @click="openJournal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h11l3 3v13H5z"/><path d="M9 4v4h6"/><path d="M8 12h8M8 16h6"/></svg>
+          <span>日志</span>
         </button>
         <button type="button" class="b-tile" :class="{on:view==='admin', locked: profile && !profile.is_admin}" :title="profile && !profile.is_admin ? '仅管理员可访问' : '管理后台'" @click="openAdmin">
           <svg v-if="profile && !profile.is_admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
@@ -742,6 +748,93 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           </div>
         </section>
 
+        <section v-if="view==='journal'" class="screen on journal-screen" @paste="journalPaste">
+          <div class="journal-head">
+            <div class="journal-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px;color:var(--ink3)"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+              <input v-model="journalSearch" @input="journalDoSearch" placeholder="搜索我的日志…">
+            </div>
+            <div class="journal-tabs" data-lqtabs data-lqtabs-sel="button">
+              <button type="button" :class="{on: journalTab==='mine'}" @click="journalSwitchTab('mine')">我的日志</button>
+              <button type="button" :class="{on: journalTab==='shared'}" @click="journalSwitchTab('shared')">分享给我</button>
+              <button type="button" :class="{on: journalTab==='trash'}" @click="journalSwitchTab('trash')">回收站</button>
+            </div>
+            <button v-if="journalTab==='mine' && !journalEditorOpen" type="button" class="btn small primary journal-write" @click="journalStartNew">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>写一条
+            </button>
+            <span class="journal-count" v-if="journalTab==='mine' && !journalSearch">{{ journalTotal }} 条</span>
+          </div>
+
+          <!-- 新建/编辑卡 -->
+          <div v-if="journalEditorOpen && journalTab==='mine'" class="journal-editor-card">
+            <input class="jr-title" v-model="journalTitle" maxlength="200" placeholder="标题（可空）">
+            <div id="journal-editor"></div>
+            <div class="journal-editor-foot">
+              <span class="jr-share-label">分享给：</span>
+              <button v-for="u in journalMemberCandidates" :key="u" type="button" class="jr-sharechip"
+                      :class="{on: journalSharedDraft.includes(u)}" @click="toggleJournalShare(u)">{{ dn(u) }}</button>
+              <div class="jr-footright">
+                <span v-if="journalUploading" class="jr-uploading">图片上传中…</span>
+                <button type="button" class="btn small ghost" @click="journalCancelEdit">取消</button>
+                <button type="button" class="btn small primary" :disabled="journalSaving" @click="journalSave">{{ journalSaving ? '保存中…' : (journalEditingId ? '保存' : '记录') }}</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 时间轴 -->
+          <div v-if="journalLoading" class="journal-loading">加载中…</div>
+          <template v-else>
+            <div v-if="journalTab==='mine'" class="journal-timeline">
+              <template v-for="e in journalEntries" :key="e.id">
+                <div class="journal-dayhead">{{ journalDay(e.created_at) }}</div>
+                <div class="journal-card" :class="{'is-shared-mine': (e.shared_to||[]).length}">
+                  <div class="journal-card-head">
+                    <span v-if="e.pinned" class="journal-pin">置顶</span>
+                    <b class="journal-card-title">{{ e.title || '（无标题）' }}</b>
+                    <span class="journal-card-time">{{ journalTime(e.created_at) }}</span>
+                    <div class="journal-card-actions">
+                      <button type="button" :title="e.pinned ? '取消置顶' : '置顶'" @click="journalTogglePin(e)">{{ e.pinned ? '★' : '☆' }}</button>
+                      <button type="button" title="展开/收起全文" @click="journalPreview(e)">▼</button>
+                      <button type="button" title="编辑" @click="journalStartEdit(e)">✎</button>
+                      <button type="button" title="移入回收站" @click="journalTrashMove(e)">🗑</button>
+                    </div>
+                  </div>
+                  <div :id="'journal-preview-' + e.id" class="journal-preview" v-show="journalPreviewing===e.id"></div>
+                  <div v-show="journalPreviewing!==e.id" class="journal-preview">{{ (e.content || '').slice(0, 140) }}<span v-if="(e.content || '').length > 140">…</span></div>
+                  <div class="journal-sharedbadge" v-if="(e.shared_to||[]).length">已分享给 {{ e.shared_to.length }} 人：{{ e.shared_to.map(u => dn(u)).join('、') }}</div>
+                </div>
+              </template>
+              <div v-if="!journalEntries.length" class="journal-empty">{{ journalSearch.trim() ? '没有匹配的日志' : '还没有日志，点右上角「写一条」开始记录' }}</div>
+            </div>
+
+            <div v-else-if="journalTab==='shared'" class="journal-timeline">
+              <template v-for="e in journalShared" :key="e.id">
+                <div class="journal-dayhead">{{ journalDay(e.created_at) }}</div>
+                <div class="journal-card">
+                  <div class="journal-card-head">
+                    <span class="journal-author">{{ dn(e.username) }}</span>
+                    <b class="journal-card-title">{{ e.title || '（无标题）' }}</b>
+                    <span class="journal-card-time">{{ journalTime(e.created_at) }}</span>
+                  </div>
+                  <div :id="'journal-preview-' + e.id" class="journal-preview" v-show="journalPreviewing===e.id"></div>
+                  <div v-show="journalPreviewing!==e.id" class="journal-preview">{{ (e.content || '').slice(0, 200) }}<span v-if="(e.content || '').length > 200">…</span></div>
+                </div>
+              </template>
+              <div v-if="!journalShared.length" class="journal-empty">还没有同事分享日志给你</div>
+            </div>
+
+            <div v-else class="journal-trash">
+              <div class="journal-trash-card" v-for="e in journalTrash" :key="e.id">
+                <b>{{ e.title || '（无标题）' }}</b>
+                <time>删除于 {{ journalTime(e.deleted_at) }}</time>
+                <button type="button" class="btn small ghost" @click="journalRestore(e)">恢复</button>
+                <button type="button" class="btn small ghost" style="color:#f87171" @click="journalPurge(e)">彻底删除</button>
+              </div>
+              <div v-if="!journalTrash.length" class="journal-empty">回收站是空的（软删日志保留 30 天）</div>
+            </div>
+          </template>
+        </section>
+
         <section v-if="view==='messages'" class="screen on messages-screen">
           <div class="pagehead mc-pagehead">
             <div>
@@ -898,7 +991,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div class="phead-r"><button class="btn ghost" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M15 18l-6-6 6-6"/></svg>返回列表</button><button v-if="canWriteProject" class="btn ghost" @click="openEdit(detail)">编辑工单字段</button><button v-if="canWriteProject" class="btn primary" @click="openUpdate(detail)">更新资料包</button><button v-if="canWriteProject" class="btn ghost del-btn" @click="deleteTicket(detail)">删除工单</button></div>
           </div>
           <div class="detail-anchornav glass" data-lqtabs data-lqtabs-sel="button:not(.danav-top)">
-            <span class="danav-kicker">页内导航</span>
+            <span class="danav-kicker">分节</span>
             <button v-for="item in detailNavItems" :key="item.id" type="button" :class="{on:detailNavActive===item.id}" @click="scrollToSection(item.id)">{{ item.label }}</button>
             <button type="button" :class="{on:detailNavActive==='detail-comments'}" @click="scrollToSection('detail-comments')">评论{{ ticketComments.length ? ' (' + ticketComments.length + ')' : '' }}</button>
             <span class="grow"></span>
@@ -930,15 +1023,19 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </template>
             <button v-if="canReopen(detail)" class="btn small ghost flowbtn" @click="reopenTicket">重新打开</button>
           </div>
-          <div class="detail-grid">
+          <div class="detail-grid detail-canvas">
             <div class="dcol">
               <div class="metaband glass" id="detail-fields">
+                <div class="canvas-sechead"><span class="canvas-num">1</span><h3>工单字段</h3><span class="canvas-hint">主键字段可点击标题行内编辑</span></div>
+                <div class="canvas-fields">
                 <div class="mcell" v-for="f in (detail.template?.fields || ticketFields)" :key="f.key"><div class="k">{{ f.label }}<em v-if="f.primary" class="pkmark">主键</em></div><div class="v" :class="{mono:f.system}">{{ detail.values?.[f.key] || '—' }}</div></div>
                 <div class="mcell"><div class="k">最近测试时间</div><div class="v">{{ detail.last_tested_at || '-' }}</div></div>
                 <div class="mcell"><div class="k">测试次数</div><div class="v">{{ detail.runs.length }} 次</div></div>
+                </div>
               </div>
-              <div class="panel glass issuepanel" id="detail-issues">
-                <div class="shead issuehead"><h3>图片与说明</h3><span class="issuecount">{{ (detail.issues || []).length }}</span><div class="hint">上传图片、填写说明；支持 Ctrl+V 粘贴截图</div><div class="grow"></div><button v-if="canWriteProject" class="btn small primary" @click="addIssue">+ 添加说明</button></div>
+              <div class="panel glass issuepanel canvas-sec" id="detail-issues">
+                <div class="canvas-body">
+                <div class="shead issuehead"><span class="canvas-num">2</span><h3>图片与说明</h3><span class="issuecount">{{ (detail.issues || []).length }}</span><div class="grow"></div><button v-if="canWriteProject" class="btn small primary" @click="addIssue">+ 添加说明</button></div>
                 <div class="issuelist">
                   <div v-for="(iss, idx) in detailIssues" :key="iss.id" class="issue-card" tabindex="0" @paste="pasteIssueImage(iss, $event)">
                     <div class="issue-card-head">
@@ -965,8 +1062,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </div>
               </div>
 
-              <div class="panel glass runspanel" id="detail-runs" style="flex:0 0 auto">
-                <div class="shead"><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传</div></div>
+              </div>
+              <div class="panel glass runspanel canvas-sec" id="detail-runs" style="flex:0 0 auto">
+                <div class="canvas-body">
+                <div class="shead"><span class="canvas-num">3</span><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传</div></div>
                 <div class="run" v-for="r in detail.runs" :key="r.id">
                   <div class="runico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></div>
                   <div class="runmain"><div class="runt">{{ r.task_name }}</div><div class="runs">{{ r.tested_at }} · {{ r.uploaded_by }}</div></div>
@@ -975,12 +1074,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <a class="linkbtn run-folder" href="#" @click.prevent="downloadRunFolder(r, $event)" :title="supportsDirectDownload ? '下载为文件夹（保留目录结构）' : '文件夹下载需要 HTTPS 版本'">{{ downloadFolderBusy===r.id ? ('保存中 ' + downloadFolderProgress) : '下载文件夹' }}</a>
                 </div>
                 <div v-if="!detail.runs.length" class="empty">还没有测试记录</div>
+                </div>
               </div>
-            </div>
-            <div class="dcol">
-              <div class="sidecard glass"><h4>项目信息</h4><div class="kv"><span class="k">所属项目</span><span>{{ currentProject?.name }}</span></div><div class="kv"><span class="k">Gogs 仓库</span><span class="mono">{{ currentProject?.gogs_repo }}</span></div><div class="kv"><span class="k">可见范围</span><span>仓库协作者</span></div><div class="kv"><span class="k">工单编号</span><span>#T-{{ String(detail.id).padStart(3,'0') }}</span></div><div class="kv"><span class="k">提出 / 指派</span><span>{{ dn(detail.proposer) || '-' }} / {{ dn(detail.assignee) || '-' }}</span></div></div>
-              <div class="sidecard glass commentpanel" id="detail-comments">
-                <h4>评论</h4>
+              <div class="panel glass canvas-sec" id="detail-comments">
+                <div class="canvas-body">
+                <div class="canvas-sechead" style="margin-bottom:8px"><span class="canvas-num">4</span><h3>评论</h3><span class="canvas-hint">{{ ticketComments.length ? ticketComments.length + ' 条' : '输入 @ 唤起成员列表' }}</span></div>
                 <div class="comment-inputwrap">
                   <div class="comment-box">
                     <textarea v-model="commentDraft" ref="commentInput" rows="2" maxlength="2000"
@@ -1008,9 +1106,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:10px 0 4px">还没有评论，第一条来说点什么</div>
+                </div>
               </div>
-              <div class="sidecard glass flowhistory" id="detail-flow">
-                <h4>流程记录</h4>
+              <div class="sidecard glass flowhistory canvas-sec" id="detail-flow">
+                <div class="canvas-body">
+                <div class="canvas-sechead" style="margin-bottom:8px"><span class="canvas-num">5</span><h3>流程记录</h3><span class="canvas-hint">{{ (detail.status_history || []).length }} 条</span></div>
                 <div class="flowhistory-list" v-if="(detail.status_history || []).length">
                   <div class="flowevent" v-for="e in detail.status_history" :key="e.id">
                     <span class="flowevent-dot" :style="{ background: statusMeta(e.to_status).dot }"></span>
@@ -1022,8 +1122,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:14px 0">暂无流程记录</div>
+                </div>
               </div>
-              <div class="sidecard glass" id="detail-gallery" style="flex:1"><h4>全部图片</h4><div class="gallery" v-if="detail.images.length"><div class="gimg" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div></div><div v-else class="empty">暂无图片，在说明里上传或粘贴</div></div>
+              <div class="sidecard glass canvas-sec" id="detail-gallery" style="flex:1">
+                <div class="canvas-body">
+                <div class="canvas-sechead" style="margin-bottom:8px"><span class="canvas-num">6</span><h3>全部图片</h3><span class="canvas-hint">{{ detail.images.length }} 张</span></div>
+                <div class="gallery" v-if="detail.images.length"><div class="gimg" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div></div><div v-else class="empty">暂无图片，在说明里上传或粘贴</div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -1895,6 +2001,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
+<script src="/vendor/vditor/dist/js/lute/lute.min.js"></script>
+<script src="/vendor/vditor/dist/index.min.js"></script>
+<script src="/journal.js?v=20261208r4"></script>
 <script src="/app.js?v=20261208z47"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>

@@ -26,7 +26,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 fs.mkdirSync(SYSTEM_BACKUP_DIR, { recursive: true });
-for (const d of ['tickets', 'cabinet', 'tmp']) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true });
+for (const d of ['tickets', 'cabinet', 'tmp', 'journal']) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'workbench.sqlite'));
 db.exec(`
@@ -269,6 +269,42 @@ db.exec(`CREATE TABLE IF NOT EXISTS announcements (
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_announcements_active ON announcements(active, id)');
 try { db.exec("ALTER TABLE announcements ADD COLUMN images TEXT NOT NULL DEFAULT '[]'"); } catch {}
+
+// 个人日志：默认私有，可手动分享给指定同事；软删回收站
+db.exec(`CREATE TABLE IF NOT EXISTS journal_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  title TEXT DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  shared_to TEXT NOT NULL DEFAULT '[]',
+  pinned INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT
+)`);
+db.exec(`CREATE INDEX IF NOT EXISTS idx_journal_user ON journal_entries(username, created_at DESC, id DESC)`);
+db.exec(`CREATE TABLE IF NOT EXISTS journal_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_id INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_journal_files_entry ON journal_files(entry_id)');
+
+// 日志全文索引（trigram，external content，照 messages_fts 模式）
+db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS journal_fts USING fts5(
+  title, content, content='journal_entries', content_rowid='id', tokenize='trigram'
+)`);
+db.exec(`CREATE TRIGGER IF NOT EXISTS journal_fts_ai AFTER INSERT ON journal_entries BEGIN
+  INSERT INTO journal_fts(rowid, title, content) VALUES (new.id, new.title, new.content);
+END`);
+db.exec(`CREATE TRIGGER IF NOT EXISTS journal_fts_ad AFTER DELETE ON journal_entries BEGIN
+  INSERT INTO journal_fts(journal_fts, rowid, title, content) VALUES('delete', old.id, old.title, old.content);
+END`);
+db.exec(`CREATE TRIGGER IF NOT EXISTS journal_fts_au AFTER UPDATE OF title, content ON journal_entries BEGIN
+  INSERT INTO journal_fts(journal_fts, rowid, title, content) VALUES('delete', old.id, old.title, old.content);
+  INSERT INTO journal_fts(rowid, title, content) VALUES (new.id, new.title, new.content);
+END`);
 db.exec(`CREATE TABLE IF NOT EXISTS user_names (
   username TEXT PRIMARY KEY,
   display_name TEXT NOT NULL DEFAULT '',
@@ -462,6 +498,7 @@ async function createSystemBackup(reason = 'manual', nameOverride = '') {
     const prev = listSystemBackups()[0] || null;
     await runRsync(path.join(DATA_DIR, 'tickets'), path.join(dir, 'files', 'tickets'), prev ? path.join(prev.dir, 'files', 'tickets') : '');
     await runRsync(path.join(DATA_DIR, 'cabinet', 'shared'), path.join(dir, 'files', 'cabinet', 'shared'), prev ? path.join(prev.dir, 'files', 'cabinet', 'shared') : '');
+    await runRsync(path.join(DATA_DIR, 'journal'), path.join(dir, 'files', 'journal'), prev ? path.join(prev.dir, 'files', 'journal') : '');
     try { if (fs.existsSync(CERT_DIR)) fs.cpSync(CERT_DIR, path.join(dir, 'config', 'certs'), { recursive: true }); } catch (e) { console.error('[backup] certs', e.message); }
     try { if (fs.existsSync('/etc/systemd/system/workbench.service')) fs.copyFileSync('/etc/systemd/system/workbench.service', path.join(dir, 'config', 'workbench.service')); } catch {}
     try { const pkg = path.join(__dirname, '..', 'package.json'); if (fs.existsSync(pkg)) fs.copyFileSync(pkg, path.join(dir, 'config', 'package.json')); } catch {}
@@ -480,7 +517,7 @@ async function createSystemBackup(reason = 'manual', nameOverride = '') {
     const manifest = {
       name, reason, created_at: started.toISOString(), finished_at: new Date().toISOString(),
       data_dir: DATA_DIR, database: 'database/workbench.sqlite',
-      files: { tickets: 'files/tickets', cabinet: 'files/cabinet/shared' },
+      files: { tickets: 'files/tickets', cabinet: 'files/cabinet/shared', journal: 'files/journal' },
       config: { certs: 'config/certs', systemd: 'config/workbench.service', package: 'config/package.json' },
       code: { server: 'code/server', public: 'code/public', scripts: 'code/scripts', package: 'code/package.json', lock: 'code/package-lock.json' },
       excluded: ['Gogs 自身数据（/home/git/gogs）', '/srv/dufs 源目录', '临时目录', '备份目录自身', 'node_modules'],
@@ -1056,6 +1093,48 @@ function projectMemberExists(projectId, username) {
 }
 function projectMemberUsernames(projectId) {
   return db.prepare('SELECT username FROM project_members WHERE project_id = ?').all(projectId).map((r) => r.username);
+}
+
+// —— 个人日志权限：作者本人读写；被分享者只读；管理员不特权 ——
+function journalParseShared(row) {
+  try { const v = JSON.parse(row.shared_to || '[]'); return Array.isArray(v) ? v.filter(Boolean) : []; } catch { return []; }
+}
+function journalView(row, user) {
+  return {
+    id: row.id, username: row.username, title: row.title || '',
+    content: row.content || '', shared_to: journalParseShared(row),
+    pinned: !!row.pinned, created_at: row.created_at, updated_at: row.updated_at,
+    deleted_at: row.deleted_at || null,
+    mine: row.username === user,
+    images: db.prepare('SELECT path FROM journal_files WHERE entry_id = ?').all(row.id).map((f) => '/media/' + f.path),
+  };
+}
+function journalCanRead(row, user) {
+  return row.username === user || journalParseShared(row).includes(user);
+}
+function journalCanWrite(row, user) {
+  return row.username === user;
+}
+function journalLoad(id) {
+  return db.prepare('SELECT * FROM journal_entries WHERE id = ?').get(Number(id));
+}
+function journalHardDelete(id) {
+  const files = db.prepare('SELECT path FROM journal_files WHERE entry_id = ?').all(id);
+  for (const f of files) { try { fs.rmSync(path.join(DATA_DIR, f.path), { force: true }); } catch {} }
+  const dir = path.join(DATA_DIR, 'journal', String(id));
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  db.prepare('DELETE FROM journal_files WHERE entry_id = ?').run(id);
+  db.prepare('DELETE FROM journal_entries WHERE id = ?').run(id);
+}
+function journalValidShared(projectless, list) {
+  // 分享目标必须是已知用户（knownUsernames），排除自己
+  const known = new Set(knownUsernames());
+  const out = [];
+  for (const u of Array.isArray(list) ? list : []) {
+    const v = String(u || '').trim();
+    if (v && v !== projectless && known.has(v) && !out.includes(v)) out.push(v);
+  }
+  return out.slice(0, 30);
 }
 function resolveFlowUser(projectId, requested, templateDefault, fallback) {
   if (requested && projectMemberExists(projectId, requested)) return requested;
@@ -3089,6 +3168,134 @@ app.get('/api/events', requireAuth, (req, res) => {
   req.on('aborted', cleanup);
 });
 
+// ================= 个人日志 =================
+const JOURNAL_RETENTION_DAYS = Math.max(7, Number(process.env.JOURNAL_RETENTION_DAYS || 30));
+
+app.get('/api/journal', (req, res) => {
+  const includeDeleted = req.query.include_deleted === '1';
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const pageSize = Math.min(100, Math.max(5, Number(req.query.page_size) || 20));
+  let where = includeDeleted ? 'username = ?' : "username = ? AND deleted_at IS NULL";
+  const args = [req.user];
+  const q = String(req.query.q || '').trim();
+  if (q) {
+    // ≥3 字走 FTS trigram（失败回退 LIKE）
+    let ids = null;
+    if (q.length >= 3) {
+      try {
+        db.prepare('SELECT rowid FROM journal_fts WHERE journal_fts MATCH ? LIMIT 1').get('"' + q.replace(/"/g, '""') + '"');
+        ids = db.prepare('SELECT rowid FROM journal_fts WHERE journal_fts MATCH ?').all('"' + q.replace(/"/g, '""') + '"').map((r) => r.rowid);
+      } catch { ids = null; }
+    }
+    if (ids) {
+      if (!ids.length) return res.json({ items: [], total: 0, page, pageSize });
+      where += ' AND id IN (' + ids.map(() => '?').join(',') + ')';
+      args.push(...ids);
+    } else {
+      const like = '%' + q.replace(/[!%_]/g, '!$&') + '%';
+      where += " AND (title LIKE ? ESCAPE '!' OR content LIKE ? ESCAPE '!')";
+      args.push(like, like);
+    }
+  }
+  const total = db.prepare('SELECT COUNT(*) c FROM journal_entries WHERE ' + where).get(...args).c;
+  const rows = db.prepare('SELECT * FROM journal_entries WHERE ' + where + ' ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ? OFFSET ?')
+    .all(...args, pageSize, (page - 1) * pageSize);
+  res.json({ items: rows.map((r) => journalView(r, req.user)), total, page, pageSize });
+});
+
+app.get('/api/journal/shared', (req, res) => {
+  const rows = db.prepare("SELECT * FROM journal_entries WHERE deleted_at IS NULL AND shared_to LIKE ? ORDER BY created_at DESC, id DESC LIMIT 200")
+    .all('%"' + req.user + '"%');
+  const items = rows.filter((r) => journalParseShared(r).includes(req.user)).map((r) => journalView(r, req.user));
+  res.json({ items });
+});
+
+app.post('/api/journal', (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, 200);
+  const content = String(req.body?.content || '');
+  if (!title && !content.trim()) return res.status(400).json({ error: '内容不能为空' });
+  if (content.length > 500000) return res.status(400).json({ error: '内容过长' });
+  const now = nowIso();
+  const r = db.prepare('INSERT INTO journal_entries (username, title, content, shared_to, pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(req.user, title, content, '[]', 0, now, now);
+  auditLog(req, 'journal.create', { detail: title || '日志 #' + r.lastInsertRowid });
+  res.json({ item: journalView(journalLoad(r.lastInsertRowid), req.user) });
+});
+
+app.patch('/api/journal/:id', (req, res) => {
+  const row = journalLoad(req.params.id);
+  if (!row || row.deleted_at) return res.status(404).json({ error: '日志不存在' });
+  if (!journalCanWrite(row, req.user)) return deny(res, '只能编辑自己的日志');
+  const b = req.body || {};
+  const title = b.title === undefined ? row.title : String(b.title || '').trim().slice(0, 200);
+  const content = b.content === undefined ? row.content : String(b.content || '');
+  if (content.length > 500000) return res.status(400).json({ error: '内容过长' });
+  const shared = b.shared_to === undefined ? row.shared_to : JSON.stringify(journalValidShared(row.username, b.shared_to));
+  const pinned = b.pinned === undefined ? row.pinned : (b.pinned ? 1 : 0);
+  const before = journalParseShared(row);
+  const after = JSON.parse(shared);
+  db.prepare('UPDATE journal_entries SET title = ?, content = ?, shared_to = ?, pinned = ?, updated_at = ? WHERE id = ?')
+    .run(title, content, shared, pinned, nowIso(), row.id);
+  auditLog(req, 'journal.update', { detail: title || '日志 #' + row.id });
+  // 分享变更 → 通知新增/移除的人
+  const added = after.filter((u) => !before.includes(u));
+  const removed = before.filter((u) => !after.includes(u));
+  for (const u of added) pushUserEvent(u, 'journal-shared', { id: row.id, action: 'add', by: req.user });
+  for (const u of removed) pushUserEvent(u, 'journal-shared', { id: row.id, action: 'remove', by: req.user });
+  // 已分享条目编辑 → 推给当前接收人（多标签实时同步）
+  if (after.length) {
+    for (const u of after) pushUserEvent(u, 'journal-change', { id: row.id });
+  }
+  pushUserEvent(row.username, 'journal-change', { id: row.id });
+  res.json({ item: journalView(journalLoad(row.id), req.user) });
+});
+
+app.delete('/api/journal/:id', (req, res) => {
+  const row = journalLoad(req.params.id);
+  if (!row || row.deleted_at) return res.status(404).json({ error: '日志不存在' });
+  if (!journalCanWrite(row, req.user)) return deny(res, '只能删除自己的日志');
+  db.prepare('UPDATE journal_entries SET deleted_at = ?, updated_at = ? WHERE id = ?').run(nowIso(), nowIso(), row.id);
+  auditLog(req, 'journal.delete', { detail: row.title || '日志 #' + row.id });
+  for (const u of journalParseShared(row)) pushUserEvent(u, 'journal-shared', { id: row.id, action: 'remove', by: req.user });
+  res.json({ ok: true });
+});
+
+app.post('/api/journal/:id/restore', (req, res) => {
+  const row = journalLoad(req.params.id);
+  if (!row || !row.deleted_at) return res.status(404).json({ error: '日志不在回收站' });
+  if (!journalCanWrite(row, req.user)) return deny(res, '只能恢复自己的日志');
+  db.prepare('UPDATE journal_entries SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(nowIso(), row.id);
+  auditLog(req, 'journal.restore', { detail: row.title || '日志 #' + row.id });
+  res.json({ item: journalView(journalLoad(row.id), req.user) });
+});
+
+app.delete('/api/journal/:id/purge', (req, res) => {
+  const row = journalLoad(req.params.id);
+  if (!row) return res.status(404).json({ error: '日志不存在' });
+  if (!journalCanWrite(row, req.user)) return deny(res, '只能彻底删除自己的日志');
+  journalHardDelete(row.id);
+  auditLog(req, 'journal.purge', { detail: row.title || '日志 #' + row.id });
+  res.json({ ok: true });
+});
+
+app.put('/api/journal/:id/images', (req, res) => {
+  const row = journalLoad(req.params.id);
+  if (!row) return res.status(404).json({ error: '日志不存在' });
+  if (!journalCanWrite(row, req.user)) return deny(res);
+  const type = String(req.headers['content-type'] || '');
+  if (!type.startsWith('image/')) return res.status(400).json({ error: '只支持图片文件' });
+  const name = path.basename(String(req.query.name || 'image.png')).replace(/[^w.-一-龥]/g, '_');
+  const rel = 'journal/' + row.id + '/' + crypto.randomUUID() + '-' + name;
+  saveRaw(req, path.join(DATA_DIR, rel)).then(() => {
+    db.prepare('INSERT INTO journal_files (entry_id, path, created_at) VALUES (?, ?, ?)').run(row.id, rel, nowIso());
+    auditLog(req, 'journal.image.upload', { filePath: rel });
+    res.json({ path: rel, url: '/media/' + rel });
+  }).catch((e) => {
+    console.error('[journal-image]', e);
+    res.status(500).json({ error: '图片保存失败' });
+  });
+});
+
 app.get('/api/announcement', (req, res) => {
   const rows = db.prepare('SELECT id, title, body, images, active, created_by, created_at FROM announcements WHERE active = 1 ORDER BY id ASC').all();
   res.setHeader('Cache-Control', 'no-store');
@@ -4151,6 +4358,7 @@ app.get('/workbench-ca.crt', (req, res) => {
 
 app.use('/media/tickets', express.static(path.join(DATA_DIR, 'tickets'), { fallthrough: false }));
 app.use('/media/announcements', express.static(path.join(DATA_DIR, 'announcements'), { fallthrough: false }));
+app.use('/media/journal', express.static(path.join(DATA_DIR, 'journal'), { fallthrough: false }));
 app.use(express.static(PUBLIC_DIR));
 app.get('*', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
@@ -4162,6 +4370,13 @@ app.use((err, req, res, next) => {
 });
 
 const uploadRequestTimeout = Number(process.env.UPLOAD_REQUEST_TIMEOUT_MS || 0);
+try {
+  if (!db.prepare("SELECT value FROM app_meta WHERE key = 'journal_fts_v1'").get()) {
+    db.exec("INSERT INTO journal_fts(journal_fts) VALUES('rebuild')");
+    db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('journal_fts_v1', ?)").run(nowIso());
+    console.log('[journal] fts index rebuilt:', db.prepare('SELECT COUNT(*) c FROM journal_entries').get().c);
+  }
+} catch (e) { console.error('[journal] fts init', e.message); }
 try {
   const built = db.prepare("SELECT value FROM app_meta WHERE key = 'messages_fts_v1'").get();
   if (!built) {
@@ -4232,8 +4447,13 @@ function pruneOldData() {
     const r3 = db.prepare("DELETE FROM file_access_requests WHERE status != 'pending' AND COALESCE(handled_at, created_at) < ?").run(cut(MESSAGE_RETENTION_DAYS));
     const r4 = db.prepare('DELETE FROM audit_logs WHERE ts < ?').run(cut(AUDIT_RETENTION_DAYS));
     const r5 = db.prepare('DELETE FROM sessions WHERE created_at < ?').run(cut(SESSION_RETENTION_DAYS));
+    let journalPurged = 0;
+    try {
+      const oldRows = db.prepare('SELECT id FROM journal_entries WHERE deleted_at IS NOT NULL AND deleted_at < ?').all(cut(JOURNAL_RETENTION_DAYS));
+      for (const row of oldRows) { journalHardDelete(row.id); journalPurged += 1; }
+    } catch (e2) { console.error('[retention] journal', e2.message); }
     const total = r1.changes + r2.changes + r2b.changes + r3.changes + r4.changes + r5.changes;
-    if (total) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes}`);
+    if (total || journalPurged) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged}`);
   } catch (e) {
     console.error('[retention]', e.message);
   }

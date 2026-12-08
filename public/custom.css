@@ -1512,3 +1512,67 @@ html.light .ann-img{border-color:rgba(15,40,60,.1)}
 .ann-imgchip{position:relative;width:52px;height:40px;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.14)}
 .ann-imgchip img{width:100%;height:100%;object-fit:cover;display:block}
 .ann-imgdel{position:absolute;top:1px;right:1px;width:16px;height:16px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+
+
+/* ============ 方案 D：分节大画布（工单详情） ============ */
+.detail-canvas{grid-template-columns:minmax(0,1fr) !important}
+.detail-canvas .dcol{gap:12px;max-width:1280px}
+.detail-canvas .metaband,
+.detail-canvas .panel,
+.detail-canvas .sidecard{position:relative;border-radius:16px}
+/* 分节编号 */
+.canvas-num{position:absolute;left:-1px;top:-1px;width:26px;height:26px;border-radius:16px 0 10px 0;background:linear-gradient(135deg,#38bdf8,#0284c7);color:#fff;font-size:12px;font-weight:750;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(2,132,199,.3);z-index:2}
+.detail-canvas .metaband{padding-top:16px}
+/* metaband 改造：标题行 + 字段网格 */
+.detail-canvas .metaband .mcell{border:none;background:rgba(255,255,255,.5);border:1px solid var(--line);border-radius:12px;padding:10px 13px}
+html.light .detail-canvas .metaband .mcell{background:#fff}
+.detail-canvas .metaband .mcell .k{font-size:10px;color:var(--ink3)}
+.detail-canvas .metaband .mcell .v{font-size:14.5px;margin-top:3px}
+.canvas-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}
+/* 分节标题 */
+.canvas-sechead{display:flex;align-items:baseline;gap:10px}
+.canvas-sechead h3{font-size:13.5px;margin:0}
+.canvas-hint{font-size:10.5px;color:var(--ink3)}
+.detail-canvas .issuepanel .shead.issuehead .hint,
+.detail-canvas .runspanel .shead .hint{margin-left:6px}
+/* 分节内容留白：编号占位 */
+.canvas-sec{padding-left:34px !important}
+.detail-canvas .sidecard{padding-left:34px !important}
+.detail-canvas .sidecard > h4{display:none}
+/* 大屏内容更宽 */
+@media(min-width:1500px){.detail-canvas .dcol{max-width:none}}
+/* 窄屏编号收进节内 */
+@media(max-width:760px){
+  .canvas-num{position:static;width:22px;height:22px;border-radius:7px;margin-bottom:6px}
+  .canvas-sec,.detail-canvas .sidecard{padding-left:14px !important}
+}
+
+
+/* ============ 方案 D 修正：编号与标题同行，不再绝对定位压内容 ============ */
+.detail-canvas .canvas-num{position:static;width:24px;height:24px;border-radius:8px;flex:0 0 24px;box-shadow:none;margin-top:1px}
+.detail-canvas .metaband{display:flex;flex-direction:column;padding:14px 16px 16px}
+.detail-canvas .metaband .canvas-sechead{display:flex;align-items:center;gap:10px}
+.detail-canvas .metaband .canvas-sechead .canvas-num{margin-top:0}
+.detail-canvas .metaband .canvas-hint{margin-left:auto}
+.detail-canvas .canvas-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:12px}
+.detail-canvas .canvas-sec{padding-left:16px !important;display:flex;flex-direction:column}
+.detail-canvas .sidecard{padding-left:16px !important}
+.detail-canvas .canvas-sec > .canvas-body,
+.detail-canvas .sidecard > .canvas-body{flex:1;min-width:0}
+.detail-canvas .canvas-sec .canvas-sechead,
+.detail-canvas .sidecard .canvas-sechead{display:flex;align-items:center;gap:10px}
+.detail-canvas .canvas-sec .canvas-sechead .canvas-num,
+.detail-canvas .sidecard .canvas-sechead .canvas-num{margin-top:0}
+.detail-canvas .canvas-sec .canvas-sechead .canvas-hint,
+.detail-canvas .sidecard .canvas-sechead .canvas-hint{margin-left:auto}
+/* 评论/流程/图片分节内部保持原布局 */
+.detail-canvas .flowhistory .flowhistory-list{max-height:340px}
+.detail-canvas .commentpanel .comment-list{max-height:320px;overflow:auto}
+/* 暗色编号渐变保持 */
+
+/* 方案 D：详情页滚动容器化（原 screen 不滚动，section 内滚动由 detail-grid 承担） */
+section.screen.on:has(> .detail-canvas){overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth}
+.detail-canvas{flex:1;min-height:0}
+@supports not selector(:has(*)){
+  section.screen{overflow-y:auto;overflow-x:hidden}
+}
