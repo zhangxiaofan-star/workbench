@@ -276,6 +276,8 @@ const app = createApp({
       adminTab: 'projects',
       summary: null,
       summaryLoading: false,
+      slaRework: 3,
+      slaVerify: 2,
       adminSessions: [],
       adminSessionsLoading: false,
       adminStats: null,
@@ -674,6 +676,22 @@ const app = createApp({
     },
   },
   methods: {
+    fmtHours(h) {
+      try {
+        if (h == null) return '-';
+        if (typeof h !== 'number') {
+          if (typeof h === 'object') return '-';
+          h = Number(h);
+        }
+        if (!isFinite(h)) return '-';
+        if (h >= 48) return (h / 24).toFixed(1) + ' 天';
+        return (Math.round(h * 10) / 10) + ' h';
+      } catch (e) { return '-'; }
+    },
+    async openSummaryTicket(t) {
+      if (!t || !t.id) return;
+      await this.openDetail(t, { from: 'tickets' });
+    },
     isOwnerCollapsed(owner) {
       return this.collapsedOwners.includes(owner);
     },

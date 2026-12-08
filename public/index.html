@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y55">
+<link rel="stylesheet" href="/custom.css?v=20261202y56">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -321,6 +321,29 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div class="stat glass"><div class="ring"></div><div class="k">平均周期</div><div class="v">{{ summary.cycle.avgHours }}<span style="font-size:12px">h</span></div><div class="d">P50 {{ summary.cycle.p50 }}h · P90 {{ summary.cycle.p90 }}h</div></div>
             <div class="stat glass"><div class="ring"></div><div class="k">返修率</div><div class="v">{{ summary.rework.rate }}<span style="font-size:12px">%</span></div><div class="d">{{ summary.rework.reworkDone }} / {{ summary.rework.doneCount }} 被退回</div></div>
           </div>
+          <div class="stageflow" v-if="summary && (summary.stages.waitFixCount || summary.stages.waitVerifyCount)">
+            <div class="stage-card glass">
+              <div class="stage-head"><span class="stage-dot st-fix"></span><b>待处理</b><span class="stage-n">{{ summary.statusCounts.rework }} 单</span></div>
+              <div class="stage-big">{{ summary.stages.waitFixHours }}<small>h</small></div>
+              <div class="stage-sub">平均每单等待处理</div>
+            </div>
+            <div class="stage-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="stage-card glass">
+              <div class="stage-head"><span class="stage-dot st-verify"></span><b>待验收</b><span class="stage-n">{{ summary.statusCounts.testing + summary.statusCounts.feedback }} 单</span></div>
+              <div class="stage-big">{{ summary.stages.waitVerifyHours }}<small>h</small></div>
+              <div class="stage-sub">平均每单等待验收</div>
+            </div>
+            <div class="stage-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="stage-card glass">
+              <div class="stage-head"><span class="stage-dot st-done"></span><b>已完成</b><span class="stage-n">全部 {{ summary.statusCounts.done }} 单</span></div>
+              <div class="stage-big">{{ summary.cycle.avgHours }}<small>h</small></div>
+              <div class="stage-sub">创建 → 完成 全周期</div>
+            </div>
+            <div class="stage-alert" :class="{on: summary.aging.reworkOver || summary.aging.verifyOver}" v-if="summary.aging.reworkOver || summary.aging.verifyOver">
+              <b>{{ summary.aging.reworkOver + summary.aging.verifyOver }}</b><span>单超龄<br>待处理 {{ summary.aging.reworkOver }} · 待验收 {{ summary.aging.verifyOver }}</span>
+            </div>
+          </div>
+
           <div class="summary-grid" v-if="summary">
             <div class="panel glass"><div class="block">
               <div class="shead"><h3>状态分布</h3><span class="hint">全部 {{ summary.total }} 张</span></div>
@@ -359,6 +382,38 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 <span class="hb-val">{{ a.open }} / {{ a.done }}</span>
               </div>
               <div v-if="!summary.byAssignee.length" class="empty" style="padding:14px 0">暂无数据</div>
+            </div></div>
+            <div class="panel glass summary-wide"><div class="block">
+              <div class="shead"><h3>超龄工单</h3><span class="hint">按当前阶段停留天数 · 点击处理</span></div>
+              <table class="minitable stattable sumtable" v-if="summary.aging.oldest.length">
+                <thead><tr><th>工单</th><th>状态</th><th>负责人</th><th style="text-align:right">停留</th></tr></thead>
+                <tbody>
+                  <tr v-for="t in summary.aging.oldest" :key="t.id" class="sumrow" @click="openSummaryTicket(t)">
+                    <td><b>{{ t.name }}</b> <span class="muted" style="font-size:9px">{{ t.template }}</span></td>
+                    <td><span class="sumtag" :class="'k-' + t.kind">{{ t.kind === 'rework' ? '待处理' : '待验收' }}</span></td>
+                    <td>{{ dn(t.assignee) || '未指派' }}</td>
+                    <td style="text-align:right"><b :class="{hot: (t.kind === 'rework' ? t.days >= slaRework : t.days >= slaVerify)}">{{ t.days }}</b> 天</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-else class="empty" style="padding:14px 0">没有在办工单</div>
+            </div></div>
+            <div class="panel glass"><div class="block">
+              <div class="shead"><h3>周期最快 / 最慢</h3><span class="hint">近 {{ summary.days }} 天完成</span></div>
+              <div class="rankrow" v-for="t in summary.fastest" :key="'f' + t.id">
+                <span class="rankmark good">快</span><span class="rk-name">{{ t.name }}</span><span class="rk-meta">{{ dn(t.assignee) }}</span><b class="rk-val">{{ fmtHours(t.hours) }}</b>
+              </div>
+              <div class="rankrow" v-for="t in summary.slowest" :key="'s' + t.id">
+                <span class="rankmark slow">慢</span><span class="rk-name">{{ t.name }}</span><span class="rk-meta">{{ dn(t.assignee) }}</span><b class="rk-val">{{ fmtHours(t.hours) }}</b>
+              </div>
+              <div v-if="!summary.fastest.length && !summary.slowest.length" class="empty" style="padding:14px 0">窗口内暂无完成工单</div>
+            </div></div>
+            <div class="panel glass"><div class="block">
+              <div class="shead"><h3>返修最多</h3><span class="hint">验收退回次数</span></div>
+              <div class="rankrow" v-for="t in summary.reworkRank" :key="'r' + t.id">
+                <span class="rankmark rework">{{ t.count }} 次</span><span class="rk-name">{{ t.name }}</span><span class="rk-meta">{{ dn(t.assignee) }}</span><span class="rk-val muted">{{ statusMeta(t.status).label }}</span>
+              </div>
+              <div v-if="!summary.reworkRank.length" class="empty" style="padding:14px 0">窗口内没有被退回的工单</div>
             </div></div>
           </div>
           <div v-else class="panel glass" style="padding:40px;text-align:center;color:var(--ink3);font-size:12px">{{ summaryLoading ? '正在统计…' : '暂无数据' }}</div>
@@ -1802,7 +1857,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261208z38"></script>
+<script src="/app.js?v=20261208z42"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

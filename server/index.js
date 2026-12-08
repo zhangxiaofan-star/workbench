@@ -2205,12 +2205,15 @@ app.get('/api/projects/:id/stats', (req, res) => {
   if (!canRead(projectId, req.user)) return deny(res);
   const days = Math.min(365, Math.max(7, Number(req.query.days) || 30));
   const since = new Date(Date.now() - days * 86400000).toISOString();
-  const rows = db.prepare(`SELECT t.id, t.status, t.assignee, t.created_at,
+  const rows = db.prepare(`SELECT t.id, t.status, t.assignee, t.proposer, t.created_at, t.template_id, tf.name AS template_name,
       CASE WHEN EXISTS (SELECT 1 FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done')
          THEN (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done')
          WHEN t.status = 'done' THEN t.last_tested_at END AS done_at,
-      (SELECT COUNT(*) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.from_status IN ('testing','feedback','viewing') AND e.to_status LIKE 'rework%') AS rework_count
-    FROM tickets t WHERE t.project_id = ?`).all(projectId);
+      (SELECT COUNT(*) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.from_status IN ('testing','feedback','viewing') AND e.to_status LIKE 'rework%') AS rework_count,
+      (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'testing') AS testing_at,
+      (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'feedback') AS feedback_at
+    FROM tickets t LEFT JOIN ticket_templates tf ON tf.id = t.template_id
+    WHERE t.project_id = ?`).all(projectId);
   const statusCounts = { rework: 0, testing: 0, feedback: 0, done: 0 };
   for (const r of rows) {
     if (String(r.status).startsWith('rework')) statusCounts.rework += 1;
@@ -2246,14 +2249,69 @@ app.get('/api/projects/:id/stats', (req, res) => {
     const dk = String(r.done_at || '').slice(0, 7);
     if (idx.has(dk)) months[idx.get(dk)].done += 1;
   }
+  const nowMs = Date.now();
+  const slaReworkDays = Math.max(1, Number(process.env.SLA_REWORK_DAYS || 3));
+  const slaVerifyDays = Math.max(1, Number(process.env.SLA_VERIFY_DAYS || 2));
+  const lastTouch = (r) => r.testing_at && r.feedback_at ? (r.testing_at > r.feedback_at ? r.testing_at : r.feedback_at) : (r.testing_at || r.feedback_at || r.created_at);
+  const reworkTickets = rows.filter((r) => String(r.status).startsWith('rework'));
+  const verifyTickets = rows.filter((r) => r.status === 'testing' || r.status === 'feedback');
+  const agingDays = (r) => Math.floor((nowMs - new Date(lastTouch(r)).getTime()) / 86400000);
+  const agingAll = [];
+  let reworkOver = 0, verifyOver = 0;
+  for (const r of reworkTickets) { const d = agingDays(r); agingAll.push({ id: r.id, name: r.workpiece_type || ('T-' + r.id), template: r.template_name || '', status: r.status, assignee: r.assignee, days: d, kind: 'rework' }); if (d >= slaReworkDays) reworkOver += 1; }
+  for (const r of verifyTickets) { const d = agingDays(r); agingAll.push({ id: r.id, name: r.workpiece_type || ('T-' + r.id), template: r.template_name || '', status: r.status, assignee: r.assignee, days: d, kind: 'verify' }); if (d >= slaVerifyDays) verifyOver += 1; }
+  const oldest = agingAll.sort((a, b) => b.days - a.days).slice(0, 8);
+
+  // 阶段耗时：完成单 分「等待处理 / 等待验收」；进行中单按当前阶段停留计
+  let waitFix = 0, waitFixN = 0, waitVerify = 0, waitVerifyN = 0;
+  for (const r of doneRows) {
+    const doneMs = new Date(r.done_at).getTime();
+    const submit = r.testing_at || r.feedback_at;
+    if (submit) {
+      const h1 = (new Date(submit).getTime() - new Date(r.created_at).getTime()) / 3600000;
+      const h2 = (doneMs - new Date(submit).getTime()) / 3600000;
+      if (isFinite(h1) && h1 >= 0) { waitFix += h1; waitFixN += 1; }
+      if (isFinite(h2) && h2 >= 0) { waitVerify += h2; waitVerifyN += 1; }
+    }
+  }
+  for (const r of reworkTickets) { const h = (nowMs - new Date(lastTouch(r)).getTime()) / 3600000; if (isFinite(h) && h >= 0) { waitFix += h; waitFixN += 1; } }
+  for (const r of verifyTickets) { const h = (nowMs - new Date(lastTouch(r)).getTime()) / 3600000; if (isFinite(h) && h >= 0) { waitVerify += h; waitVerifyN += 1; } }
+
+  // 周期排行（窗口内完成单）
+  const cycleRank = doneRows
+    .map((r) => ({ id: r.id, name: r.workpiece_type || ('T-' + r.id), template: r.template_name || '', assignee: r.assignee, hours: (new Date(r.done_at).getTime() - new Date(r.created_at).getTime()) / 3600000 }))
+    .filter((x) => isFinite(x.hours) && x.hours >= 0)
+    .sort((a, b) => a.hours - b.hours);
+  const fastest = cycleRank.slice(0, 5);
+  const slowest = cycleRank.slice(-5).reverse();
+
+  // 返修排行（含在办）
+  const reworkRank = rows.filter((r) => Number(r.rework_count) > 0)
+    .sort((a, b) => b.rework_count - a.rework_count)
+    .slice(0, 5)
+    .map((r) => ({ id: r.id, name: r.workpiece_type || ('T-' + r.id), template: r.template_name || '', assignee: r.assignee, count: Number(r.rework_count), status: r.status }));
+
+  // 负载细分
+  for (const a of Object.values(byAssignee)) { a.fixing = 0; a.verifying = 0; }
+  for (const r of reworkTickets) if (r.assignee && byAssignee[r.assignee]) byAssignee[r.assignee].fixing += 1;
+  for (const r of verifyTickets) if (r.assignee && byAssignee[r.assignee]) byAssignee[r.assignee].verifying += 1;
+
   res.json({
     days,
     total: rows.length,
     statusCounts,
     cycle: { count: hours.length, avgHours: Number(avg.toFixed(1)), p50: Number(pct(0.5).toFixed(1)), p90: Number(pct(0.9).toFixed(1)) },
+    stages: {
+      waitFixHours: waitFixN ? Number((waitFix / waitFixN).toFixed(1)) : 0,
+      waitFixCount: waitFixN,
+      waitVerifyHours: waitVerifyN ? Number((waitVerify / waitVerifyN).toFixed(1)) : 0,
+      waitVerifyCount: waitVerifyN,
+    },
     rework: { doneCount: doneRows.length, reworkDone, rate: doneRows.length ? Number(((reworkDone / doneRows.length) * 100).toFixed(1)) : 0 },
+    aging: { reworkOver, verifyOver, oldest },
+    fastest, slowest, reworkRank,
     byAssignee: Object.values(byAssignee).map((a) => ({
-      username: a.username, open: a.open, done: a.done,
+      username: a.username, open: a.open, done: a.done, fixing: a.fixing, verifying: a.verifying,
       avgHours: Number((a.hours.length ? a.hours.reduce((x, y) => x + y, 0) / a.hours.length : 0).toFixed(1)),
     })).sort((a, b) => (b.open + b.done) - (a.open + a.done)),
     trend: months,
