@@ -739,7 +739,7 @@ const app = createApp({
         const res = await this.api('/api/tickets/' + this.detail.id + '/comments', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }),
         });
-        this.ticketComments.unshift(res.item);
+        if (!this.ticketComments.some((x) => x.id === res.item.id)) this.ticketComments.unshift(res.item);
         this.commentDraft = '';
         this.mentionOpen = false;
         this.toastMsg('评论已发送');
@@ -1317,7 +1317,7 @@ const app = createApp({
           try {
             const d = JSON.parse(ev.data || '{}');
             if (d.comment && this.detail && this.detail.id === d.ticket_id) {
-              if (!this.ticketComments.some((x) => x.id === d.comment.id)) this.ticketComments.unshift(d.comment);
+              if (!this.ticketComments.some((x) => x.id === d.comment.id || (x.author === d.comment.author && x.body === d.comment.body))) this.ticketComments.unshift(d.comment);
             }
           } catch {}
         });
