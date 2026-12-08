@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y56">
+<link rel="stylesheet" href="/custom.css?v=20261202y57">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -900,6 +900,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <div class="detail-anchornav glass" data-lqtabs data-lqtabs-sel="button:not(.danav-top)">
             <span class="danav-kicker">页内导航</span>
             <button v-for="item in detailNavItems" :key="item.id" type="button" :class="{on:detailNavActive===item.id}" @click="scrollToSection(item.id)">{{ item.label }}</button>
+            <button type="button" :class="{on:detailNavActive==='detail-comments'}" @click="scrollToSection('detail-comments')">评论{{ ticketComments.length ? ' (' + ticketComments.length + ')' : '' }}</button>
             <span class="grow"></span>
             <button type="button" class="danav-top" @click="scrollToSection('detail-overview')">↑ 顶部</button>
           </div>
@@ -978,6 +979,36 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </div>
             <div class="dcol">
               <div class="sidecard glass"><h4>项目信息</h4><div class="kv"><span class="k">所属项目</span><span>{{ currentProject?.name }}</span></div><div class="kv"><span class="k">Gogs 仓库</span><span class="mono">{{ currentProject?.gogs_repo }}</span></div><div class="kv"><span class="k">可见范围</span><span>仓库协作者</span></div><div class="kv"><span class="k">工单编号</span><span>#T-{{ String(detail.id).padStart(3,'0') }}</span></div><div class="kv"><span class="k">提出 / 指派</span><span>{{ dn(detail.proposer) || '-' }} / {{ dn(detail.assignee) || '-' }}</span></div></div>
+              <div class="sidecard glass commentpanel" id="detail-comments">
+                <h4>评论</h4>
+                <div class="comment-inputwrap">
+                  <div class="comment-box">
+                    <textarea v-model="commentDraft" ref="commentInput" rows="2" maxlength="2000"
+                              placeholder="写评论… 输入 @ 唤起成员列表（Enter 发送，Shift+Enter 换行）"
+                              @keydown.enter.exact.prevent="submitTicketComment"
+                              @input="onCommentInput"></textarea>
+                    <div v-if="mentionOpen" class="mention-pop glass">
+                      <button type="button" v-for="(u,i) in mentionCandidates" :key="u" :class="{on:i===mentionIndex}"
+                              @mousedown.prevent="pickMention(u)">{{ dn(u) }} <span class="muted">{{ u }}</span></button>
+                      <div v-if="!mentionCandidates.length" class="muted" style="padding:6px 10px;font-size:10px">没有匹配的成员</div>
+                    </div>
+                  </div>
+                  <div class="comment-actions">
+                    <span class="muted" style="font-size:9.5px">{{ commentDraft.length }}/2000</span>
+                    <button type="button" class="btn small primary" :disabled="!commentDraft.trim() || commentBusy" @click="submitTicketComment">{{ commentBusy ? '发送中…' : '发送' }}</button>
+                  </div>
+                </div>
+                <div class="comment-list" v-if="ticketComments.length">
+                  <div class="comment-item" v-for="c in ticketComments" :key="c.id">
+                    <span class="comment-av">{{ dnInitial(c.author) }}</span>
+                    <div class="comment-main">
+                      <div class="comment-head"><b>{{ dn(c.author) }}</b><time>{{ timeText(c.created_at) }}</time><button v-if="c.author === user || profile?.is_admin" type="button" class="comment-del" title="删除评论" @click="deleteTicketComment(c)">×</button></div>
+                      <div class="comment-body" v-html="renderComment(c)"></div>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="empty" style="padding:10px 0 4px">还没有评论，第一条来说点什么</div>
+              </div>
               <div class="sidecard glass flowhistory" id="detail-flow">
                 <h4>流程记录</h4>
                 <div class="flowhistory-list" v-if="(detail.status_history || []).length">
@@ -1857,7 +1888,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261208z42"></script>
+<script src="/app.js?v=20261208z45"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

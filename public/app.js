@@ -278,6 +278,13 @@ const app = createApp({
       summaryLoading: false,
       slaRework: 3,
       slaVerify: 2,
+      ticketComments: [],
+      commentDraft: '',
+      commentBusy: false,
+      mentionOpen: false,
+      mentionQuery: '',
+      mentionIndex: 0,
+      commentMembers: [],
       adminSessions: [],
       adminSessionsLoading: false,
       adminStats: null,
@@ -326,6 +333,11 @@ const app = createApp({
         feedback: this.counts.feedback || 0,
         done: this.counts.done || 0,
       };
+    },
+    mentionCandidates() {
+      if (!this.mentionOpen) return [];
+      const q = this.mentionQuery;
+      return this.commentMembers.filter((u) => u !== this.user && (!q || u.toLowerCase().includes(q) || this.dn(u).toLowerCase().includes(q))).slice(0, 8);
     },
     summaryDonut() {
       if (!this.summary) return [];
@@ -691,6 +703,71 @@ const app = createApp({
     async openSummaryTicket(t) {
       if (!t || !t.id) return;
       await this.openDetail(t, { from: 'tickets' });
+    },
+    renderComment(c) {
+      const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      let html = esc(c.body).replace(/\n/g, '<br>');
+      for (const u of (c.mentions || [])) {
+        const label = this.dn(u);
+        html = html.split('@' + u).join('<span class="mention-tag">@' + esc(label) + '</span>');
+      }
+      return html;
+    },
+    async loadTicketComments(id) {
+      try {
+        const res = await this.api('/api/tickets/' + id + '/comments');
+        this.ticketComments = res.items || [];
+      } catch { this.ticketComments = []; }
+    },
+    async syncCommentMembers() {
+      try {
+        const list = await this.api('/api/projects/' + this.detail.project_id + '/members');
+        this.commentMembers = (Array.isArray(list) ? list : []).map((m) => m.username).filter(Boolean);
+      } catch { this.commentMembers = []; }
+    },
+    async submitTicketComment() {
+      const body = this.commentDraft.trim();
+      if (!body || !this.detail || this.commentBusy) return;
+      this.commentBusy = true;
+      try {
+        const res = await this.api('/api/tickets/' + this.detail.id + '/comments', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }),
+        });
+        this.ticketComments.unshift(res.item);
+        this.commentDraft = '';
+        this.mentionOpen = false;
+        this.toastMsg('评论已发送');
+      } catch (e) { this.toastMsg(e.message, true); }
+      finally { this.commentBusy = false; }
+    },
+    async deleteTicketComment(c) {
+      if (!c) return;
+      if (!(await this.confirmDialog('删除评论', '删除这条评论？', { danger: true, okText: '删除' }))) return;
+      try {
+        await this.api('/api/tickets/' + this.detail.id + '/comments/' + c.id, { method: 'DELETE' });
+        this.ticketComments = this.ticketComments.filter((x) => x.id !== c.id);
+      } catch (e) { this.toastMsg(e.message, true); }
+    },
+    onCommentInput() {
+      const el = this.$refs.commentInput;
+      if (!el) return;
+      const pos = el.selectionStart;
+      const text = this.commentDraft.slice(0, pos);
+      const m = /@([\w][\w.-]*)?$/.exec(text);
+      if (!m) { this.mentionOpen = false; return; }
+      this.mentionQuery = (m[1] || '').toLowerCase();
+      this.mentionIndex = 0;
+      this.mentionOpen = true;
+      this._mentionStart = pos - 1 - this.mentionQuery.length; // '@' 的位置
+    },
+    pickMention(u) {
+      const el = this.$refs.commentInput;
+      if (!el) return;
+      const start = this._mentionStart == null ? el.selectionStart - 1 : this._mentionStart;
+      const after = this.commentDraft.slice(el.selectionStart);
+      this.commentDraft = this.commentDraft.slice(0, start) + '@' + u + ' ' + after;
+      this.mentionOpen = false;
+      this.$nextTick(() => { el.focus(); const p = start + u.length + 2; el.setSelectionRange(p, p); });
     },
     isOwnerCollapsed(owner) {
       return this.collapsedOwners.includes(owner);
@@ -1229,6 +1306,22 @@ const app = createApp({
         es.addEventListener('file-request', async () => {
           await this.loadFileRequestStatus();
           if (this.profile?.is_admin) await this.loadFileRequests();
+        });
+        es.addEventListener('ticket-comment', (ev) => {
+          try {
+            const d = JSON.parse(ev.data || '{}');
+            if (d.comment && this.detail && this.detail.id === d.ticket_id) {
+              if (!this.ticketComments.some((x) => x.id === d.comment.id)) this.ticketComments.unshift(d.comment);
+            }
+          } catch {}
+        });
+        es.addEventListener('ticket-comment-delete', (ev) => {
+          try {
+            const d = JSON.parse(ev.data || '{}');
+            if (d.comment_id && this.detail && this.detail.id === d.ticket_id) {
+              this.ticketComments = this.ticketComments.filter((x) => x.id !== d.comment_id);
+            }
+          } catch {}
         });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
@@ -2090,6 +2183,8 @@ const app = createApp({
         this.assignMembers = [];
         this.assignMembersProjectId = null;
         if (this.canWriteProject || this.canEditProposer(this.detail)) this.loadAssignMembers(true);
+        this.loadTicketComments(this.detail.id);
+        this.syncCommentMembers();
         this.markTicketNotificationRead(this.detail.id);
         this.view = 'detail';
         this.detailNavActive = 'detail-overview';

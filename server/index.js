@@ -97,6 +97,15 @@ CREATE TABLE IF NOT EXISTS ticket_issues (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ticket_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  body TEXT NOT NULL,
+  mentions TEXT DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ticket_comments_ticket ON ticket_comments(ticket_id);
 CREATE TABLE IF NOT EXISTS ticket_issue_images (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   issue_id INTEGER NOT NULL,
@@ -1043,6 +1052,9 @@ const STATUS_LABELS = { rework_1: '待修改 · 一级', rework_2: '待修改 ·
 function isProjectAdminUser(projectId, user) { return roleFor(projectId, user) === 'admin'; }
 function projectMemberExists(projectId, username) {
   return !!db.prepare('SELECT username FROM project_members WHERE project_id = ? AND username = ?').get(projectId, username);
+}
+function projectMemberUsernames(projectId) {
+  return db.prepare('SELECT username FROM project_members WHERE project_id = ?').all(projectId).map((r) => r.username);
 }
 function resolveFlowUser(projectId, requested, templateDefault, fallback) {
   if (requested && projectMemberExists(projectId, requested)) return requested;
@@ -2685,11 +2697,73 @@ app.use('/api/tickets/:id', (req, res, next) => {
   next();
 });
 
+function ticketCommentsOf(ticketId) {
+  return db.prepare('SELECT id, ticket_id, author, body, mentions, created_at FROM ticket_comments WHERE ticket_id = ? ORDER BY id DESC LIMIT 100').all(ticketId)
+    .map((c) => ({ ...c, mentions: parseStringArray(c.mentions) }));
+}
+
 app.get('/api/tickets/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(Number(req.params.id));
   if (!row) return res.status(404).json({ error: '工单不存在' });
   if (!canRead(row.project_id, req.user)) return deny(res);
   res.json(ticketView(row));
+});
+
+// 工单评论（项目可读成员可读；可读成员可发；@提及推通知）
+app.get('/api/tickets/:id/comments', (req, res) => {
+  const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(Number(req.params.id));
+  if (!row) return res.status(404).json({ error: '工单不存在' });
+  if (!canRead(row.project_id, req.user)) return deny(res);
+  res.json({ items: ticketCommentsOf(row.id) });
+});
+
+app.post('/api/tickets/:id/comments', (req, res) => {
+  const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(Number(req.params.id));
+  if (!row) return res.status(404).json({ error: '工单不存在' });
+  if (!canRead(row.project_id, req.user)) return deny(res);
+  const body = String((req.body && req.body.body) || '').trim();
+  if (!body) return res.status(400).json({ error: '请输入评论内容' });
+  if (body.length > 2000) return res.status(400).json({ error: '评论过长（最多 2000 字）' });
+  // @提及解析：@后跟用户名（Gogs 用户名规则：字母数字-_），只认项目成员
+  const mentioned = [];
+    const re = /@([\w][\w.-]*)/g;
+  let m;
+  while ((m = re.exec(body)) !== null) {
+    const u = m[1];
+    if (u !== req.user && !mentioned.includes(u) && projectMemberExists(row.project_id, u)) mentioned.push(u);
+  }
+  const now = nowIso();
+  const r = db.prepare('INSERT INTO ticket_comments (ticket_id, author, body, mentions, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(row.id, req.user, body, JSON.stringify(mentioned), now);
+  touchTicket(row.id);
+  auditLog(req, 'ticket.comment', { projectId: row.project_id, filePath: '#' + row.id, detail: '评论工单 #' + row.id });
+  // 通知：@提及的人（type=mention，一条/人即时通知）+ 收件人（负责人/提出人，去重后统一一条）
+  const ticket = ticketView(row);
+  for (const u of mentioned) {
+    notifyUser(u, row.id, row.project_id, req.user, 'mention', req.user + ' 在评论中提到了你：' + body.slice(0, 120));
+  }
+  for (const u of ticketRecipients(row)) {
+    if (mentioned.includes(u)) continue;
+    notifyUser(u, row.id, row.project_id, req.user, 'comment', req.user + ' 评论了工单：' + body.slice(0, 120));
+  }
+  broadcastTodos();
+  const comment = { id: Number(r.lastInsertRowid), ticket_id: row.id, author: req.user, body, mentions: mentioned, created_at: now };
+  for (const u of projectMemberUsernames(row.project_id)) pushUserEvent(u, 'ticket-comment', { ticket_id: row.id, comment });
+  res.json({ item: comment });
+});
+
+app.delete('/api/tickets/:id/comments/:cid', (req, res) => {
+  const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(Number(req.params.id));
+  if (!row) return res.status(404).json({ error: '工单不存在' });
+  if (!canRead(row.project_id, req.user)) return deny(res);
+  const c = db.prepare('SELECT * FROM ticket_comments WHERE id = ? AND ticket_id = ?').get(Number(req.params.cid), row.id);
+  if (!c) return res.status(404).json({ error: '评论不存在' });
+  if (c.author !== req.user && !isAdminReq(req)) return deny(res, '只能删除自己的评论');
+  db.prepare('DELETE FROM ticket_comments WHERE id = ?').run(c.id);
+  touchTicket(row.id);
+  auditLog(req, 'ticket.comment.delete', { projectId: row.project_id, filePath: '#' + row.id, detail: '删除评论 #' + c.id });
+  for (const u of projectMemberUsernames(row.project_id)) pushUserEvent(u, 'ticket-comment-delete', { ticket_id: row.id, comment_id: c.id });
+  res.json({ ok: true });
 });
 
 app.patch('/api/tickets/:id/key', (req, res) => {
