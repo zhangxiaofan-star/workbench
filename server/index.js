@@ -1654,8 +1654,14 @@ app.post('/api/logout', (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (req.path === '/login' || req.path === '/logout') return next();
+  if (req.path === '/login' || req.path === '/logout' || req.path === '/health') return next();
   return requireAuth(req, res, next);
+});
+
+app.get('/api/health', (req, res) => {
+  let dbOk = false;
+  try { db.prepare('SELECT 1').get(); dbOk = true; } catch {}
+  res.status(dbOk ? 200 : 503).json({ ok: dbOk, uptime: Math.round(process.uptime()), db: dbOk ? 'ok' : 'error', version: process.env.APP_VERSION || '' });
 });
 
 app.get('/api/me', (req, res) => res.json({ username: req.user }));
@@ -2190,6 +2196,87 @@ app.post('/api/admin/file-perms/:username', (req, res) => {
   auditLog(req, 'cabinet.permission.update', { filePath: username, detail: JSON.stringify(flags) });
   pushUserEvent(username, 'file-perms', { access: flags.access, download: flags.download, upload: flags.upload, delete: flags.delete });
   res.json({ ok: true, perms: flags });
+});
+
+// 工单统计（管理后台）：周期、返修率、按项目/负责人、月度趋势
+app.get('/api/admin/stats', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const days = Math.min(365, Math.max(7, Number(req.query.days) || 30));
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  const rows = db.prepare(`SELECT t.id, t.project_id, p.name AS project_name, t.status, t.assignee, t.proposer, t.created_at,
+      (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.to_status = 'done') AS done_at,
+      (SELECT COUNT(*) FROM ticket_status_events e WHERE e.ticket_id = t.id AND e.from_status IN ('testing','feedback','viewing') AND e.to_status LIKE 'rework%') AS rework_count
+    FROM tickets t JOIN projects p ON p.id = t.project_id`).all();
+  const statusCounts = { rework: 0, testing: 0, feedback: 0, done: 0 };
+  for (const r of rows) {
+    if (String(r.status).startsWith('rework')) statusCounts.rework += 1;
+    else if (statusCounts[r.status] != null) statusCounts[r.status] += 1;
+  }
+  const doneRows = rows.filter((r) => r.done_at && r.done_at >= since);
+  const hours = doneRows
+    .map((r) => (new Date(r.done_at).getTime() - new Date(r.created_at).getTime()) / 3600000)
+    .filter((h) => isFinite(h) && h >= 0)
+    .sort((a, b) => a - b);
+  const pct = (p) => (hours.length ? hours[Math.min(hours.length - 1, Math.floor(p * hours.length))] : 0);
+  const avg = hours.length ? hours.reduce((a, b) => a + b, 0) / hours.length : 0;
+  const reworkDone = doneRows.filter((r) => Number(r.rework_count) > 0).length;
+  const byProject = {};
+  const byAssignee = {};
+  for (const r of rows) {
+    const p = byProject[r.project_id] || (byProject[r.project_id] = { name: r.project_name, open: 0, done: 0, hours: [] });
+    if (r.status === 'done') p.done += 1; else p.open += 1;
+    if (r.done_at && r.done_at >= since) {
+      const h = (new Date(r.done_at).getTime() - new Date(r.created_at).getTime()) / 3600000;
+      if (isFinite(h) && h >= 0) p.hours.push(h);
+    }
+    if (r.assignee) {
+      const a = byAssignee[r.assignee] || (byAssignee[r.assignee] = { username: r.assignee, open: 0, done: 0, hours: [] });
+      if (r.status === 'done') a.done += 1; else a.open += 1;
+      if (r.done_at && r.done_at >= since) {
+        const h = (new Date(r.done_at).getTime() - new Date(r.created_at).getTime()) / 3600000;
+        if (isFinite(h) && h >= 0) a.hours.push(h);
+      }
+    }
+  }
+  const avgOf = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : 0);
+  // 近 6 个月趋势（创建 / 完成）
+  const months = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    months.push({ key, created: 0, done: 0 });
+  }
+  const monthIndex = new Map(months.map((m, i) => [m.key, i]));
+  for (const r of rows) {
+    const ck = String(r.created_at || '').slice(0, 7);
+    if (monthIndex.has(ck)) months[monthIndex.get(ck)].created += 1;
+    const dk = String(r.done_at || '').slice(0, 7);
+    if (monthIndex.has(dk)) months[monthIndex.get(dk)].done += 1;
+  }
+  res.json({
+    days,
+    total: rows.length,
+    statusCounts,
+    cycle: {
+      count: hours.length,
+      avgHours: Number(avg.toFixed(1)),
+      p50: Number(pct(0.5).toFixed(1)),
+      p90: Number(pct(0.9).toFixed(1)),
+    },
+    rework: {
+      doneCount: doneRows.length,
+      reworkDone,
+      rate: doneRows.length ? Number(((reworkDone / doneRows.length) * 100).toFixed(1)) : 0,
+    },
+    byProject: Object.values(byProject).map((p) => ({
+      name: p.name, open: p.open, done: p.done, avgHours: Number(avgOf(p.hours).toFixed(1)),
+    })).sort((a, b) => (b.open + b.done) - (a.open + a.done)),
+    byAssignee: Object.values(byAssignee).map((a) => ({
+      username: a.username, open: a.open, done: a.done, avgHours: Number(avgOf(a.hours).toFixed(1)),
+    })).sort((a, b) => (b.open + b.done) - (a.open + a.done)),
+    trend: months,
+  });
 });
 
 app.get('/api/admin/file-requests', (req, res) => {
@@ -3841,6 +3928,50 @@ try {
 try { migrateLegacyMessages(); } catch (e) { console.error('[messages] migrate', e.message); }
 try { migrateAnnouncementMessages(); } catch (e) { console.error('[messages] announcements', e.message); }
 
+// ---------- 超时提醒（SLA）----------
+// 待修改超 N 天未提交 → 提醒主负责人；待测试/待反馈超 N 天未验收 → 提醒提出人。
+// 每个状态段只提醒一次（source_key 去重），扫描周期 6 小时。
+const SLA_REWORK_DAYS = Math.max(1, Number(process.env.SLA_REWORK_DAYS || 3));
+const SLA_VERIFY_DAYS = Math.max(1, Number(process.env.SLA_VERIFY_DAYS || 2));
+function slaScan() {
+  try {
+    // 首次上线：把存量超时单先静默落库（已读、不推横幅），避免部署瞬间刷屏
+    let silent = !db.prepare("SELECT value FROM app_meta WHERE key = 'sla_initialized'").get();
+    const now = Date.now();
+    const rows = db.prepare(`SELECT t.*,
+      (SELECT MAX(e.created_at) FROM ticket_status_events e WHERE e.ticket_id = t.id) AS status_at
+      FROM tickets t WHERE t.status IN ('rework_1','rework_2','rework_3','testing','feedback')`).all();
+    let sent = 0;
+    for (const t of rows) {
+      const at = t.status_at || t.created_at;
+      const age = (now - new Date(at).getTime()) / 86400000;
+      if (!isFinite(age) || age <= 0) continue;
+      const rework = String(t.status).startsWith('rework');
+      const limit = rework ? SLA_REWORK_DAYS : SLA_VERIFY_DAYS;
+      if (age < limit) continue;
+      const target = rework ? (t.assignee || '') : (t.proposer || '');
+      if (!target) continue;
+      const srcKey = 'sla:' + t.id + ':' + t.status + ':' + target;
+      const path = ticketPath(t);
+      const title = '工单超时提醒 · #T-' + String(t.id).padStart(3, '0');
+      const body = '「' + (path || '这张工单') + '」已 ' + Math.floor(age) + ' 天未' + (rework ? '提交修改' : '验收') + '，请尽快处理';
+      const r = insertMessage({
+        username: target, category: 'notice', actor: 'system', type: 'sla',
+        title, body, target_type: 'ticket', target_id: String(t.id), path,
+        project_id: t.project_id, ticket_id: t.id, created_at: nowIso(), source_key: srcKey,
+        read_at: silent ? nowIso() : null,
+      });
+      if (!r || !r.changes) continue; // 已提醒过该状态段
+      if (silent) continue;
+      const msg = messageById(Number(r.lastInsertRowid), target);
+      if (msg) pushUserEvent(target, 'message', { category: 'notice', message: msg });
+      sent += 1;
+    }
+    if (silent) db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('sla_initialized', ?)").run(nowIso());
+    if (sent) console.log('[sla] reminders sent:', sent);
+  } catch (e) { console.error('[sla]', e.message); }
+}
+
 // ---------- 数据保留策略 ----------
 const MESSAGE_RETENTION_DAYS = Math.max(30, Number(process.env.MESSAGE_RETENTION_DAYS || 180));
 const AUDIT_RETENTION_DAYS = Math.max(90, Number(process.env.AUDIT_RETENTION_DAYS || 365));
@@ -3885,6 +4016,8 @@ function pruneOldData() {
 
 pruneOldData();
 setInterval(pruneOldData, 24 * 3600 * 1000).unref?.();
+slaScan();
+setInterval(slaScan, 6 * 3600 * 1000).unref?.();
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`workbench listening on http://0.0.0.0:${PORT}`);
 });

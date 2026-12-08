@@ -83,6 +83,11 @@ const app = createApp({
       lastViewedId: null,   // 本会话刚刚查看过的工单（sessionStorage 持久化，随标签页关闭清除）
       detailFrom: 'tickets', // 详情来源：tickets = 工单列表；todos = 个人主页待办
       ticketDrawer: null,
+      ticketViewMode: (() => { try { return localStorage.getItem('wb_ticket_view') || 'table'; } catch { return 'table'; } })(),
+      kanbanTickets: [],
+      kanbanLoading: false,
+      kbOver: '',
+      kbDragId: null,
       drawerImage: '',
       detail: null,
       detailNavActive: 'detail-overview',
@@ -262,6 +267,9 @@ const app = createApp({
       auditPageSize: 50,
       auditTotal: 0,
       adminTab: 'projects',
+      adminStats: null,
+      adminStatsDays: 30,
+      adminStatsLoading: false,
       syncingRepos: false,
       columnSettingsOpen: false,
       columnDraft: [],
@@ -296,6 +304,15 @@ const app = createApp({
     },
     filteredTickets() {
       return this.tickets;
+    },
+    kanbanColumns() {
+      const groups = [
+        { key: 'rework', label: '待修改', dot: '#ef4444', match: (s) => String(s).startsWith('rework') },
+        { key: 'testing', label: '待测试', dot: '#facc15', match: (s) => s === 'testing' },
+        { key: 'feedback', label: '工艺已反馈', dot: '#38bdf8', match: (s) => s === 'feedback' },
+        { key: 'done', label: '已完成', dot: '#34d399', match: (s) => s === 'done' },
+      ];
+      return groups.map((g) => ({ ...g, items: this.kanbanTickets.filter((t) => g.match(t.status)) }));
     },
     stats() {
       return {
@@ -825,6 +842,7 @@ const app = createApp({
       this.filters = nextFilters;
     },
     async loadTickets() {
+      this.scheduleKanbanRefresh();
       if (this.ticketDrawer) this.closeTicketDrawer();
       if (!this.projectId) {
         this.tickets = [];
@@ -2967,6 +2985,64 @@ const app = createApp({
       if (this.searchTimer) clearTimeout(this.searchTimer);
       this.searchTimer = setTimeout(() => { this.page = 1; this.loadTickets(); }, 300);
     },
+    setTicketViewMode(mode) {
+      this.ticketViewMode = mode;
+      try { localStorage.setItem('wb_ticket_view', mode); } catch {}
+      if (mode === 'kanban') this.loadKanban();
+    },
+    kbThumb(t) {
+      const iss = this.latestIssue(t);
+      if (iss && iss.images && iss.images.length) return iss.images[0].url;
+      if (t.images && t.images.length) return t.images[0].url;
+      return '';
+    },
+    scheduleKanbanRefresh(delay = 250) {
+      if (this.ticketViewMode !== 'kanban') return;
+      clearTimeout(this._kbTimer);
+      this._kbTimer = setTimeout(() => { this._kbTimer = null; this.loadKanban(); }, delay);
+    },
+    async loadKanban() {
+      if (!this.projectId || !this.templateId) { this.kanbanTickets = []; return; }
+      this.kanbanLoading = true;
+      try {
+        const params = new URLSearchParams({ status: 'all', pageSize: '100' });
+        params.set('template_id', String(this.templateId));
+        if (this.search.trim()) params.set('search', this.search.trim());
+        if (this.assigneeFilter) params.set('assignee', this.assigneeFilter);
+        for (const [k, v] of Object.entries(this.filters)) if (v !== '' && v != null) params.set('filter_' + k, String(v));
+        let page = 1, total = Infinity, out = [];
+        while (out.length < total && page <= 20) {
+          params.set('page', String(page));
+          const res = await this.api('/api/projects/' + this.projectId + '/tickets?' + params);
+          const items = Array.isArray(res) ? res : (res.items || []);
+          total = Array.isArray(res) ? items.length : (res.total || items.length);
+          out = out.concat(items);
+          if (!items.length) break;
+          page += 1;
+        }
+        this.kanbanTickets = out;
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      } finally {
+        this.kanbanLoading = false;
+      }
+    },
+    kbDragStart(t, e) {
+      this.kbDragId = t.id;
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)); } catch {}
+    },
+    kbDragEnd() { this.kbDragId = null; this.kbOver = ''; },
+    kbLeave(key) { if (this.kbOver === key) this.kbOver = ''; },
+    async kbDrop(colKey) {
+      this.kbOver = '';
+      const t = this.kanbanTickets.find((x) => x.id === this.kbDragId);
+      this.kbDragId = null;
+      if (!t) return;
+      const target = colKey === 'rework' ? 'rework_2' : colKey;
+      if (String(t.status) === target || (colKey === 'rework' && String(t.status).startsWith('rework'))) return;
+      await this.changeStatus(t, target);
+      await this.loadKanban();
+    },
     setStatusTab(k) {
       this.statusTab = k;
       this.page = 1;
@@ -4008,6 +4084,23 @@ const app = createApp({
         const body = await this.api('/api/admin/logs?page=1&page_size=1');
         this.auditTotal = body.total || 0;
       } catch {}
+    },
+    statsDayOptions() {
+      return [{ value: 7, label: '近 7 天' }, { value: 30, label: '近 30 天' }, { value: 90, label: '近 90 天' }, { value: 180, label: '近 180 天' }];
+    },
+    setAdminStatsDays(v) { this.adminStatsDays = Number(v) || 30; this.loadAdminStats(); },
+    trendHeight(n) {
+      if (!this.adminStats) return 2;
+      const max = Math.max(1, ...this.adminStats.trend.map((m) => Math.max(m.created, m.done)));
+      return Math.max(2, Math.round((n / max) * 64));
+    },
+    async loadAdminStats() {
+      if (!this.profile?.is_admin) return;
+      this.adminStatsLoading = true;
+      try {
+        this.adminStats = await this.api('/api/admin/stats?days=' + this.adminStatsDays);
+      } catch (e) { this.toastMsg(e.message, true); }
+      finally { this.adminStatsLoading = false; }
     },
     async loadAuditLogs(resetPage = false) {
       if (resetPage) this.auditPage = 1;

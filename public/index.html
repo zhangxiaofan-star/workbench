@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y50">
+<link rel="stylesheet" href="/custom.css?v=20261202y52">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -215,7 +215,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <div class="ticketbar-sep"></div>
               <div class="tabs" data-lqtabs data-lqtabs-sel=".tab"><div v-for="tab in statusTabs" :key="tab.key" class="tab" :class="{on: statusTab===tab.key}" @click="setStatusTab(tab.key)">{{ tab.label }}<span class="tabcount">{{ tabCount(tab.key) }}</span></div></div>
               <div class="grow"></div>
-              <button class="linkbtn" @click="openColumnSettings">列设置</button>
+              <div class="ticketviewseg" data-lqtabs data-lqtabs-sel=".tvseg-btn">
+                <button type="button" class="tvseg-btn" :class="{on:ticketViewMode==='table'}" @click="setTicketViewMode('table')">表格</button>
+                <button type="button" class="tvseg-btn" :class="{on:ticketViewMode==='kanban'}" @click="setTicketViewMode('kanban')">看板</button>
+              </div>
+              <button v-if="ticketViewMode==='table'" class="linkbtn" @click="openColumnSettings">列设置</button>
               <button v-if="canManageTemplates" class="linkbtn" @click="openTemplates">管理模板</button>
             </div>
             <div class="querybar">
@@ -249,7 +253,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
               <span class="qcount">{{ total }} 条</span>
             </div>
-            <div class="tablewrap">
+            <div class="tablewrap" v-show="ticketViewMode==='table'">
               <table class="ticket-table" :style="{ minWidth: (ticketFields.length * 130 + 640) + 'px' }">
                 <thead><tr>
                   <th v-for="col in tableColumns" :key="col.id" :class="{sortable:col.sortable, draggable:col.kind!=='actions', dragging:dragColId===col.id, dragover:dragOverColId===col.id}" :style="col.style" :draggable="col.kind!=='actions'" @click="onHeaderClick(col)" @dragstart="startColumnDrag(col,$event)" @dragover.prevent="overColumn(col)" @dragleave="leaveColumn(col)" @drop.prevent="dropColumn(col)" @dragend="endColumnDrag" :title="col.kind!=='actions' ? '拖动可调整列顺序（所有成员共享）' : ''">
@@ -300,7 +304,48 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </tbody>
               </table>
             </div>
-            <div class="pager">
+            <div class="kanban-wrap" v-show="ticketViewMode==='kanban'">
+              <div v-if="kanbanLoading" class="kb-loading">正在加载看板…</div>
+              <div v-else class="kanban">
+                <section class="kb-col" v-for="col in kanbanColumns" :key="col.key"
+                         :class="{over: kbOver===col.key}"
+                         @dragover.prevent="kbOver=col.key" @dragleave="kbLeave(col.key)" @drop.prevent="kbDrop(col.key)">
+                  <header class="kb-head">
+                    <span class="kb-dot" :style="{background:col.dot}"></span>
+                    <b>{{ col.label }}</b>
+                    <em>{{ col.items.length }}</em>
+                  </header>
+                  <div class="kb-body">
+                    <article class="kb-card" v-for="t in col.items" :key="t.id" draggable="true"
+                             @dragstart="kbDragStart(t,$event)" @dragend="kbDragEnd" @click="openDetail(t)">
+                      <div class="kb-cardtop">
+                        <img v-if="kbThumb(t)" class="kb-thumb" :src="kbThumb(t)" alt="">
+                        <span v-else class="kb-thumb kb-thumb-empty"></span>
+                        <div class="kb-titlewrap">
+                          <div class="kb-title">{{ ticketSummary(t) || ('#T-' + t.id) }}</div>
+                          <div class="kb-sub">{{ t.template_name }} · #T-{{ t.id }}</div>
+                        </div>
+                      </div>
+                      <div class="kb-meta">
+                        <span class="kb-status" :style="statusStyle(t.status)">{{ statusMeta(t.status).label }}</span>
+                        <span class="kb-people">
+                          <span class="kb-av">{{ assigneeInitial(t.assignee) }}</span>
+                          <span>{{ dn(t.assignee) || '未指派' }}</span>
+                          <small v-if="assigneeList(t).length > 1">+{{ assigneeList(t).length - 1 }}</small>
+                          <span v-if="t.assignee_done_count" class="kb-done">{{ t.assignee_done_count }}/{{ assigneeList(t).length }} 已处理</span>
+                        </span>
+                      </div>
+                      <div class="kb-foot">
+                        <span>{{ dn(t.proposer) || '-' }} 提出</span>
+                        <span>{{ (t.last_tested_at || t.created_at || '').slice(0, 10) }}</span>
+                      </div>
+                    </article>
+                    <div v-if="!col.items.length" class="kb-empty">拖到这里</div>
+                  </div>
+                </section>
+              </div>
+            </div>
+            <div class="pager" v-show="ticketViewMode==='table'">
               <span>共 {{ total }} 条 · 第 {{ page }} / {{ pageCount }} 页</span>
               <div class="pages">
                 <button class="pno" :disabled="page<=1" @click="changePage(-1)">‹</button>
@@ -1122,6 +1167,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <button type="button" class="admin-tab" :class="{on:adminTab==='logs'}" @click="adminTab='logs'; loadAuditLogs()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>审计日志<span class="admin-tab-n">{{ auditTotal }}</span>
             </button>
+            <button type="button" class="admin-tab" :class="{on:adminTab==='stats'}" @click="adminTab='stats'; loadAdminStats()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>统计
+            </button>
             <button type="button" class="admin-tab" :class="{on:adminTab==='storage'}" @click="adminTab='storage'">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>存储与数据
             </button>
@@ -1271,6 +1319,52 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
             </div>
 
+            <div v-show="adminTab==='stats'" class="admin-section admin-grid">
+              <div class="panel glass" style="grid-column:1/-1"><div class="block">
+                <div class="permheadline">
+                  <div><h3>工单统计</h3><div class="desc">完成周期按「创建 → 最近一次完成」计算；返修率 = 完成工单中出现过验收退回的比例。仅统计全部项目。</div></div>
+                  <div class="permheadright">
+                    <ui-select class="stats-days" size="xs" :model-value="adminStatsDays" :options="statsDayOptions" @change="setAdminStatsDays"></ui-select>
+                    <button class="btn small ghost" :disabled="adminStatsLoading" @click="loadAdminStats">{{ adminStatsLoading ? '统计中…' : '刷新' }}</button>
+                  </div>
+                </div>
+                <div v-if="adminStats" class="statgrid">
+                  <div class="statcell"><span>完成工单</span><b>{{ adminStats.cycle.count }}</b><small>窗口内</small></div>
+                  <div class="statcell"><span>平均周期</span><b>{{ adminStats.cycle.avgHours }}<i>h</i></b><small>P50 {{ adminStats.cycle.p50 }}h · P90 {{ adminStats.cycle.p90 }}h</small></div>
+                  <div class="statcell"><span>返修率</span><b>{{ adminStats.rework.rate }}<i>%</i></b><small>{{ adminStats.rework.reworkDone }} / {{ adminStats.rework.doneCount }} 完成单被退回</small></div>
+                  <div class="statcell"><span>进行中</span><b>{{ adminStats.statusCounts.rework + adminStats.statusCounts.testing + adminStats.statusCounts.feedback }}</b><small>待修改 {{ adminStats.statusCounts.rework }} · 待测试 {{ adminStats.statusCounts.testing }} · 已反馈 {{ adminStats.statusCounts.feedback }}</small></div>
+                </div>
+                <div v-if="adminStats" class="statcols">
+                  <div class="statcol">
+                    <h4>按项目</h4>
+                    <table class="minitable stattable">
+                      <thead><tr><th>项目</th><th>进行中</th><th>已完成</th><th>平均周期</th></tr></thead>
+                      <tbody><tr v-for="p in adminStats.byProject" :key="p.name"><td>{{ p.name }}</td><td>{{ p.open }}</td><td>{{ p.done }}</td><td>{{ p.avgHours }}h</td></tr></tbody>
+                    </table>
+                  </div>
+                  <div class="statcol">
+                    <h4>按负责人（主负责人）</h4>
+                    <table class="minitable stattable">
+                      <thead><tr><th>负责人</th><th>进行中</th><th>已完成</th><th>平均周期</th></tr></thead>
+                      <tbody><tr v-for="a in adminStats.byAssignee" :key="a.username"><td>{{ dn(a.username) }}</td><td>{{ a.open }}</td><td>{{ a.done }}</td><td>{{ a.avgHours }}h</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div v-if="adminStats" class="trendwrap">
+                  <h4>近 6 个月：创建 / 完成</h4>
+                  <div class="trend">
+                    <div class="trendcol" v-for="m in adminStats.trend" :key="m.key">
+                      <div class="trendbars">
+                        <span class="trendbar create" :style="{height: trendHeight(m.created) + 'px'}" :title="'创建 ' + m.created"></span>
+                        <span class="trendbar done" :style="{height: trendHeight(m.done) + 'px'}" :title="'完成 ' + m.done"></span>
+                      </div>
+                      <small>{{ m.key.slice(5) }}月</small>
+                      <em>{{ m.created }} / {{ m.done }}</em>
+                    </div>
+                  </div>
+                </div>
+              </div></div>
+            </div>
             <div v-show="adminTab==='storage'" class="admin-section admin-grid">
               <div class="panel glass" style="grid-column:1/-1"><div class="block">
                 <div class="permheadline">
@@ -1673,7 +1767,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261208z31"></script>
+<script src="/app.js?v=20261208z33"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>
