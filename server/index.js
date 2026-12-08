@@ -2576,8 +2576,10 @@ app.post('/api/tickets/:id/remind', (req, res) => {
   if (!isAdminReq(req) && !projectActive(row.project_id)) return deny(res, '项目已停用');
   const isPrimary = !!row.assignee && row.assignee === req.user;
   if (!isPrimary && !isAdminReq(req)) return res.status(403).json({ error: '只有主负责人可以提醒协办人' });
-  const others = ticketAssigneeList(row).filter((u) => u && u !== row.assignee);
-  if (!others.length) return res.status(400).json({ error: '这张工单没有其他协办人' });
+  // 已完成自己部分的协办人不再打扰
+  const doneMap = parseJsonObject(row.assignee_done);
+  const others = ticketAssigneeList(row).filter((u) => u && u !== row.assignee && !doneMap[u]);
+  if (!others.length) return res.status(400).json({ error: '协办人都已完成，无需提醒' });
   const last = db.prepare("SELECT created_at FROM messages WHERE ticket_id = ? AND type = 'remind' AND actor = ? ORDER BY id DESC LIMIT 1").get(id, req.user);
   if (last && Date.now() - new Date(last.created_at).getTime() < 5 * 60 * 1000) {
     return res.status(429).json({ error: '刚刚提醒过，请 5 分钟后再试' });

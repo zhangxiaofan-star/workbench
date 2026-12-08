@@ -2995,7 +2995,9 @@ const app = createApp({
       if (status !== 'testing' && status !== 'feedback') return true;
       // 只有主负责人强制提交时，才提醒协办人未完成（协办人自己提交不需要拦）
       if (!t || !t.assignee || t.assignee !== this.user) return true;
-      const others = this.otherAssignees(t);
+      // 已经自己标记「我已处理完」的协办人不算未完成
+      const doneMap = (t.assignee_done && typeof t.assignee_done === 'object') ? t.assignee_done : {};
+      const others = this.otherAssignees(t).filter((u) => !doneMap[u]);
       if (!others.length) return true;
       const names = others.map((u) => this.dn(u)).join('、');
       const label = status === 'testing' ? '待测试' : '工艺已反馈';
