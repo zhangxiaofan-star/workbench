@@ -12,9 +12,9 @@
 
 ![工单列表 · 浅色 iOS 风](docs/screenshots/tickets-light.png)
 
-### 工单详情 · 分节大画布（编号分节 / 锚点导航 / 评论与流程内嵌）
+### 工单详情 · 三栏工序流（流程步骤轨 / 快速操作 / 评论与流程记录侧栏）
 
-![工单详情](docs/screenshots/ticket-detail-sections.png)
+![工单详情](docs/screenshots/ticket-detail-three-column.png)
 
 ### 文件柜与文件夹上传进度
 

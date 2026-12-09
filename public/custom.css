@@ -1634,3 +1634,8 @@ html.light .c3-step.current{background:#e0f2fe;border-color:rgba(2,132,199,.4);c
   .c3-quick{flex-direction:row;flex-wrap:wrap}
   .c3-quickbtn{padding:0 12px}
 }
+
+/* C3 中栏标题不换行 */
+.detail-c3 .canvas-sechead h3{white-space:nowrap;flex:0 0 auto}
+.detail-c3 .canvas-sechead .canvas-hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.detail-c3 .canvas-sechead{min-width:0;flex-wrap:nowrap}
