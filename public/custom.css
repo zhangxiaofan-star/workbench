@@ -1639,3 +1639,15 @@ html.light .c3-step.current{background:#e0f2fe;border-color:rgba(2,132,199,.4);c
 .detail-c3 .canvas-sechead h3{white-space:nowrap;flex:0 0 auto}
 .detail-c3 .canvas-sechead .canvas-hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .detail-c3 .canvas-sechead{min-width:0;flex-wrap:nowrap}
+
+/* C3 中栏字段紧凑网格（覆盖 styles.css 的 4 列横向条） */
+.detail-c3 .c3-mid .metaband{display:flex;flex-direction:column;padding:12px 14px 14px}
+.detail-c3 .c3-mid .metaband .canvas-sechead{margin-bottom:0}
+.detail-c3 .c3-mid .canvas-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.detail-c3 .c3-mid .metaband .mcell{padding:8px 12px;border:none;border:1px solid rgba(125,211,252,.14);border-radius:10px;background:rgba(125,211,252,.06)}
+html.light .detail-c3 .c3-mid .metaband .mcell{background:#fff;border-color:rgba(15,40,60,.09);box-shadow:0 1px 4px rgba(23,74,104,.05)}
+.detail-c3 .c3-mid .metaband .mcell .k{font-size:10px;color:var(--ink3);letter-spacing:.3px}
+.detail-c3 .c3-mid .metaband .mcell .v{font-size:13.5px;margin-top:2px}
+html.light .detail-c3 .c3-mid .metaband .mcell .v{color:#0b2c40}
+.detail-c3 .c3-mid .metaband .mcell .v{color:#f0f9ff}
+html.light .detail-c3 .c3-mid .metaband .mcell .k{color:#4a6b82}
