@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y66">
+<link rel="stylesheet" href="/custom.css?v=20261202y67">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -941,7 +941,19 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <span class="c3-t" v-if="ev.time">{{ ev.time }}</span>
                 </div>
               </div>
-              <h4 style="margin-top:16px">快速操作</h4>
+              <h4 style="margin-top:14px">流程记录 <span class="c3-flowcount" v-if="(detail.status_history || []).length">{{ (detail.status_history || []).length }}</span></h4>
+              <div class="c3-flow" id="detail-flow" v-if="(detail.status_history || []).length">
+                <div class="c3-flowitem" v-for="e in detail.status_history" :key="e.id">
+                  <span class="c3-flowdot" :style="{ background: statusMeta(e.to_status).dot }"></span>
+                  <div class="c3-flowmain">
+                    <div class="c3-flowhead"><b>{{ flowEventLabel(e) }}</b><span class="c3-flowtime">{{ timeText(e.created_at) }}</span></div>
+                    <div class="c3-flowmeta">{{ dn(e.actor) || '-' }}</div>
+                    <div v-if="e.note" class="c3-flownote">{{ e.note }}</div>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="empty" style="padding:8px 0 4px;font-size:10px">暂无流程记录</div>
+              <h4 style="margin-top:14px">快速操作</h4>
               <div class="c3-quick">
                 <button v-if="canSubmitFeedback(detail)" type="button" class="c3-quickbtn on" @click="submitFeedback">工艺已反馈</button>
                 <button v-if="canSubmitTesting(detail)" type="button" class="c3-quickbtn on" @click="submitTesting">提交测试</button>
@@ -1033,22 +1045,13 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:10px 0 4px">还没有评论，第一条来说点什么</div>
-              </div>
-              <div class="sidecard glass flowhistory" id="detail-flow">
-                <h4>流程记录</h4>
-                <div class="flowhistory-list" v-if="(detail.status_history || []).length">
-                  <div class="flowevent" v-for="e in detail.status_history" :key="e.id">
-                    <span class="flowevent-dot" :style="{ background: statusMeta(e.to_status).dot }"></span>
-                    <div class="flowevent-main">
-                      <div class="flowevent-head"><b>{{ flowEventLabel(e) }}</b><span class="flowevent-status" :style="statusStyle(e.to_status)">{{ statusMeta(e.to_status).label }}</span></div>
-                      <div class="flowevent-meta">{{ dn(e.actor) || '-' }} · {{ timeText(e.created_at) }}</div>
-                      <div v-if="e.note" class="flowevent-note">{{ e.note }}</div>
-                    </div>
+                <div class="comment-gallery" v-if="(detail.images || []).length">
+                  <div class="cg-label">全部图片 <span>{{ detail.images.length }}</span></div>
+                  <div class="cg-strip">
+                    <div class="cg-thumb" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div>
                   </div>
                 </div>
-                <div v-else class="empty" style="padding:14px 0">暂无流程记录</div>
               </div>
-              <div class="sidecard glass" id="detail-gallery" style="flex:1"><h4>全部图片</h4><div class="gallery" v-if="detail.images.length"><div class="gimg" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div></div><div v-else class="empty">暂无图片，在说明里上传或粘贴</div></div>
             </aside>
           </div>
         </section>
@@ -1923,7 +1926,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261209z52"></script>
+<script src="/app.js?v=20261209z53"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

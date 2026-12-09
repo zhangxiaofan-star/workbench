@@ -91,8 +91,6 @@ const app = createApp({
         { id: 'detail-fields', label: '字段' },
         { id: 'detail-issues', label: '图片与说明' },
         { id: 'detail-runs', label: '测试记录' },
-        { id: 'detail-flow', label: '流程记录' },
-        { id: 'detail-gallery', label: '全部图片' },
       ],
       detailLabelId: null,
       detailNote: '',
