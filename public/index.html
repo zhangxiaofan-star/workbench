@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y67">
+<link rel="stylesheet" href="/custom.css?v=20261202y68">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -898,13 +898,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </div>
             <div class="phead-r"><button class="btn ghost" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M15 18l-6-6 6-6"/></svg>返回列表</button><button v-if="canWriteProject" class="btn ghost" @click="openEdit(detail)">编辑工单字段</button><button v-if="canWriteProject" class="btn primary" @click="openUpdate(detail)">更新资料包</button><button v-if="canWriteProject" class="btn ghost del-btn" @click="deleteTicket(detail)">删除工单</button></div>
           </div>
-          <div class="detail-anchornav glass" data-lqtabs data-lqtabs-sel="button:not(.danav-top)">
-            <span class="danav-kicker">页内导航</span>
-            <button v-for="item in detailNavItems" :key="item.id" type="button" :class="{on:detailNavActive===item.id}" @click="scrollToSection(item.id)">{{ item.label }}</button>
-            <button type="button" :class="{on:detailNavActive==='detail-comments'}" @click="scrollToSection('detail-comments')">评论{{ ticketComments.length ? ' (' + ticketComments.length + ')' : '' }}</button>
-            <span class="grow"></span>
-            <button type="button" class="danav-top" @click="scrollToSection('detail-overview')">↑ 顶部</button>
-          </div>
           <div class="flowbar glass" :class="'flow-'+flowStage(detail).tone">
             <span class="flowicon">
               <svg v-if="flowStage(detail).tone==='feedback'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M8.5 11.5l1.8 1.8 3.2-3.4"/></svg>
@@ -1045,12 +1038,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:10px 0 4px">还没有评论，第一条来说点什么</div>
-                <div class="comment-gallery" v-if="(detail.images || []).length">
-                  <div class="cg-label">全部图片 <span>{{ detail.images.length }}</span></div>
-                  <div class="cg-strip">
-                    <div class="cg-thumb" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div>
-                  </div>
-                </div>
               </div>
             </aside>
           </div>
