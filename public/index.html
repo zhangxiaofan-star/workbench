@@ -31,8 +31,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
 <link rel="stylesheet" href="/schedule.css?v=20261202z3">
 <link rel="stylesheet" href="/schedule-drawer.css?v=20261202z3">
-<link rel="stylesheet" href="/vendor/vditor/dist/index.css">
-<link rel="stylesheet" href="/journal.css?v=20261208r1">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -73,10 +71,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <button type="button" class="b-tile" :class="{on:view==='files'}" @click="showFiles">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 10h16"/></svg>
           <span>文件柜</span>
-        </button>
-        <button type="button" class="b-tile" :class="{on:view==='journal'}" @click="openJournal">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h11l3 3v13H5z"/><path d="M9 4v4h6"/><path d="M8 12h8M8 16h6"/></svg>
-          <span>日志</span>
         </button>
         <button type="button" class="b-tile" :class="{on:view==='admin', locked: profile && !profile.is_admin}" :title="profile && !profile.is_admin ? '仅管理员可访问' : '管理后台'" @click="openAdmin">
           <svg v-if="profile && !profile.is_admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
@@ -746,93 +740,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </aside>
             </div>
           </div>
-        </section>
-
-        <section v-if="view==='journal'" class="screen on journal-screen" @paste="journalPaste">
-          <div class="journal-head">
-            <div class="journal-search">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px;color:var(--ink3)"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-              <input v-model="journalSearch" @input="journalDoSearch" placeholder="搜索我的日志…">
-            </div>
-            <div class="journal-tabs" data-lqtabs data-lqtabs-sel="button">
-              <button type="button" :class="{on: journalTab==='mine'}" @click="journalSwitchTab('mine')">我的日志</button>
-              <button type="button" :class="{on: journalTab==='shared'}" @click="journalSwitchTab('shared')">分享给我</button>
-              <button type="button" :class="{on: journalTab==='trash'}" @click="journalSwitchTab('trash')">回收站</button>
-            </div>
-            <button v-if="journalTab==='mine' && !journalEditorOpen" type="button" class="btn small primary journal-write" @click="journalStartNew">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>写一条
-            </button>
-            <span class="journal-count" v-if="journalTab==='mine' && !journalSearch">{{ journalTotal }} 条</span>
-          </div>
-
-          <!-- 新建/编辑卡 -->
-          <div v-if="journalEditorOpen && journalTab==='mine'" class="journal-editor-card">
-            <input class="jr-title" v-model="journalTitle" maxlength="200" placeholder="标题（可空）">
-            <div id="journal-editor"></div>
-            <div class="journal-editor-foot">
-              <span class="jr-share-label">分享给：</span>
-              <button v-for="u in journalMemberCandidates" :key="u" type="button" class="jr-sharechip"
-                      :class="{on: journalSharedDraft.includes(u)}" @click="toggleJournalShare(u)">{{ dn(u) }}</button>
-              <div class="jr-footright">
-                <span v-if="journalUploading" class="jr-uploading">图片上传中…</span>
-                <button type="button" class="btn small ghost" @click="journalCancelEdit">取消</button>
-                <button type="button" class="btn small primary" :disabled="journalSaving" @click="journalSave">{{ journalSaving ? '保存中…' : (journalEditingId ? '保存' : '记录') }}</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 时间轴 -->
-          <div v-if="journalLoading" class="journal-loading">加载中…</div>
-          <template v-else>
-            <div v-if="journalTab==='mine'" class="journal-timeline">
-              <template v-for="e in journalEntries" :key="e.id">
-                <div class="journal-dayhead">{{ journalDay(e.created_at) }}</div>
-                <div class="journal-card" :class="{'is-shared-mine': (e.shared_to||[]).length}">
-                  <div class="journal-card-head">
-                    <span v-if="e.pinned" class="journal-pin">置顶</span>
-                    <b class="journal-card-title">{{ e.title || '（无标题）' }}</b>
-                    <span class="journal-card-time">{{ journalTime(e.created_at) }}</span>
-                    <div class="journal-card-actions">
-                      <button type="button" :title="e.pinned ? '取消置顶' : '置顶'" @click="journalTogglePin(e)">{{ e.pinned ? '★' : '☆' }}</button>
-                      <button type="button" title="展开/收起全文" @click="journalPreview(e)">▼</button>
-                      <button type="button" title="编辑" @click="journalStartEdit(e)">✎</button>
-                      <button type="button" title="移入回收站" @click="journalTrashMove(e)">🗑</button>
-                    </div>
-                  </div>
-                  <div :id="'journal-preview-' + e.id" class="journal-preview" v-show="journalPreviewing===e.id"></div>
-                  <div v-show="journalPreviewing!==e.id" class="journal-preview">{{ (e.content || '').slice(0, 140) }}<span v-if="(e.content || '').length > 140">…</span></div>
-                  <div class="journal-sharedbadge" v-if="(e.shared_to||[]).length">已分享给 {{ e.shared_to.length }} 人：{{ e.shared_to.map(u => dn(u)).join('、') }}</div>
-                </div>
-              </template>
-              <div v-if="!journalEntries.length" class="journal-empty">{{ journalSearch.trim() ? '没有匹配的日志' : '还没有日志，点右上角「写一条」开始记录' }}</div>
-            </div>
-
-            <div v-else-if="journalTab==='shared'" class="journal-timeline">
-              <template v-for="e in journalShared" :key="e.id">
-                <div class="journal-dayhead">{{ journalDay(e.created_at) }}</div>
-                <div class="journal-card">
-                  <div class="journal-card-head">
-                    <span class="journal-author">{{ dn(e.username) }}</span>
-                    <b class="journal-card-title">{{ e.title || '（无标题）' }}</b>
-                    <span class="journal-card-time">{{ journalTime(e.created_at) }}</span>
-                  </div>
-                  <div :id="'journal-preview-' + e.id" class="journal-preview" v-show="journalPreviewing===e.id"></div>
-                  <div v-show="journalPreviewing!==e.id" class="journal-preview">{{ (e.content || '').slice(0, 200) }}<span v-if="(e.content || '').length > 200">…</span></div>
-                </div>
-              </template>
-              <div v-if="!journalShared.length" class="journal-empty">还没有同事分享日志给你</div>
-            </div>
-
-            <div v-else class="journal-trash">
-              <div class="journal-trash-card" v-for="e in journalTrash" :key="e.id">
-                <b>{{ e.title || '（无标题）' }}</b>
-                <time>删除于 {{ journalTime(e.deleted_at) }}</time>
-                <button type="button" class="btn small ghost" @click="journalRestore(e)">恢复</button>
-                <button type="button" class="btn small ghost" style="color:#f87171" @click="journalPurge(e)">彻底删除</button>
-              </div>
-              <div v-if="!journalTrash.length" class="journal-empty">回收站是空的（软删日志保留 30 天）</div>
-            </div>
-          </template>
         </section>
 
         <section v-if="view==='messages'" class="screen on messages-screen">
@@ -2001,10 +1908,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/vendor/vditor/dist/js/lute/lute.min.js"></script>
-<script src="/vendor/vditor/dist/index.min.js"></script>
-<script src="/journal.js?v=20261208r4"></script>
-<script src="/app.js?v=20261208z47"></script>
+<script src="/app.js?v=20261209z48"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

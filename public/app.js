@@ -44,7 +44,7 @@ async function idbDelDownloadDir(username) {
 }
 
 const app = createApp({
-  mixins: [window.ScheduleMixin, window.JournalMixin],
+  mixins: [window.ScheduleMixin],
   data() {
     return {
       user: null,
@@ -306,7 +306,7 @@ const app = createApp({
       return this.projects.find((p) => p.id === this.projectId) || null;
     },
     currentViewLabel() {
-      return { tickets: '工单', schedule: '项目日程', summary: '项目汇总', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心', journal: '个人日志' }[this.view] || '研发工作台';
+      return { tickets: '工单', schedule: '项目日程', summary: '项目汇总', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心' }[this.view] || '研发工作台';
     },
     detailIssues() {
       return (this.detail?.issues || []).slice().sort((a, b) => {
@@ -1337,8 +1337,6 @@ const app = createApp({
             if (d && d.category === 'announcement') this.loadAnnouncement();
           } catch {}
         });
-        es.addEventListener('journal-shared', (ev) => { let who = ''; try { who = (JSON.parse(ev.data || '{}').by) || ''; } catch {} if (this.view === 'journal' && this.journalTab === 'shared') this.journalReload(); else this.toastMsg(this.dn(who) + ' 分享了日志给你'); });
-        es.addEventListener('journal-change', () => { if (this.view === 'journal') this.journalReload(); });
         es.addEventListener('names', async () => {
           try {
             const res = await this.api('/api/display-names');
