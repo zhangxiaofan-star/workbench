@@ -44,7 +44,7 @@ async function idbDelDownloadDir(username) {
 }
 
 const app = createApp({
-  mixins: [window.ScheduleMixin],
+  mixins: [window.WorklogMixin],
   data() {
     return {
       user: null,
@@ -308,7 +308,7 @@ const app = createApp({
       return this.projects.find((p) => p.id === this.projectId) || null;
     },
     currentViewLabel() {
-      return { tickets: '工单', schedule: '项目日程', summary: '项目汇总', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心' }[this.view] || '研发工作台';
+      return { tickets: '工单', worklog: '项目日志', summary: '项目汇总', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心' }[this.view] || '研发工作台';
     },
     detailIssues() {
       return (this.detail?.issues || []).slice().sort((a, b) => {
@@ -676,12 +676,12 @@ const app = createApp({
         { value: 'template.create', label: '新建模板' },
         { value: 'template.update', label: '修改模板' },
         { value: 'template.delete', label: '删除模板' },
-        { value: 'schedule.create', label: '新建日程任务' },
+        { value: 'worklog.save', label: '填写/修改日志' },
+        { value: 'worklog.delete', label: '删除日志' },
+        { value: 'worklog.image.upload', label: '日志上传图片' },
         { value: 'announcement.publish', label: '发布公告' },
         { value: 'display_name.self', label: '修改自己的显示名' },
         { value: 'display_name.update', label: '维护姓名映射' },
-        { value: 'schedule.update', label: '修改日程任务' },
-        { value: 'schedule.delete', label: '删除日程任务' },
       ];
     },
     gogsUserOptions() {
@@ -1045,14 +1045,14 @@ const app = createApp({
       if (!selected) return;
       if (selected.enabled === 0) { this.toastMsg('项目已停用', true); return; }
       this.expandOwner(this.ownerOfProject(selected));
-      const staySchedule = this.view === 'schedule';
+      const stayWorklog = this.view === 'worklog';
       const staySummary = this.view === 'summary';
-      if (this.scheduleDrawerOpen) this.closeScheduleDrawer();
+      if (this.worklogDrawerOpen) this.worklogCloseDrawer();
       this.projectId = id;
       this.assignMembers = [];
       this.assignMembersProjectId = null;
       this.assigneeFilter = '';
-      this.view = staySchedule ? 'schedule' : (staySummary ? 'summary' : 'tickets');
+      this.view = stayWorklog ? 'worklog' : (staySummary ? 'summary' : 'tickets');
       this.expandedId = null;
       this.detail = null;
       this.templateId = null;
@@ -1062,13 +1062,17 @@ const app = createApp({
       this.sorts = [{ field: 'last_tested_at', dir: 'desc' }];
       this.page = 1;
       await this.loadTemplates();
-      if (staySchedule) {
+      if (stayWorklog) {
         this.tickets = [];
         this.total = 0;
         this.counts = { all: 0, rework: 0, testing: 0, feedback: 0, done: 0 };
         this.filterOptions = {};
-        await this.refreshScheduleMembers();
-        await this.loadSchedule();
+        this.worklogItems = [];
+        this.worklogPeopleFilter = [];
+        this.worklogOnlyMine = false;
+        this.worklogOnlyMissing = false;
+        await this.refreshWorklogMembers(true);
+        await this.loadWorklogs();
       } else if (staySummary) {
         await this.loadSummary();
       } else {
@@ -1362,7 +1366,7 @@ const app = createApp({
             }
           } catch {}
         });
-        es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
+        es.addEventListener('worklog', (ev) => { let pid = 0; try { pid = Number(JSON.parse(ev.data || '{}').project_id) || 0; } catch {} if (this.view === 'worklog' && (!pid || pid === this.projectId)) this.loadWorklogs(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
         es.addEventListener('names', async () => {
           try {
@@ -3213,7 +3217,7 @@ const app = createApp({
     },
     async openSummary() {
       if (this.ticketDrawer) this.closeTicketDrawer();
-      this.closeScheduleDrawer && this.closeScheduleDrawer();
+      this.worklogCloseDrawer && this.worklogCloseDrawer();
       this.view = 'summary';
       this.notifOpen = false;
       await this.loadSummary();
@@ -4457,17 +4461,17 @@ const app = createApp({
         'template.create': '新建模板',
         'template.update': '修改模板',
         'template.delete': '删除模板',
-        'schedule.create': '新建日程任务',
+        'worklog.save': '填写/修改日志',
+        'worklog.delete': '删除日志',
+        'worklog.image.upload': '日志上传图片',
         'announcement.publish': '发布公告',
         'display_name.self': '修改显示名',
         'display_name.update': '维护姓名映射',
-        'schedule.update': '修改日程任务',
-        'schedule.delete': '删除日程任务',
       }[action] || action;
     },
     auditTone(action) {
-      if (action === 'file.delete' || action === 'permission.remove' || action === 'template.delete' || action === 'ticket.delete' || action === 'issue.delete' || action === 'schedule.delete' || action === 'project.disable') return 'rose';
-      if (action === 'file.upload' || action === 'file.note' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'schedule.create' || action === 'project.enable') return 'mint';
+      if (action === 'file.delete' || action === 'permission.remove' || action === 'template.delete' || action === 'ticket.delete' || action === 'issue.delete' || action === 'worklog.delete' || action === 'project.disable') return 'rose';
+      if (action === 'file.upload' || action === 'file.note' || action === 'permission.add' || action === 'ticket.upload' || action === 'ticket.image.upload' || action === 'template.create' || action === 'issue.create' || action === 'issue.image.upload' || action === 'worklog.save' || action === 'worklog.image.upload' || action === 'project.enable') return 'mint';
       if (action === 'file.download' || action === 'file.download.folder' || action === 'file.preview' || action === 'run.download') return 'cyan';
       if (action === 'announcement.publish') return 'amber';
       if (action === 'cabinet.permission.update') return 'amber';
@@ -4584,7 +4588,7 @@ const app = createApp({
       if (e.key !== 'Escape') return;
       if (this.announcementOpen) { this.dismissAnnouncement(); return; }
       if (this.preview) { this.closePreview(); return; }
-      if (this.onScheduleEscape && this.onScheduleEscape()) return;
+      if (this.onWorklogEscape && this.onWorklogEscape()) return;
       if (this.permDialog.open) { this.closePermDialog(); return; }
       if (this.assignOpen) { this.assignOpen = false; return; }
       if (this.notifOpen) { this.notifOpen = false; return; }

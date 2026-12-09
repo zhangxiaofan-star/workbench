@@ -17,7 +17,7 @@ const { writeWorkbook } = require('./excel-export');
 const PORT = Number(process.env.PORT || 8090);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
 const CERT_DIR = path.resolve(process.env.CERT_DIR || path.join(__dirname, '..', 'certs'));
-const GOGS_URL = (process.env.GOGS_URL || 'http://localhost:3000').replace(/\/$/, '');
+const GOGS_URL = (process.env.GOGS_URL || 'http://192.168.1.9:3000').replace(/\/$/, '');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const SYSTEM_BACKUP_DIR = path.resolve(process.env.SYSTEM_BACKUP_DIR || path.join(path.dirname(DATA_DIR), 'system-backups'));
@@ -26,7 +26,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 fs.mkdirSync(SYSTEM_BACKUP_DIR, { recursive: true });
-for (const d of ['tickets', 'cabinet', 'tmp', 'journal']) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true });
+for (const d of ['tickets', 'cabinet', 'tmp', 'journal', 'worklogs']) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'workbench.sqlite'));
 db.exec(`
@@ -327,30 +327,21 @@ function userRoleOf(username) {
   const row = db.prepare('SELECT role FROM user_roles WHERE username = ?').get(username);
   return row ? row.role : 'developer';
 }
-db.exec(`CREATE TABLE IF NOT EXISTS project_tasks (
+// 项目日志：每人每天一条，按项目归属；content / images 都是 JSON 字符串数组
+db.exec(`CREATE TABLE IF NOT EXISTS project_work_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL,
-  title TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'todo',
-  start_date TEXT NOT NULL,
-  end_date TEXT NOT NULL,
-  time_label TEXT NOT NULL DEFAULT '',
+  username TEXT NOT NULL,
+  log_date TEXT NOT NULL,
   content TEXT NOT NULL DEFAULT '[]',
-  color TEXT NOT NULL DEFAULT '#38bdf8',
+  images TEXT NOT NULL DEFAULT '[]',
   created_by TEXT NOT NULL DEFAULT '',
   updated_by TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 )`);
-db.exec(`CREATE TABLE IF NOT EXISTS project_task_assignees (
-  task_id INTEGER NOT NULL,
-  username TEXT NOT NULL,
-  PRIMARY KEY(task_id, username)
-)`);
-db.exec('CREATE INDEX IF NOT EXISTS idx_project_tasks_project_range ON project_tasks(project_id, start_date, end_date)');
-db.exec('CREATE INDEX IF NOT EXISTS idx_project_tasks_project_category ON project_tasks(project_id, category)');
-db.exec('CREATE INDEX IF NOT EXISTS idx_project_task_assignees_user ON project_task_assignees(username)');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_worklog_unique ON project_work_logs(project_id, username, log_date)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_worklog_project_date ON project_work_logs(project_id, log_date)');
 // 旧版 tickets 的 UNIQUE(project_id, workpiece_type, operation_id) 会阻止不同模板使用相同主键，重建表
 (function migrateTicketsForTemplates() {
   const info = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tickets'").get();
@@ -515,6 +506,7 @@ async function createSystemBackup(reason = 'manual', nameOverride = '') {
     await runRsync(path.join(DATA_DIR, 'tickets'), path.join(dir, 'files', 'tickets'), prev ? path.join(prev.dir, 'files', 'tickets') : '');
     await runRsync(path.join(DATA_DIR, 'cabinet', 'shared'), path.join(dir, 'files', 'cabinet', 'shared'), prev ? path.join(prev.dir, 'files', 'cabinet', 'shared') : '');
     await runRsync(path.join(DATA_DIR, 'journal'), path.join(dir, 'files', 'journal'), prev ? path.join(prev.dir, 'files', 'journal') : '');
+    await runRsync(path.join(DATA_DIR, 'worklogs'), path.join(dir, 'files', 'worklogs'), prev ? path.join(prev.dir, 'files', 'worklogs') : '');
     try { if (fs.existsSync(CERT_DIR)) fs.cpSync(CERT_DIR, path.join(dir, 'config', 'certs'), { recursive: true }); } catch (e) { console.error('[backup] certs', e.message); }
     try { if (fs.existsSync('/etc/systemd/system/workbench.service')) fs.copyFileSync('/etc/systemd/system/workbench.service', path.join(dir, 'config', 'workbench.service')); } catch {}
     try { const pkg = path.join(__dirname, '..', 'package.json'); if (fs.existsSync(pkg)) fs.copyFileSync(pkg, path.join(dir, 'config', 'package.json')); } catch {}
@@ -533,7 +525,7 @@ async function createSystemBackup(reason = 'manual', nameOverride = '') {
     const manifest = {
       name, reason, created_at: started.toISOString(), finished_at: new Date().toISOString(),
       data_dir: DATA_DIR, database: 'database/workbench.sqlite',
-      files: { tickets: 'files/tickets', cabinet: 'files/cabinet/shared', journal: 'files/journal' },
+      files: { tickets: 'files/tickets', cabinet: 'files/cabinet/shared', journal: 'files/journal', worklogs: 'files/worklogs' },
       config: { certs: 'config/certs', systemd: 'config/workbench.service', package: 'config/package.json' },
       code: { server: 'code/server', public: 'code/public', scripts: 'code/scripts', package: 'code/package.json', lock: 'code/package-lock.json' },
       excluded: ['Gogs 自身数据（/home/git/gogs）', '/srv/dufs 源目录', '临时目录', '备份目录自身', 'node_modules'],
@@ -718,15 +710,15 @@ function seed() {
   const projectCount = db.prepare('SELECT COUNT(*) AS c FROM projects').get().c;
   if (!projectCount) {
     const ins = db.prepare('INSERT INTO projects (name, gogs_repo, created_at) VALUES (?, ?, ?)');
-    ins.run('Nova_Device', 'demo/Nova_Device', nowIso());
-    ins.run('Orbit_Data', 'demo/Orbit_Data', nowIso());
-    ins.run('Pulse_Ops', 'demo/Pulse_Ops', nowIso());
+    ins.run('AIFix_3C', 'zxf/AIFix_3C', nowIso());
+    ins.run('AIFix_beiqi', 'zxf/AIfix_beiqi', nowIso());
+    ins.run('AIFix_Contouring', 'zxf/AIFix_Contouring', nowIso());
   }
   const memberCount = db.prepare('SELECT COUNT(*) AS c FROM project_members').get().c;
   if (!memberCount) {
     const ins = db.prepare('INSERT OR IGNORE INTO project_members (project_id, username, role, can_manage_templates) VALUES (?, ?, ?, ?)');
     const projects = db.prepare('SELECT id FROM projects ORDER BY id').all();
-    for (const p of projects) ins.run(p.id, 'demo-admin', 'admin', 1);
+    for (const p of projects) ins.run(p.id, 'zxf', 'admin', 1);
   }
 
   ensureDefaultTemplates();
@@ -784,7 +776,7 @@ function seedDemoTickets() {
     const runDir = `tickets/${ticketId}/runs/1`;
     fs.mkdirSync(path.join(DATA_DIR, runDir), { recursive: true });
     fs.writeFileSync(path.join(DATA_DIR, runDir, 'readme.txt'), `${wp}_${op} 示例资料\n`);
-    insRun.run(ticketId, `${wp}_${op}_202612011239.zip`, ts, 'demo-user', runDir, nowIso());
+    insRun.run(ticketId, `${wp}_${op}_202612011239.zip`, ts, 'zxf', runDir, nowIso());
     if (kind) {
       const imgRel = `tickets/${ticketId}/images/${kind}.svg`;
       fs.mkdirSync(path.dirname(path.join(DATA_DIR, imgRel)), { recursive: true });
@@ -824,7 +816,7 @@ db.exec("UPDATE project_members SET file_access=COALESCE(file_access,1), file_do
   const rows = db.prepare('SELECT username, MAX(file_access) AS a, MAX(file_download) AS d, MAX(file_upload) AS u, MAX(file_delete) AS x FROM project_members GROUP BY username').all();
   const ins = db.prepare('INSERT INTO file_permissions (username, file_access, file_download, file_upload, file_delete, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING');
   for (const r of rows) ins.run(r.username, r.a ? 1 : 0, r.d ? 1 : 0, r.u ? 1 : 0, r.x ? 1 : 0, nowIso());
-  const admin = process.env.ADMIN_USER || 'admin';
+  const admin = process.env.ADMIN_USER || 'zxf';
   db.prepare('INSERT INTO file_permissions (username, file_access, file_download, file_upload, file_delete, updated_at) VALUES (?, 1, 1, 1, 1, ?) ON CONFLICT(username) DO UPDATE SET file_access=1, file_download=1, file_upload=1, file_delete=1, updated_at=excluded.updated_at').run(admin, nowIso());
   console.log('[file-perms] independent cabinet users:', db.prepare('SELECT COUNT(*) AS c FROM file_permissions').get().c);
 })();
@@ -856,7 +848,7 @@ function requireAuth(req, res, next) {
 
 const defaultLabel = () => db.prepare('SELECT * FROM label_defs WHERE is_default = 1 LIMIT 1').get() || db.prepare('SELECT * FROM label_defs ORDER BY id LIMIT 1').get();
 
-const ADMIN_USER = process.env.ADMIN_USER || 'admin';
+const ADMIN_USER = process.env.ADMIN_USER || 'zxf';
 function isAdmin(user) { return user === ADMIN_USER; }
 function sessionFor(req) {
   const token = parseCookies(req).wb_session;
@@ -1252,101 +1244,83 @@ function projectIdOfTicket(id) {
 }
 function deny(res, msg = '没有权限') { return res.status(403).json({ error: msg }); }
 
-const SCHEDULE_STATUSES = new Set(['todo', 'doing', 'done']);
-const SCHEDULE_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 function isDateStr(value) {
   const s = String(value || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(s + 'T00:00:00Z');
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
-function scheduleTaskAssignees(taskId) {
-  return db.prepare('SELECT username FROM project_task_assignees WHERE task_id = ? ORDER BY username').all(taskId).map((r) => r.username);
+function localToday() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function scheduleTaskView(row, assignees = null) {
-  const list = Array.isArray(assignees) ? assignees : scheduleTaskAssignees(row.id);
-  const start = String(row.start_date || '');
-  const end = String(row.end_date || '');
-  const duration = start && end ? Math.round((Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000) + 1 : 0;
+const WORKLOG_MAX_IMAGES = 9;
+const WORKLOG_MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const WORKLOG_IMAGE_RE = /^worklogs\/(\d+)\/[\w.\-\u4e00-\u9fa5]+$/;
+function worklogView(row) {
   return {
     id: row.id,
     project_id: row.project_id,
-    title: row.title,
-    category: row.category || '',
-    status: SCHEDULE_STATUSES.has(row.status) ? row.status : 'todo',
-    start_date: start,
-    end_date: end,
-    time_label: row.time_label || '',
+    username: row.username,
+    date: row.log_date,
     content: parseStringArray(row.content),
-    color: SCHEDULE_COLOR_RE.test(String(row.color || '')) ? row.color : '#38bdf8',
-    assignees: list,
-    duration_days: duration,
+    images: parseStringArray(row.images).map((p) => ({ path: p, url: '/media/' + p })),
     created_by: row.created_by || '',
     updated_by: row.updated_by || '',
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
 }
-function normalizeScheduleInput(body, projectId, existing = null) {
-  const has = (key) => body && Object.prototype.hasOwnProperty.call(body, key);
-  const title = String(has('title') ? (body.title || '') : (existing ? existing.title : '')).trim().slice(0, 120);
-  if (!title) return { error: '请填写任务标题' };
-  const category = String(has('category') ? (body.category || '') : (existing ? existing.category : '')).trim().slice(0, 40);
-  const status = String(has('status') ? (body.status || '') : (existing ? existing.status : 'todo')).trim();
-  if (!SCHEDULE_STATUSES.has(status)) return { error: '任务状态不合法' };
-  const startDate = String(has('start_date') ? (body.start_date || '') : (existing ? existing.start_date : '')).trim();
-  const endDate = String(has('end_date') ? (body.end_date || '') : (existing ? existing.end_date : '')).trim();
-  if (!isDateStr(startDate)) return { error: '开始日期格式应为 YYYY-MM-DD' };
-  if (!isDateStr(endDate)) return { error: '结束日期格式应为 YYYY-MM-DD' };
-  if (startDate > endDate) return { error: '结束日期不能早于开始日期' };
-  const span = Math.round((Date.parse(endDate + 'T00:00:00Z') - Date.parse(startDate + 'T00:00:00Z')) / 86400000);
-  if (span > 366) return { error: '单个任务的时间跨度不能超过一年' };
-  const timeLabel = String(has('time_label') ? (body.time_label || '') : (existing ? existing.time_label : '')).trim().slice(0, 60);
-  let content = [];
-  if (has('content')) {
-    const raw = body.content;
-    if (Array.isArray(raw)) {
-      for (const item of raw) {
-        const text = String(item == null ? '' : item).trim().slice(0, 300);
-        if (text) content.push(text);
-        if (content.length >= 50) break;
-      }
-    } else if (typeof raw === 'string') {
-      for (const line of raw.split(/\r?\n/)) {
-        const text = line.trim().slice(0, 300);
-        if (text) content.push(text);
-        if (content.length >= 50) break;
-      }
-    }
-  } else if (existing) {
-    content = parseStringArray(existing.content);
-  }
-  let color = String(has('color') ? (body.color || '') : (existing ? existing.color : '#38bdf8')).trim();
-  if (!SCHEDULE_COLOR_RE.test(color)) color = '#38bdf8';
-  let assignees = null;
-  if (has('assignees')) {
-    const raw = Array.isArray(body.assignees) ? body.assignees : [];
-    assignees = [];
+// 本人填写需项目可编辑；代填他人需项目管理员（系统管理员对所有项目都是 admin 角色）
+function worklogCanWriteFor(projectId, targetUser, actor) {
+  if (targetUser === actor) return canWrite(projectId, actor);
+  return isProjectAdminUser(projectId, actor);
+}
+function normalizeWorklogInput(body, projectId) {
+  const username = String((body && body.username) || '').trim();
+  if (!username) return { error: '请选择日志归属人' };
+  if (!projectMemberExists(projectId, username)) return { error: '该成员不在项目中' };
+  const date = String((body && body.date) || '').trim();
+  if (!isDateStr(date)) return { error: '日期格式应为 YYYY-MM-DD' };
+  if (date > localToday()) return { error: '日志日期不能晚于今天' };
+  const content = [];
+  const raw = body.content;
+  if (Array.isArray(raw)) {
     for (const item of raw) {
-      const username = String(item == null ? '' : item).trim();
-      if (!username || assignees.includes(username)) continue;
-      if (!projectMemberExists(projectId, username)) return { error: '任务人员「' + username + '」不是项目成员' };
-      assignees.push(username);
-      if (assignees.length >= 30) break;
+      const text = String(item == null ? '' : item).trim().slice(0, 300);
+      if (text) content.push(text);
+      if (content.length >= 50) break;
+    }
+  } else if (typeof raw === 'string') {
+    for (const line of raw.split(/\r?\n/)) {
+      const text = line.trim().slice(0, 300);
+      if (text) content.push(text);
+      if (content.length >= 50) break;
     }
   }
-  return {
-    values: { title, category, status, start_date: startDate, end_date: endDate, time_label: timeLabel, content: JSON.stringify(content), color },
-    assignees,
-  };
+  const images = [];
+  if (Array.isArray(body.images)) {
+    for (const item of body.images) {
+      const rel = String(item == null ? '' : item).trim();
+      if (!rel || images.includes(rel)) continue;
+      // 只接受本项目日志目录下、真实存在的文件，防止引用别的项目或目录穿越
+      const m = WORKLOG_IMAGE_RE.exec(rel);
+      let isFile = false;
+      if (m && Number(m[1]) === projectId && !rel.includes('..')) {
+        try { isFile = fs.statSync(path.join(DATA_DIR, rel)).isFile(); } catch {}
+      }
+      if (!isFile) return { error: '日志图片不存在或不属于当前项目' };
+      images.push(rel);
+      if (images.length >= WORKLOG_MAX_IMAGES) break;
+    }
+  }
+  if (!content.length && !images.length) return { error: '请至少填写一条工作内容或一张图片' };
+  return { username, date, content: JSON.stringify(content), images: JSON.stringify(images) };
 }
-function scheduleNotifyProject(projectId) {
-  broadcastEvent('schedule');
-}
-function setTaskAssignees(taskId, assignees) {
-  db.prepare('DELETE FROM project_task_assignees WHERE task_id = ?').run(taskId);
-  const ins = db.prepare('INSERT OR IGNORE INTO project_task_assignees (task_id, username) VALUES (?, ?)');
-  for (const username of assignees) ins.run(taskId, username);
+function worklogRemoveImages(relPaths) {
+  for (const rel of relPaths) {
+    try { fs.unlinkSync(path.join(DATA_DIR, rel)); } catch {}
+  }
 }
 
 // 记录工单最后一次编辑时间（字段/状态/指派/说明/图片/上传等）
@@ -2046,7 +2020,8 @@ app.get('/api/projects/:id/members', async (req, res) => {
   res.json(db.prepare('SELECT username, role, file_access, file_download, file_upload, file_delete, can_manage_templates FROM project_members WHERE project_id = ? ORDER BY username').all(projectId));
 });
 
-app.get('/api/projects/:id/schedule', (req, res) => {
+// ---------- 项目日志：每人每天一条；本人填写，项目管理员可代填 ----------
+app.get('/api/projects/:id/worklogs', (req, res) => {
   const projectId = Number(req.params.id);
   if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
   if (!canRead(projectId, req.user)) return deny(res);
@@ -2054,7 +2029,7 @@ app.get('/api/projects/:id/schedule', (req, res) => {
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const defaultFrom = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 42);
-  const defaultTo = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 90);
+  const defaultTo = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 14);
   let from = String(req.query.from || iso(defaultFrom));
   let to = String(req.query.to || iso(defaultTo));
   if (!isDateStr(from) || !isDateStr(to)) return res.status(400).json({ error: '日期格式应为 YYYY-MM-DD' });
@@ -2062,123 +2037,84 @@ app.get('/api/projects/:id/schedule', (req, res) => {
   if (Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) > 400) {
     return res.status(400).json({ error: '单次查询范围不能超过 400 天' });
   }
-  const where = ['project_id = ?', 'start_date <= ?', 'end_date >= ?'];
-  const args = [projectId, to, from];
-  const status = String(req.query.status || '').trim();
-  if (status) {
-    if (!SCHEDULE_STATUSES.has(status)) return res.status(400).json({ error: '任务状态不合法' });
-    where.push('status = ?');
-    args.push(status);
-  }
-  const category = String(req.query.category || '').trim();
-  if (category) { where.push('category = ?'); args.push(category); }
-  const assigneeRaw = String(req.query.assignees || req.query.assignee || '').trim();
-  const assignees = assigneeRaw ? Array.from(new Set(assigneeRaw.split(',').map((x) => x.trim()).filter(Boolean))) : [];
-  if (assignees.length) {
-    where.push('EXISTS (SELECT 1 FROM project_task_assignees pta WHERE pta.task_id = project_tasks.id AND pta.username IN (' + assignees.map(() => '?').join(',') + '))');
-    args.push(...assignees);
-  } else if (String(req.query.mine || '') === '1') {
-    where.push('EXISTS (SELECT 1 FROM project_task_assignees pta WHERE pta.task_id = project_tasks.id AND pta.username = ?)');
-    args.push(req.user);
-  } else if (String(req.query.unassigned || '') === '1') {
-    where.push('NOT EXISTS (SELECT 1 FROM project_task_assignees pta WHERE pta.task_id = project_tasks.id)');
-  }
-  const rows = db.prepare('SELECT * FROM project_tasks WHERE ' + where.join(' AND ') + ' ORDER BY start_date ASC, end_date ASC, id ASC LIMIT 1000').all(...args);
-  const assigneeMap = new Map();
-  if (rows.length) {
-    const marks = rows.map(() => '?').join(',');
-    const links = db.prepare('SELECT task_id, username FROM project_task_assignees WHERE task_id IN (' + marks + ') ORDER BY username').all(...rows.map((r) => r.id));
-    for (const link of links) {
-      if (!assigneeMap.has(link.task_id)) assigneeMap.set(link.task_id, []);
-      assigneeMap.get(link.task_id).push(link.username);
-    }
-  }
+  const rows = db.prepare('SELECT * FROM project_work_logs WHERE project_id = ? AND log_date >= ? AND log_date <= ? ORDER BY log_date DESC, id ASC LIMIT 5000').all(projectId, from, to);
   const members = db.prepare('SELECT username, role FROM project_members WHERE project_id = ? ORDER BY username').all(projectId);
-  const categories = db.prepare("SELECT category, COUNT(*) AS c FROM project_tasks WHERE project_id = ? AND category <> '' GROUP BY category ORDER BY c DESC, category ASC").all(projectId).map((r) => r.category);
-  const allCounts = db.prepare(`SELECT COUNT(*) AS total,
-    SUM(CASE WHEN status = 'doing' THEN 1 ELSE 0 END) AS doing,
-    SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END) AS todo,
-    SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done
-    FROM project_tasks WHERE project_id = ?`).get(projectId);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
-    items: rows.map((row) => scheduleTaskView(row, assigneeMap.get(row.id) || [])),
+    items: rows.map(worklogView),
     members,
-    categories,
-    counts: { total: allCounts.total || 0, doing: allCounts.doing || 0, todo: allCounts.todo || 0, done: allCounts.done || 0 },
     range: { from, to },
-    can_write: canWrite(projectId, req.user) ? 1 : 0,
+    today: iso(today),
+    can_write_self: canWrite(projectId, req.user) ? 1 : 0,
+    can_write_others: isProjectAdminUser(projectId, req.user) ? 1 : 0,
   });
 });
 
-app.post('/api/projects/:id/schedule', (req, res) => {
+// 按（项目, 人员, 日期）新增或更新一条日志（POST：全局中间件跳过所有 PUT 的 JSON 解析，PUT 留给原始文件流）
+app.post('/api/projects/:id/worklogs', (req, res) => {
   const projectId = Number(req.params.id);
   if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
-  if (!canWrite(projectId, req.user)) return deny(res, '没有项目日程编辑权限');
-  const input = normalizeScheduleInput(req.body || {}, projectId, null);
+  if (!canRead(projectId, req.user)) return deny(res);
+  const target = String((req.body || {}).username || '').trim();
+  if (!worklogCanWriteFor(projectId, target, req.user)) {
+    return deny(res, target === req.user ? '没有项目日志填写权限' : '只有项目管理员可以代填日志');
+  }
+  const input = normalizeWorklogInput(req.body || {}, projectId);
   if (input.error) return res.status(400).json({ error: input.error });
+  const existing = db.prepare('SELECT * FROM project_work_logs WHERE project_id = ? AND username = ? AND log_date = ?').get(projectId, input.username, input.date);
   const now = nowIso();
-  db.exec('BEGIN');
-  let taskId = 0;
-  try {
-    const r = db.prepare('INSERT INTO project_tasks (project_id, title, category, status, start_date, end_date, time_label, content, color, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(projectId, input.values.title, input.values.category, input.values.status, input.values.start_date, input.values.end_date, input.values.time_label, input.values.content, input.values.color, req.user, req.user, now, now);
-    taskId = Number(r.lastInsertRowid);
-    setTaskAssignees(taskId, input.assignees || []);
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
+  let id = 0;
+  if (existing) {
+    const kept = parseStringArray(input.images);
+    db.prepare('UPDATE project_work_logs SET content = ?, images = ?, updated_by = ?, updated_at = ? WHERE id = ?')
+      .run(input.content, input.images, req.user, now, existing.id);
+    worklogRemoveImages(parseStringArray(existing.images).filter((p) => !kept.includes(p)));
+    id = existing.id;
+  } else {
+    const r = db.prepare('INSERT INTO project_work_logs (project_id, username, log_date, content, images, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(projectId, input.username, input.date, input.content, input.images, req.user, req.user, now, now);
+    id = Number(r.lastInsertRowid);
   }
-  const row = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(taskId);
-  auditLog(req, 'schedule.create', { projectId, filePath: input.values.title, detail: input.values.start_date + ' → ' + input.values.end_date });
-  scheduleNotifyProject(projectId);
-  res.status(201).json(scheduleTaskView(row));
+  const row = db.prepare('SELECT * FROM project_work_logs WHERE id = ?').get(id);
+  auditLog(req, 'worklog.save', {
+    projectId,
+    filePath: displayNameFor(input.username) + ' · ' + input.date,
+    detail: (existing ? '更新' : '新建') + ' · ' + parseStringArray(input.content).length + ' 条内容 · ' + parseStringArray(input.images).length + ' 张图片',
+  });
+  broadcastEvent('worklog', { project_id: projectId });
+  res.json({ item: worklogView(row), created: !existing });
 });
 
-app.patch('/api/schedule/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const row = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(id);
-  if (!row) return res.status(404).json({ error: '日程任务不存在' });
-  if (!isAdminReq(req) && !projectActive(row.project_id)) return deny(res, '项目已停用');
-  if (!canWrite(row.project_id, req.user)) return deny(res, '没有项目日程编辑权限');
-  const input = normalizeScheduleInput(req.body || {}, row.project_id, row);
-  if (input.error) return res.status(400).json({ error: input.error });
-  const nextAssignees = input.assignees === null ? scheduleTaskAssignees(id) : input.assignees;
-  db.exec('BEGIN');
-  try {
-    db.prepare('UPDATE project_tasks SET title = ?, category = ?, status = ?, start_date = ?, end_date = ?, time_label = ?, content = ?, color = ?, updated_by = ?, updated_at = ? WHERE id = ?')
-      .run(input.values.title, input.values.category, input.values.status, input.values.start_date, input.values.end_date, input.values.time_label, input.values.content, input.values.color, req.user, nowIso(), id);
-    if (input.assignees !== null) setTaskAssignees(id, nextAssignees);
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
-  }
-  const updated = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(id);
-  auditLog(req, 'schedule.update', { projectId: row.project_id, filePath: updated.title, detail: updated.start_date + ' → ' + updated.end_date });
-  scheduleNotifyProject(row.project_id);
-  res.json(scheduleTaskView(updated));
-});
-
-app.delete('/api/schedule/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const row = db.prepare('SELECT * FROM project_tasks WHERE id = ?').get(id);
-  if (!row) return res.status(404).json({ error: '日程任务不存在' });
-  if (!isAdminReq(req) && !projectActive(row.project_id)) return deny(res, '项目已停用');
-  if (!canWrite(row.project_id, req.user)) return deny(res, '没有项目日程编辑权限');
-  db.exec('BEGIN');
-  try {
-    db.prepare('DELETE FROM project_task_assignees WHERE task_id = ?').run(id);
-    db.prepare('DELETE FROM project_tasks WHERE id = ?').run(id);
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
-  }
-  auditLog(req, 'schedule.delete', { projectId: row.project_id, filePath: row.title, detail: row.start_date + ' → ' + row.end_date });
-  scheduleNotifyProject(row.project_id);
+app.delete('/api/projects/:id/worklogs/:logId', (req, res) => {
+  const projectId = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM project_work_logs WHERE id = ? AND project_id = ?').get(Number(req.params.logId), projectId);
+  if (!row) return res.status(404).json({ error: '日志不存在' });
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!worklogCanWriteFor(projectId, row.username, req.user)) return deny(res, '没有权限删除这条日志');
+  db.prepare('DELETE FROM project_work_logs WHERE id = ?').run(row.id);
+  worklogRemoveImages(parseStringArray(row.images));
+  auditLog(req, 'worklog.delete', { projectId, filePath: displayNameFor(row.username) + ' · ' + row.log_date, detail: parseStringArray(row.content).length + ' 条内容' });
+  broadcastEvent('worklog', { project_id: projectId });
   res.json({ ok: true });
+});
+
+// 日志图片上传：PUT 原始流，存 data/worklogs/<项目>/<时间>-<随机>-<文件名>
+app.put('/api/projects/:id/worklogs/images', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canWrite(projectId, req.user)) return deny(res, '没有项目日志填写权限');
+  const type = String(req.headers['content-type'] || '');
+  if (!type.startsWith('image/') || type === 'image/svg+xml') return res.status(400).json({ error: '只支持图片文件' });
+  if (Number(req.headers['content-length'] || 0) > WORKLOG_MAX_IMAGE_BYTES) return res.status(413).json({ error: '单张图片不能超过 15MB' });
+  const name = path.basename(String(req.query.name || 'image.png')).replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
+  const rel = 'worklogs/' + projectId + '/' + Date.now() + '-' + crypto.randomUUID().slice(0, 8) + '-' + name;
+  saveRaw(req, path.join(DATA_DIR, rel)).then(() => {
+    auditLog(req, 'worklog.image.upload', { projectId, filePath: name });
+    res.json({ path: rel, url: '/media/' + rel });
+  }).catch((e) => {
+    console.error('[worklog-image]', e);
+    res.status(500).json({ error: '图片保存失败' });
+  });
 });
 
 app.get('/api/admin/export.xlsx', async (req, res) => {
@@ -4418,6 +4354,7 @@ app.get('/workbench-ca.crt', (req, res) => {
 app.use('/media/tickets', express.static(path.join(DATA_DIR, 'tickets'), { fallthrough: false }));
 app.use('/media/announcements', express.static(path.join(DATA_DIR, 'announcements'), { fallthrough: false }));
 app.use('/media/journal', express.static(path.join(DATA_DIR, 'journal'), { fallthrough: false }));
+app.use('/media/worklogs', express.static(path.join(DATA_DIR, 'worklogs'), { fallthrough: false }));
 app.use(express.static(PUBLIC_DIR));
 app.get('*', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
@@ -4429,6 +4366,16 @@ app.use((err, req, res, next) => {
 });
 
 const uploadRequestTimeout = Number(process.env.UPLOAD_REQUEST_TIMEOUT_MS || 0);
+// 旧「项目日程」已整体改为「项目日志」：首次启动清空旧日程数据（两张表一并删除，系统备份里仍有留存）
+try {
+  if (!db.prepare("SELECT value FROM app_meta WHERE key = 'worklog_v1'").get()) {
+    let legacyTasks = 0;
+    try { legacyTasks = db.prepare('SELECT COUNT(*) c FROM project_tasks').get().c; } catch {}
+    db.exec('DROP TABLE IF EXISTS project_task_assignees; DROP TABLE IF EXISTS project_tasks;');
+    db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('worklog_v1', ?)").run(nowIso());
+    console.log('[worklog] legacy schedule removed, tasks deleted:', legacyTasks);
+  }
+} catch (e) { console.error('[worklog] migrate', e.message); }
 try {
   if (!db.prepare("SELECT value FROM app_meta WHERE key = 'journal_fts_v1'").get()) {
     db.exec("INSERT INTO journal_fts(journal_fts) VALUES('rebuild')");
@@ -4511,8 +4458,25 @@ function pruneOldData() {
       const oldRows = db.prepare('SELECT id FROM journal_entries WHERE deleted_at IS NOT NULL AND deleted_at < ?').all(cut(JOURNAL_RETENTION_DAYS));
       for (const row of oldRows) { journalHardDelete(row.id); journalPurged += 1; }
     } catch (e2) { console.error('[retention] journal', e2.message); }
+    // 日志图片：上传后没有保存进日志的孤儿文件，超过 3 天清掉
+    let worklogOrphans = 0;
+    try {
+      const referenced = new Set();
+      for (const row of db.prepare('SELECT images FROM project_work_logs').all()) for (const p of parseStringArray(row.images)) referenced.add(p);
+      const root = path.join(DATA_DIR, 'worklogs');
+      const orphanCut = now - 3 * 86400000;
+      for (const projDir of fs.existsSync(root) ? fs.readdirSync(root) : []) {
+        const dir = path.join(root, projDir);
+        for (const file of fs.readdirSync(dir)) {
+          const full = path.join(dir, file);
+          try {
+            if (!referenced.has('worklogs/' + projDir + '/' + file) && fs.statSync(full).isFile() && fs.statSync(full).mtimeMs < orphanCut) { fs.unlinkSync(full); worklogOrphans += 1; }
+          } catch {}
+        }
+      }
+    } catch (e2) { console.error('[retention] worklog images', e2.message); }
     const total = r1.changes + r2.changes + r2b.changes + r3.changes + r4.changes + r5.changes;
-    if (total || journalPurged) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged}`);
+    if (total || journalPurged || worklogOrphans) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged} worklogOrphanImages=${worklogOrphans}`);
   } catch (e) {
     console.error('[retention]', e.message);
   }

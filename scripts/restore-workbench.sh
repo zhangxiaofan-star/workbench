@@ -2,9 +2,9 @@
 set -euo pipefail
 
 SERVICE="${WORKBENCH_SERVICE:-workbench}"
-DB_DIR="${WORKBENCH_DATA_DIR:-/var/lib/workbench}"
-DB_USER="${WORKBENCH_USER:-workbench}"
-CERT_DIR="${WORKBENCH_CERT_DIR:-/etc/workbench/certs}"
+DB_DIR="${WORKBENCH_DATA_DIR:-/srv/workbench/data}"
+DB_USER="${WORKBENCH_USER:-server}"
+CERT_DIR="${WORKBENCH_CERT_DIR:-/opt/workbench/certs}"
 CODE_DIR="${WORKBENCH_CODE_DIR:-/opt/workbench}"
 SOURCE="${1:-}"
 
@@ -15,17 +15,18 @@ fi
 
 if [ -z "$SOURCE" ] || [ ! -e "$SOURCE" ]; then
   echo "用法："
-  echo "  sudo bash $0 /var/lib/system-backups/system-YYYYMMDD-HHMMSS"
-  echo "  sudo bash $0 /var/lib/workbench/backups/workbench-YYYYMMDDHHMMSS.sqlite"
+  echo "  sudo bash $0 /srv/workbench/system-backups/system-YYYYMMDD-HHMMSS"
+  echo "  sudo bash $0 /srv/workbench/data/backups/workbench-YYYYMMDDHHMMSS.sqlite"
   echo
   echo "可用系统快照："
-  ls -1t /var/lib/system-backups 2>/dev/null | head -20 || true
+  ls -1t /srv/workbench/system-backups 2>/dev/null | head -20 || true
   exit 1
 fi
 
 DB_SRC="$SOURCE"
 TICKETS_SRC=""
 CABINET_SRC=""
+WORKLOGS_SRC=""
 CERTS_SRC=""
 SERVICE_SRC=""
 CODE_SRC=""
@@ -33,6 +34,7 @@ if [ -d "$SOURCE" ]; then
   DB_SRC="$SOURCE/database/workbench.sqlite"
   TICKETS_SRC="$SOURCE/files/tickets"
   CABINET_SRC="$SOURCE/files/cabinet/shared"
+  WORKLOGS_SRC="$SOURCE/files/worklogs"
   CERTS_SRC="$SOURCE/config/certs"
   SERVICE_SRC="$SOURCE/config/workbench.service"
   CODE_SRC="$SOURCE/code"
@@ -72,6 +74,13 @@ if [ -d "$CABINET_SRC" ]; then
   mkdir -p "$DB_DIR/cabinet/shared"
   rsync -a --delete "$CABINET_SRC/" "$DB_DIR/cabinet/shared/"
   chown -R "$DB_USER:$DB_USER" "$DB_DIR/cabinet/shared" 2>/dev/null || true
+fi
+
+if [ -d "$WORKLOGS_SRC" ]; then
+  echo "[restore] 恢复项目日志图片"
+  mkdir -p "$DB_DIR/worklogs"
+  rsync -a --delete "$WORKLOGS_SRC/" "$DB_DIR/worklogs/"
+  chown -R "$DB_USER:$DB_USER" "$DB_DIR/worklogs" 2>/dev/null || true
 fi
 
 if [ -d "$CERTS_SRC" ]; then
