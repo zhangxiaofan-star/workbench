@@ -86,6 +86,9 @@ const app = createApp({
       drawerImage: '',
       detail: null,
       detailNavActive: 'detail-overview',
+      myRole: 'developer',
+      adminRoles: [],
+      adminRolesLoading: false,
       detailNavItems: [
         { id: 'detail-overview', label: '概览' },
         { id: 'detail-fields', label: '字段' },
@@ -609,6 +612,13 @@ const app = createApp({
         { value: 'rework_3', label: '三级 · 轻微', desc: '轻微问题' },
       ];
     },
+    roleOptions() {
+      return [
+        { value: 'craft', label: '工艺' },
+        { value: 'developer', label: '开发者' },
+        { value: 'tester', label: '测试者' },
+      ];
+    },
     statusUiOptions() {
       return this.statusOptions.map((o) => {
         const m = this.statusMeta(o.value);
@@ -881,6 +891,7 @@ const app = createApp({
       try {
         const me = await this.api('/api/me');
         this.user = me.username;
+        this.myRole = me.role || 'developer';
         await this.loadAll();
       } catch {
         this.user = null;
@@ -3331,11 +3342,16 @@ const app = createApp({
       const anyOwner = this.isTicketAnyAssignee(t);
       const primary = !!t.assignee && t.assignee === this.user;
       const withCurrent = (list) => list.some((o) => o.value === s) ? list : all.filter((o) => o.value === s).concat(list);
-      if (!proposer && !anyOwner) return all.filter((o) => o.value === s);
+      const roleExtra = [];
+      if (String(s).startsWith('rework')) {
+        if (this.myRole === 'tester') roleExtra.push(...all.filter((o) => o.value === 'testing'));
+        if (this.myRole === 'craft') roleExtra.push(...all.filter((o) => o.value === 'feedback'));
+      }
+      if (!proposer && !anyOwner && !roleExtra.length) return all.filter((o) => o.value === s);
       if (String(s).startsWith('rework')) {
         const base = all.filter((o) => String(o.value).startsWith('rework'));
-        // 待测试 / 工艺已反馈 = 整单可验收，只有主负责人能设
-        return withCurrent(primary ? base.concat(all.filter((o) => o.value === 'testing' || o.value === 'feedback')) : base);
+        // 待测试 = 测试者提交；工艺已反馈 = 工艺提交
+        return withCurrent(base.concat(roleExtra));
       }
       if (s === 'testing' || s === 'feedback') return withCurrent(proposer ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       if (s === 'done') return withCurrent(proposer ? all.filter((o) => String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
@@ -3347,15 +3363,15 @@ const app = createApp({
     statusLockHint(t) {
       if (!t) return '';
       if (t.status === 'testing' || t.status === 'feedback') return '仅提出人可验收 / 退回修改';
-      if (String(t.status).startsWith('rework')) return '仅主负责人可提交测试；协办可标记「我已处理完」';
+      if (String(t.status).startsWith('rework')) return '待测试由测试者提交、工艺已反馈由工艺提交；协办可标记「我已处理完」';
       if (t.status === 'done') return '仅提出人可重新打开';
       return '当前账号没有状态操作权限';
     },
     canSubmitTesting(t) {
-      return !!t && String(t.status || '').startsWith('rework') && !!t.assignee && t.assignee === this.user;
+      return !!t && String(t.status || '').startsWith('rework') && this.myRole === 'tester';
     },
     canSubmitFeedback(t) {
-      return !!t && String(t.status || '').startsWith('rework') && !!t.assignee && t.assignee === this.user;
+      return !!t && String(t.status || '').startsWith('rework') && this.myRole === 'craft';
     },
     canVerify(t) {
       return !!t && (t.status === 'testing' || t.status === 'feedback') && this.isTicketProposer(t);
@@ -4284,6 +4300,28 @@ const app = createApp({
         this.adminStats = await this.api('/api/admin/stats?days=' + this.adminStatsDays);
       } catch (e) { this.toastMsg(e.message, true); }
       finally { this.adminStatsLoading = false; }
+    },
+    async loadAdminRoles() {
+      if (!this.profile?.is_admin) return;
+      this.adminRolesLoading = true;
+      try {
+        const res = await this.api('/api/admin/user-roles');
+        this.adminRoles = res.items || [];
+      } catch (e) { this.toastMsg(e.message, true); }
+      finally { this.adminRolesLoading = false; }
+    },
+    async setUserRole(r, role) {
+      if (!r || !role || r.role === role) return;
+      try {
+        await this.api('/api/admin/user-roles', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: r.username, role }),
+        });
+        r.role = role;
+        if (r.username === this.user) this.myRole = role;
+        const label = (this.roleOptions.find((o) => o.value === role) || {}).label || role;
+        this.toastMsg('已设置 ' + (r.display_name || this.dn(r.username)) + ' 为「' + label + '」');
+      } catch (e) { this.toastMsg(e.message, true); }
     },
     async loadSessions() {
       if (!this.profile?.is_admin) return;

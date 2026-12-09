@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y68">
+<link rel="stylesheet" href="/custom.css?v=20261202y69">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -1011,6 +1011,16 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <div class="sidecard glass"><h4>项目信息</h4><div class="kv"><span class="k">所属项目</span><span>{{ currentProject?.name }}</span></div><div class="kv"><span class="k">Gogs 仓库</span><span class="mono">{{ currentProject?.gogs_repo }}</span></div><div class="kv"><span class="k">工单编号</span><span>#T-{{ String(detail.id).padStart(3,'0') }}</span></div><div class="kv"><span class="k">提出 / 指派</span><span>{{ dn(detail.proposer) || '-' }} / {{ dn(detail.assignee) || '-' }}</span></div></div>
               <div class="sidecard glass commentpanel" id="detail-comments">
                 <h4>评论</h4>
+                <div class="comment-list" v-if="ticketComments.length">
+                  <div class="comment-item" v-for="c in ticketComments" :key="c.id">
+                    <span class="comment-av">{{ dnInitial(c.author) }}</span>
+                    <div class="comment-main">
+                      <div class="comment-head"><b>{{ dn(c.author) }}</b><time>{{ timeText(c.created_at) }}</time><button v-if="c.author === user || profile?.is_admin" type="button" class="comment-del" title="删除评论" @click="deleteTicketComment(c)">×</button></div>
+                      <div class="comment-body" v-html="renderComment(c)"></div>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="empty" style="padding:10px 0 4px">还没有评论，第一条来说点什么</div>
                 <div class="comment-inputwrap">
                   <div class="comment-box">
                     <textarea v-model="commentDraft" ref="commentInput" rows="2" maxlength="2000"
@@ -1028,16 +1038,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <button type="button" class="btn small primary" :disabled="!commentDraft.trim() || commentBusy" @click="submitTicketComment">{{ commentBusy ? '发送中…' : '发送' }}</button>
                   </div>
                 </div>
-                <div class="comment-list" v-if="ticketComments.length">
-                  <div class="comment-item" v-for="c in ticketComments" :key="c.id">
-                    <span class="comment-av">{{ dnInitial(c.author) }}</span>
-                    <div class="comment-main">
-                      <div class="comment-head"><b>{{ dn(c.author) }}</b><time>{{ timeText(c.created_at) }}</time><button v-if="c.author === user || profile?.is_admin" type="button" class="comment-del" title="删除评论" @click="deleteTicketComment(c)">×</button></div>
-                      <div class="comment-body" v-html="renderComment(c)"></div>
-                    </div>
-                  </div>
-                </div>
-                <div v-else class="empty" style="padding:10px 0 4px">还没有评论，第一条来说点什么</div>
               </div>
             </aside>
           </div>
@@ -1279,6 +1279,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <button type="button" class="admin-tab" :class="{on:adminTab==='users'}" @click="adminTab='users'; loadSessions()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>用户<span class="admin-tab-n">{{ gogsUsers.length }}</span>
             </button>
+            <button type="button" class="admin-tab" :class="{on:adminTab==='roles'}" @click="adminTab='roles'; loadAdminRoles()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l2.5 5.5L20 10l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1.5z"/></svg>角色
+            </button>
             <button type="button" class="admin-tab" :class="{on:adminTab==='projectPerms'}" @click="adminTab='projectPerms'">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 3v5c0 4.5-2.8 8.2-7 10-4.2-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>项目权限
             </button>
@@ -1356,6 +1359,23 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <td style="text-align:right"><button class="linkbtn" :disabled="s.current" @click="revokeSession(s)">{{ s.current ? '—' : '强制下线' }}</button></td>
                   </tr>
                   <tr v-if="!adminSessions.length"><td colspan="4" class="muted" style="font-size:10.5px">暂无会话记录</td></tr>
+                </tbody></table>
+              </div></div>
+            </div>
+
+            <div v-show="adminTab==='roles'" class="admin-section admin-grid">
+              <div class="panel glass" style="grid-column:1/-1"><div class="block">
+                <div class="permheadline">
+                  <div><h3>成员角色</h3><div class="desc">角色决定工单里「待测试」与「工艺已反馈」按钮的归属：<b>测试者</b> 可提交待测试，<b>工艺</b> 可提交工艺已反馈，其余为开发者（默认）。</div></div>
+                  <div class="permheadright"><span class="membercount">{{ adminRoles.length }} 人</span><button class="btn small ghost" :disabled="adminRolesLoading" @click="loadAdminRoles">{{ adminRolesLoading ? '加载中…' : '刷新' }}</button></div>
+                </div>
+                <table class="minitable stattable"><thead><tr><th>用户</th><th>姓名</th><th>角色</th></tr></thead><tbody>
+                  <tr v-for="r in adminRoles" :key="r.username">
+                    <td class="mono">{{ r.username }}</td>
+                    <td>{{ r.display_name || dn(r.username) }}</td>
+                    <td style="width:180px"><ui-select :model-value="r.role" :options="roleOptions" size="xs" @change="setUserRole(r, $event)"></ui-select></td>
+                  </tr>
+                  <tr v-if="!adminRoles.length"><td colspan="3" class="muted" style="font-size:10.5px">{{ adminRolesLoading ? '加载中…' : '暂无用户' }}</td></tr>
                 </tbody></table>
               </div></div>
             </div>
@@ -1913,7 +1933,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261209z53"></script>
+<script src="/app.js?v=20261209z54"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

@@ -1688,3 +1688,9 @@ html.light .c3-flowitem:not(:last-child)::after{background:rgba(13,34,51,.1)}
 .c3-right{display:flex;flex-direction:column}
 .c3-right .commentpanel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .c3-right .commentpanel .comment-list{flex:1 1 auto;overflow-y:auto;min-height:0}
+
+/* 评论输入框固定在底部，消息在上堆叠 */
+.c3-right .commentpanel{display:flex;flex-direction:column;min-height:0}
+.c3-right .commentpanel .comment-list{flex:1 1 auto;overflow-y:auto;min-height:0}
+.c3-right .commentpanel .comment-inputwrap{flex:0 0 auto;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+html.light .c3-right .commentpanel .comment-inputwrap{border-top-color:rgba(13,34,51,.1)}

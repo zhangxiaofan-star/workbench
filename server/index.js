@@ -311,6 +311,22 @@ db.exec(`CREATE TABLE IF NOT EXISTS user_names (
   updated_by TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS user_roles (
+  username TEXT PRIMARY KEY,
+  role TEXT NOT NULL DEFAULT 'developer',
+  updated_at TEXT NOT NULL
+)`);
+// 角色种子：工艺 / 测试者；其余默认 developer
+try {
+  const seed = db.prepare("INSERT OR IGNORE INTO user_roles (username, role, updated_at) VALUES (?, ?, ?)");
+  const ts = new Date().toISOString();
+  for (const u of ['luchuanjian', 'dingchengwei']) seed.run(u, 'craft', ts);
+  for (const u of ['xz']) seed.run(u, 'tester', ts);
+} catch (e) { console.error('[roles seed]', e.message); }
+function userRoleOf(username) {
+  const row = db.prepare('SELECT role FROM user_roles WHERE username = ?').get(username);
+  return row ? row.role : 'developer';
+}
 db.exec(`CREATE TABLE IF NOT EXISTS project_tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL,
@@ -1159,8 +1175,9 @@ function statusTransitionError(row, user, target) {
     const owners = ticketAssigneeList(row);
     if (!owners.length) return '工单还没有指派人，无法提交';
     if (!proposer) return '工单还没有提出人，无法提交';
-    // 待测试/工艺已反馈 = 整单可以验收，只能由主负责人拍板；协办用「我已处理完」标记
-    if (assignee !== user) return '只有主负责人可以提交测试';
+    // 待测试 = 测试者角色提交；工艺已反馈 = 工艺角色提交
+    if (toKind === 'testing' && userRoleOf(user) !== 'tester') return '只有测试者可以提交待测试';
+    if (toKind === 'feedback' && userRoleOf(user) !== 'craft') return '只有工艺可以提交工艺已反馈';
     return null;
   }
   if ((fromKind === 'testing' || fromKind === 'feedback') && toKind === 'done') {
@@ -1756,7 +1773,7 @@ app.get('/api/health', (req, res) => {
   res.status(dbOk ? 200 : 503).json({ ok: dbOk, uptime: Math.round(process.uptime()), db: dbOk ? 'ok' : 'error', version: process.env.APP_VERSION || '' });
 });
 
-app.get('/api/me', (req, res) => res.json({ username: req.user }));
+app.get('/api/me', (req, res) => res.json({ username: req.user, role: userRoleOf(req.user) }));
 
 app.get('/api/me/profile', (req, res) => {
   const memberships = db.prepare('SELECT pm.project_id AS id, pm.role, p.name, p.gogs_repo, p.enabled FROM project_members pm JOIN projects p ON p.id = pm.project_id WHERE pm.username = ? ORDER BY p.id').all(req.user);
@@ -2494,6 +2511,28 @@ app.get('/api/admin/stats', (req, res) => {
 });
 
 // 在线会话（管理员）：列表与强制下线
+app.get('/api/admin/user-roles', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const names = displayNamesMap();
+  const roleMap = {};
+  for (const row of db.prepare('SELECT username, role FROM user_roles').all()) roleMap[row.username] = row.role;
+  const items = knownUsernames().map((u) => ({ username: u, display_name: names[u] || '', role: roleMap[u] || 'developer' }));
+  items.sort((a, b) => a.username.localeCompare(b.username));
+  res.json({ items });
+});
+
+app.post('/api/admin/user-roles', (req, res) => {
+  if (!isAdminReq(req)) return deny(res);
+  const username = String(req.body?.username || '').trim();
+  const role = String(req.body?.role || '').trim();
+  if (!username) return res.status(400).json({ error: '缺少用户名' });
+  if (!['craft', 'developer', 'tester'].includes(role)) return res.status(400).json({ error: '角色不合法' });
+  db.prepare('INSERT INTO user_roles (username, role, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET role = excluded.role, updated_at = excluded.updated_at')
+    .run(username, role, nowIso());
+  auditLog(req, 'role.update', { detail: username + ' → ' + role });
+  res.json({ ok: true, username, role });
+});
+
 app.get('/api/admin/sessions', (req, res) => {
   if (!isAdminReq(req)) return deny(res);
   const cur = parseCookies(req).wb_session || '';
