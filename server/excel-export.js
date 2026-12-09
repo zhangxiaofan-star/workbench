@@ -211,6 +211,51 @@ async function writeWorkbook({ db, dataDir, outFile, baseUrl = '' }) {
   });
   wsMem.commit();
 
+  // ---- 项目日志（全部日志，含图片清单）----
+  const nameMap = new Map(db.prepare('SELECT username, display_name FROM user_names').all().map((r) => [r.username, r.display_name]));
+  const dn = (u) => nameMap.get(u) || u || '';
+  const WEEK_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const weekdayOf = (d) => {
+    const x = new Date(String(d || '') + 'T00:00:00');
+    return Number.isNaN(x.getTime()) ? '' : WEEK_CN[x.getDay()];
+  };
+  const worklogs = db.prepare('SELECT * FROM project_work_logs ORDER BY project_id, log_date DESC, username').all();
+  const wsLog = sheet(wb, '项目日志', [
+    ['项目ID', 'project_id', 8], ['项目', 'project', 18], ['日期', 'date', 12], ['星期', 'weekday', 8],
+    ['人员', 'username', 14], ['姓名', 'display_name', 12], ['工作内容', 'content', 80],
+    ['内容条数', 'lines', 8], ['图片数', 'images', 8], ['图片URL', 'image_urls', 70],
+    ['填写人', 'created_by', 12], ['填写人姓名', 'created_by_name', 12], ['最后修改人', 'updated_by', 12], ['最后修改人姓名', 'updated_by_name', 12],
+    ['更新时间', 'updated_at', 20], ['创建时间', 'created_at', 20],
+  ]);
+  const wsLogImg = sheet(wb, '日志图片', [
+    ['项目ID', 'project_id', 8], ['项目', 'project', 18], ['人员', 'username', 14], ['姓名', 'display_name', 12],
+    ['日期', 'date', 12], ['图片路径', 'path', 70], ['访问URL', 'url', 70],
+  ]);
+  let worklogImageCount = 0;
+  for (const log of worklogs) {
+    const lines = arr(log.content);
+    const imgs = arr(log.images);
+    worklogImageCount += imgs.length;
+    row(wsLog, {
+      project_id: log.project_id, project: pmap.get(log.project_id)?.name || '',
+      date: log.log_date || '', weekday: weekdayOf(log.log_date),
+      username: log.username, display_name: dn(log.username),
+      content: lines.map((x, i) => (i + 1) + '. ' + x).join('\n'),
+      lines: lines.length, images: imgs.length,
+      image_urls: imgs.map((p) => mediaUrl(p)).join('\n'),
+      created_by: log.created_by || '', created_by_name: dn(log.created_by),
+      updated_by: log.updated_by || '', updated_by_name: dn(log.updated_by),
+      updated_at: log.updated_at || '', created_at: log.created_at || '',
+    });
+    for (const p of imgs) row(wsLogImg, {
+      project_id: log.project_id, project: pmap.get(log.project_id)?.name || '',
+      username: log.username, display_name: dn(log.username), date: log.log_date || '',
+      path: p, url: mediaUrl(p),
+    });
+  }
+  wsLog.commit();
+  wsLogImg.commit();
+
   const wsNotif = sheet(wb, '通知', [
     ['通知ID', 'id', 8], ['用户', 'username', 14], ['工单ID', 'ticket_id', 9], ['项目ID', 'project_id', 8], ['类型', 'type', 12], ['触发人', 'actor', 14], ['内容', 'body', 60], ['已读时间', 'read_at', 20], ['创建时间', 'created_at', 20], ['更新时间', 'updated_at', 20],
   ]);
@@ -231,12 +276,14 @@ async function writeWorkbook({ db, dataDir, outFile, baseUrl = '' }) {
     ['导出时间', new Date().toISOString()], ['项目数', projects.length], ['模板数', templates.length], ['工单数', tickets.length], ['说明数', issues.length],
     ['测试记录数', runs.length], ['图片附件数', db.prepare('SELECT COUNT(*) c FROM ticket_issue_images').get().c + db.prepare('SELECT COUNT(*) c FROM ticket_images').get().c],
     ['通知数', db.prepare('SELECT COUNT(*) c FROM notifications').get().c],
-    ['说明', '包含所有项目的工单、全部字段 JSON、说明、图片 URL、测试记录、测试文件清单、流程记录、成员、模板和通知；文件本体在服务器 data 目录；数据库自动备份见备份目录。'],
+    ['项目日志数', worklogs.length], ['日志图片数', worklogImageCount],
+    ['日志范围', '全部项目、全部日期的项目日志（每人每天一条），含逐条工作内容与图片 URL；图片本体在服务器 data/worklogs 目录'],
+    ['说明', '包含所有项目的工单、全部字段 JSON、说明、图片 URL、测试记录、测试文件清单、流程记录、成员、模板、通知和项目日志；文件本体在服务器 data 目录；数据库自动备份见备份目录。'],
   ];
   for (const [k, v] of meta) row(wsMeta, { k, v });
   wsMeta.commit();
 
   await wb.xlsx.writeFile(outFile);
-  return { projects: projects.length, templates: templates.length, tickets: tickets.length, issues: issues.length, runs: runs.length };
+  return { projects: projects.length, templates: templates.length, tickets: tickets.length, issues: issues.length, runs: runs.length, worklogs: worklogs.length };
 }
 module.exports = { writeWorkbook };
