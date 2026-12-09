@@ -1175,9 +1175,11 @@ function statusTransitionError(row, user, target) {
     const owners = ticketAssigneeList(row);
     if (!owners.length) return '工单还没有指派人，无法提交';
     if (!proposer) return '工单还没有提出人，无法提交';
-    // 待测试 = 测试者角色提交；工艺已反馈 = 工艺角色提交
-    if (toKind === 'testing' && userRoleOf(user) !== 'tester') return '只有测试者可以提交待测试';
-    if (toKind === 'feedback' && userRoleOf(user) !== 'craft') return '只有工艺可以提交工艺已反馈';
+    // 待测试 = 测试者角色或主负责人；工艺已反馈 = 工艺角色或主负责人
+    const role = userRoleOf(user);
+    const isPrimary = assignee === user;
+    if (toKind === 'testing' && role !== 'tester' && !isPrimary) return '只有测试者或主负责人可以提交待测试';
+    if (toKind === 'feedback' && role !== 'craft' && !isPrimary) return '只有工艺或主负责人可以提交工艺已反馈';
     return null;
   }
   if ((fromKind === 'testing' || fromKind === 'feedback') && toKind === 'done') {

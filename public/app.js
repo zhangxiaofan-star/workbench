@@ -3344,8 +3344,8 @@ const app = createApp({
       const withCurrent = (list) => list.some((o) => o.value === s) ? list : all.filter((o) => o.value === s).concat(list);
       const roleExtra = [];
       if (String(s).startsWith('rework')) {
-        if (this.myRole === 'tester') roleExtra.push(...all.filter((o) => o.value === 'testing'));
-        if (this.myRole === 'craft') roleExtra.push(...all.filter((o) => o.value === 'feedback'));
+        if (this.myRole === 'tester' || primary) roleExtra.push(...all.filter((o) => o.value === 'testing'));
+        if (this.myRole === 'craft' || primary) roleExtra.push(...all.filter((o) => o.value === 'feedback'));
       }
       if (!proposer && !anyOwner && !roleExtra.length) return all.filter((o) => o.value === s);
       if (String(s).startsWith('rework')) {
@@ -3368,10 +3368,12 @@ const app = createApp({
       return '当前账号没有状态操作权限';
     },
     canSubmitTesting(t) {
-      return !!t && String(t.status || '').startsWith('rework') && this.myRole === 'tester';
+      if (!t || !String(t.status || '').startsWith('rework')) return false;
+      return this.myRole === 'tester' || (!!t.assignee && t.assignee === this.user);
     },
     canSubmitFeedback(t) {
-      return !!t && String(t.status || '').startsWith('rework') && this.myRole === 'craft';
+      if (!t || !String(t.status || '').startsWith('rework')) return false;
+      return this.myRole === 'craft' || (!!t.assignee && t.assignee === this.user);
     },
     canVerify(t) {
       return !!t && (t.status === 'testing' || t.status === 'feedback') && this.isTicketProposer(t);
