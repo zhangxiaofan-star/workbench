@@ -1595,3 +1595,42 @@ html.light .detail-canvas .metaband{border-color:rgba(15,40,60,.10);box-shadow:0
 /* 暗色：字段卡片去掉过重灰底（原来 mcell 背景是 rgba(255,255,255,.5)，在暗色上发灰白） */
 .detail-canvas .metaband .mcell{background:rgba(125,211,252,.06);border:1px solid rgba(125,211,252,.14)}
 .detail-canvas .metaband .mcell .v{color:#f0f9ff}
+
+/* ============ 方案 C：三栏工序流 ============ */
+.detail-c3{grid-template-columns:188px minmax(0,1fr) 280px !important;gap:12px}
+.detail-c3 > .dcol{max-width:none}
+/* 左步骤轨 */
+.c3-rail{display:flex;flex-direction:column;padding:14px 12px;border-radius:16px;overflow:auto}
+.c3-rail h4{font-size:11px;color:var(--ink3);margin:0 0 10px;letter-spacing:.5px}
+.c3-steps{display:flex;flex-direction:column;gap:4px}
+.c3-step{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;font-size:11.5px;color:var(--ink3)}
+.c3-step .c3-dot{width:9px;height:9px;border-radius:50%;background:rgba(125,211,252,.25);flex:0 0 9px}
+.c3-step.done{color:var(--ink2)}
+.c3-step.done .c3-dot{background:#34d399}
+.c3-step.current{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.4);color:var(--ink);font-weight:700}
+.c3-step.current .c3-dot{background:var(--sky);box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+.c3-step .c3-t{margin-left:auto;font-size:9.5px;color:var(--ink3)}
+.c3-quick{display:flex;flex-direction:column;gap:6px}
+.c3-quickbtn{height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--ink2);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-align:center;transition:all .15s}
+.c3-quickbtn.on{border-color:rgba(56,189,248,.5);background:linear-gradient(180deg,rgba(56,189,248,.22),rgba(2,132,199,.16));color:#7dd3fc}
+.c3-quickbtn:hover{filter:brightness(1.15)}
+html.light .c3-quickbtn{background:#fff;border-color:rgba(15,40,60,.12);color:#173a50}
+html.light .c3-quickbtn.on{background:linear-gradient(180deg,#e0f2fe,#bae6fd);border-color:rgba(2,132,199,.45);color:#075985}
+html.light .c3-step.current{background:#e0f2fe;border-color:rgba(2,132,199,.4);color:#0b2c40}
+/* 中栏 */
+.c3-mid{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}
+/* 右栏 */
+.c3-right{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.c3-right .sidecard{flex:0 0 auto}
+.c3-right #detail-gallery{flex:1 1 auto}
+/* 方案 D 遗留清退 */
+.detail-canvas .canvas-num{display:none}
+/* 窄屏：三栏退化为单列 */
+@media(max-width:1100px){
+  .detail-c3{grid-template-columns:minmax(0,1fr) !important}
+  .c3-rail{flex-direction:row;flex-wrap:wrap;gap:8px}
+  .c3-rail h4{width:100%}
+  .c3-steps{flex-direction:row;flex-wrap:wrap;flex:1}
+  .c3-quick{flex-direction:row;flex-wrap:wrap}
+  .c3-quickbtn{padding:0 12px}
+}

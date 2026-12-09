@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y62">
+<link rel="stylesheet" href="/custom.css?v=20261202y63">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -827,8 +827,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           </div>
         </section>
 
+        
 
-        <section v-if="view==='templates'" class="screen on">
+                <section v-if="view==='templates'" class="screen on">
           <div class="pagehead">
             <div><div class="ptitle">工单模板</div><div class="psub">当前项目 <b>{{ currentProject?.name }}</b> · 模板决定字段、主键、筛选与排序</div></div>
             <div class="phead-r">
@@ -898,7 +899,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div class="phead-r"><button class="btn ghost" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M15 18l-6-6 6-6"/></svg>返回列表</button><button v-if="canWriteProject" class="btn ghost" @click="openEdit(detail)">编辑工单字段</button><button v-if="canWriteProject" class="btn primary" @click="openUpdate(detail)">更新资料包</button><button v-if="canWriteProject" class="btn ghost del-btn" @click="deleteTicket(detail)">删除工单</button></div>
           </div>
           <div class="detail-anchornav glass" data-lqtabs data-lqtabs-sel="button:not(.danav-top)">
-            <span class="danav-kicker">分节</span>
+            <span class="danav-kicker">页内导航</span>
             <button v-for="item in detailNavItems" :key="item.id" type="button" :class="{on:detailNavActive===item.id}" @click="scrollToSection(item.id)">{{ item.label }}</button>
             <button type="button" :class="{on:detailNavActive==='detail-comments'}" @click="scrollToSection('detail-comments')">评论{{ ticketComments.length ? ' (' + ticketComments.length + ')' : '' }}</button>
             <span class="grow"></span>
@@ -930,19 +931,39 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </template>
             <button v-if="canReopen(detail)" class="btn small ghost flowbtn" @click="reopenTicket">重新打开</button>
           </div>
-          <div class="detail-grid detail-canvas">
-            <div class="dcol">
+          <div class="detail-grid detail-c3">
+            <aside class="c3-rail glass">
+              <h4>工单流程</h4>
+              <div class="c3-steps">
+                <div class="c3-step" v-for="(ev, i) in c3FlowSteps" :key="i" :class="{on: ev.current, done: ev.done}">
+                  <span class="c3-dot"></span>
+                  <span class="c3-stepname">{{ ev.label }}</span>
+                  <span class="c3-t" v-if="ev.time">{{ ev.time }}</span>
+                </div>
+              </div>
+              <h4 style="margin-top:16px">快速操作</h4>
+              <div class="c3-quick">
+                <button v-if="canSubmitFeedback(detail)" type="button" class="c3-quickbtn on" @click="submitFeedback">工艺已反馈</button>
+                <button v-if="canSubmitTesting(detail)" type="button" class="c3-quickbtn on" @click="submitTesting">提交测试</button>
+                <button v-if="canMarkMyPart(detail)" type="button" class="c3-quickbtn" @click="toggleMyDone">{{ myDoneAt(detail) ? '✓ 撤销完成' : '我已处理完' }}</button>
+                <button v-if="canRemind(detail)" type="button" class="c3-quickbtn" @click="remindAssignees">🔔 提醒协办</button>
+                <button v-if="canVerify(detail)" type="button" class="c3-quickbtn on" @click="verifyPass">验收通过</button>
+                <button v-if="canVerify(detail)" type="button" class="c3-quickbtn" @click="verifyReject">退回修改</button>
+                <button v-if="canReopen(detail)" type="button" class="c3-quickbtn" @click="reopenTicket">重新打开</button>
+                <button v-if="canWriteProject" type="button" class="c3-quickbtn" @click="openUpdate(detail)">更新资料包</button>
+              </div>
+            </aside>
+            <div class="c3-mid">
               <div class="metaband glass" id="detail-fields">
-                <div class="canvas-sechead"><span class="canvas-num">1</span><h3>工单字段</h3><span class="canvas-hint">主键字段可点击标题行内编辑</span></div>
+                <div class="canvas-sechead"><h3>工单字段</h3><span class="canvas-hint">主键字段可点击标题行内编辑</span></div>
                 <div class="canvas-fields">
                 <div class="mcell" v-for="f in (detail.template?.fields || ticketFields)" :key="f.key"><div class="k">{{ f.label }}<em v-if="f.primary" class="pkmark">主键</em></div><div class="v" :class="{mono:f.system}">{{ detail.values?.[f.key] || '—' }}</div></div>
                 <div class="mcell"><div class="k">最近测试时间</div><div class="v">{{ detail.last_tested_at || '-' }}</div></div>
                 <div class="mcell"><div class="k">测试次数</div><div class="v">{{ detail.runs.length }} 次</div></div>
                 </div>
               </div>
-              <div class="panel glass issuepanel canvas-sec" id="detail-issues">
-                <div class="canvas-body">
-                <div class="shead issuehead"><span class="canvas-num">2</span><h3>图片与说明</h3><span class="issuecount">{{ (detail.issues || []).length }}</span><div class="grow"></div><button v-if="canWriteProject" class="btn small primary" @click="addIssue">+ 添加说明</button></div>
+              <div class="panel glass issuepanel" id="detail-issues">
+                <div class="shead issuehead"><h3>图片与说明</h3><span class="issuecount">{{ (detail.issues || []).length }}</span><div class="hint">上传图片、填写说明；支持 Ctrl+V 粘贴截图</div><div class="grow"></div><button v-if="canWriteProject" class="btn small primary" @click="addIssue">+ 添加说明</button></div>
                 <div class="issuelist">
                   <div v-for="(iss, idx) in detailIssues" :key="iss.id" class="issue-card" tabindex="0" @paste="pasteIssueImage(iss, $event)">
                     <div class="issue-card-head">
@@ -969,10 +990,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </div>
               </div>
 
-              </div>
-              <div class="panel glass runspanel canvas-sec" id="detail-runs" style="flex:0 0 auto">
-                <div class="canvas-body">
-                <div class="shead"><span class="canvas-num">3</span><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传</div></div>
+              <div class="panel glass runspanel" id="detail-runs" style="flex:0 0 auto">
+                <div class="shead"><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传</div></div>
                 <div class="run" v-for="r in detail.runs" :key="r.id">
                   <div class="runico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></div>
                   <div class="runmain"><div class="runt">{{ r.task_name }}</div><div class="runs">{{ r.tested_at }} · {{ r.uploaded_by }}</div></div>
@@ -981,11 +1000,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <a class="linkbtn run-folder" href="#" @click.prevent="downloadRunFolder(r, $event)" :title="supportsDirectDownload ? '下载为文件夹（保留目录结构）' : '文件夹下载需要 HTTPS 版本'">{{ downloadFolderBusy===r.id ? ('保存中 ' + downloadFolderProgress) : '下载文件夹' }}</a>
                 </div>
                 <div v-if="!detail.runs.length" class="empty">还没有测试记录</div>
-                </div>
               </div>
-              <div class="panel glass canvas-sec" id="detail-comments">
-                <div class="canvas-body">
-                <div class="canvas-sechead" style="margin-bottom:8px"><span class="canvas-num">4</span><h3>评论</h3><span class="canvas-hint">{{ ticketComments.length ? ticketComments.length + ' 条' : '输入 @ 唤起成员列表' }}</span></div>
+            </div>
+            <aside class="c3-right">
+              <div class="sidecard glass"><h4>项目信息</h4><div class="kv"><span class="k">所属项目</span><span>{{ currentProject?.name }}</span></div><div class="kv"><span class="k">Gogs 仓库</span><span class="mono">{{ currentProject?.gogs_repo }}</span></div><div class="kv"><span class="k">工单编号</span><span>#T-{{ String(detail.id).padStart(3,'0') }}</span></div><div class="kv"><span class="k">提出 / 指派</span><span>{{ dn(detail.proposer) || '-' }} / {{ dn(detail.assignee) || '-' }}</span></div></div>
+              <div class="sidecard glass commentpanel" id="detail-comments">
+                <h4>评论</h4>
                 <div class="comment-inputwrap">
                   <div class="comment-box">
                     <textarea v-model="commentDraft" ref="commentInput" rows="2" maxlength="2000"
@@ -1013,11 +1033,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:10px 0 4px">还没有评论，第一条来说点什么</div>
-                </div>
               </div>
-              <div class="sidecard glass flowhistory canvas-sec" id="detail-flow">
-                <div class="canvas-body">
-                <div class="canvas-sechead" style="margin-bottom:8px"><span class="canvas-num">5</span><h3>流程记录</h3><span class="canvas-hint">{{ (detail.status_history || []).length }} 条</span></div>
+              <div class="sidecard glass flowhistory" id="detail-flow">
+                <h4>流程记录</h4>
                 <div class="flowhistory-list" v-if="(detail.status_history || []).length">
                   <div class="flowevent" v-for="e in detail.status_history" :key="e.id">
                     <span class="flowevent-dot" :style="{ background: statusMeta(e.to_status).dot }"></span>
@@ -1029,15 +1047,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   </div>
                 </div>
                 <div v-else class="empty" style="padding:14px 0">暂无流程记录</div>
-                </div>
               </div>
-              <div class="sidecard glass canvas-sec" id="detail-gallery" style="flex:1">
-                <div class="canvas-body">
-                <div class="canvas-sechead" style="margin-bottom:8px"><span class="canvas-num">6</span><h3>全部图片</h3><span class="canvas-hint">{{ detail.images.length }} 张</span></div>
-                <div class="gallery" v-if="detail.images.length"><div class="gimg" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div></div><div v-else class="empty">暂无图片，在说明里上传或粘贴</div>
-                </div>
-              </div>
-            </div>
+              <div class="sidecard glass" id="detail-gallery" style="flex:1"><h4>全部图片</h4><div class="gallery" v-if="detail.images.length"><div class="gimg" v-for="im in detail.images" :key="im.id"><img :src="im.url" alt="" @click="lightboxUrl=im.url"></div></div><div v-else class="empty">暂无图片，在说明里上传或粘贴</div></div>
+            </aside>
           </div>
         </section>
 
@@ -1534,6 +1546,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </div>
           </div>
         </section>
+
+        
       </div>
     </div>
   </div>
@@ -1888,7 +1902,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       <div class="folderprogress-track"><i :style="{width: fileUploadPct + '%'}"></i></div>
     </div>
   </div>
-  <div v-if="announcementOpen && announcement" class="announcement-mask" @click.self="dismissAnnouncement">
+    <div v-if="announcementOpen && announcement" class="announcement-mask" @click.self="dismissAnnouncement">
     <div class="announcement-card glass" role="dialog" aria-modal="true" :aria-label="announcement.title">
       <button type="button" class="announcement-x" title="关闭公告" @click="dismissAnnouncement">×</button>
       <div class="announcement-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></div>
@@ -1903,12 +1917,13 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
   </div>
 </div>
 
+
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/schedule.js?v=20261202z3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261209z48"></script>
+<script src="/app.js?v=20261209z52"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

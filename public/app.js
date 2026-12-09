@@ -337,6 +337,28 @@ const app = createApp({
         done: this.counts.done || 0,
       };
     },
+    c3FlowSteps() {
+      // 工单生命周期步骤轨：创建 → 提交测试/工艺反馈 → 验收（当前） → 完成
+      const d = this.detail;
+      if (!d) return [];
+      const hist = d.status_history || [];
+      const isRework = String(d.status || '').startsWith('rework');
+      const submitted = hist.some((e) => ['testing', 'feedback', 'viewing'].includes(e.to_status));
+      const ver = hist.filter((e) => ['testing', 'feedback', 'viewing'].includes(e.from_status) && String(e.to_status).startsWith('rework'));
+      const submitEv = hist.find((e) => ['testing', 'feedback', 'viewing'].includes(e.to_status));
+      const doneEv = hist.find((e) => e.to_status === 'done');
+      const fmt = (t) => (t || '').slice(5, 10).replace('-', '/');
+      const steps = [
+        { label: '创建工单', done: true, time: fmt(d.created_at), current: false },
+        { label: '提交测试 / 工艺反馈', done: submitted, time: submitEv ? fmt(submitEv.created_at) : '', current: false },
+        {
+          label: isRework ? ('验收退回 · ' + (d.status || '').replace('rework_', 'L')) : '验收',
+          done: !!doneEv, time: ver.length ? fmt(ver[0].created_at) : '', current: !doneEv,
+        },
+        { label: doneEv ? '验收完成' : '验收完成', done: !!doneEv, time: doneEv ? fmt(doneEv.created_at) : '', current: !!doneEv },
+      ];
+      return steps;
+    },
     announcementUnreadCount() {
       return this._announcementUnread || 0;
     },
@@ -1331,12 +1353,6 @@ const app = createApp({
         });
         es.addEventListener('schedule', () => { if (this.view === 'schedule') this.loadSchedule(true); });
         es.addEventListener('announcement', () => { this.loadAnnouncement(); });
-        es.addEventListener('message', (ev) => {
-          try {
-            const d = JSON.parse(ev.data || '{}');
-            if (d && d.category === 'announcement') this.loadAnnouncement();
-          } catch {}
-        });
         es.addEventListener('names', async () => {
           try {
             const res = await this.api('/api/display-names');
