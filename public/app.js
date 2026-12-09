@@ -3347,8 +3347,8 @@ const app = createApp({
       const mixed = this.isMixedAssign(t);
       const roleExtra = [];
       if (String(s).startsWith('rework')) {
-        if (!mixed && (this.myRole === 'tester' || primary)) roleExtra.push(...all.filter((o) => o.value === 'testing'));
-        if (mixed ? this.myRole === 'craft' : (this.myRole === 'craft' || primary)) roleExtra.push(...all.filter((o) => o.value === 'feedback'));
+        if (this.myRole !== 'craft' && !mixed && (this.myRole === 'tester' || primary)) roleExtra.push(...all.filter((o) => o.value === 'testing'));
+        if (this.myRole === 'craft') roleExtra.push(...all.filter((o) => o.value === 'feedback'));
       }
       if (String(s).startsWith('rework')) {
         if (!proposer && !anyOwner && !roleExtra.length) return all.filter((o) => o.value === s);
@@ -3357,7 +3357,7 @@ const app = createApp({
       }
       if (s === 'feedback') {
         const extra = [];
-        if (mixed && this.ticketOwnerList(t).includes(this.user) && this.myRole !== 'craft') extra.push(...all.filter((o) => o.value === 'testing'));
+        if (mixed && this.myRole !== 'craft' && this.ticketOwnerList(t).includes(this.user)) extra.push(...all.filter((o) => o.value === 'testing'));
         if (proposer) return withCurrent(all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')).concat(extra));
         return withCurrent(extra.length ? extra : all.filter((o) => o.value === s));
       }
@@ -3389,7 +3389,7 @@ const app = createApp({
       return t && t.assignees && t.assignees.length ? t.assignees : (t && t.assignee ? [t.assignee] : []);
     },
     canSubmitTesting(t) {
-      if (!t) return false;
+      if (!t || this.myRole === 'craft') return false; // 工艺只给工艺已反馈
       const s = String(t.status || '');
       const mixed = this.isMixedAssign(t);
       if (s.startsWith('rework')) {
@@ -3397,15 +3397,13 @@ const app = createApp({
         return this.myRole === 'tester' || (!!t.assignee && t.assignee === this.user);
       }
       if (s === 'feedback' && mixed) {
-        return this.ticketOwnerList(t).includes(this.user) && this.myRole !== 'craft';
+        return this.ticketOwnerList(t).includes(this.user);
       }
       return false;
     },
     canSubmitFeedback(t) {
       if (!t || !String(t.status || '').startsWith('rework')) return false;
-      const mixed = this.isMixedAssign(t);
-      if (mixed) return this.myRole === 'craft';
-      return this.myRole === 'craft' || (!!t.assignee && t.assignee === this.user);
+      return this.myRole === 'craft'; // 只有工艺角色能看到工艺已反馈
     },
     canVerify(t) {
       return !!t && (t.status === 'testing' || t.status === 'feedback') && this.isTicketProposer(t);

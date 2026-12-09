@@ -1184,8 +1184,8 @@ function statusTransitionError(row, user, target) {
       if (role !== 'craft') return '混合指派工单需由工艺成员提交「工艺已反馈」';
       return null;
     }
-    if (toKind === 'testing' && role !== 'tester' && !isPrimary) return '只有测试者或主负责人可以提交待测试';
-    if (toKind === 'feedback' && role !== 'craft' && !isPrimary) return '只有工艺或主负责人可以提交工艺已反馈';
+    if (toKind === 'feedback' && role !== 'craft') return '只有工艺可以提交工艺已反馈';
+    if (toKind === 'testing' && (role === 'craft' || (role !== 'tester' && !isPrimary))) return role === 'craft' ? '工艺角色请提交「工艺已反馈」' : '只有测试者或主负责人可以提交待测试';
     return null;
   }
   if (fromKind === 'feedback' && toKind === 'testing') {
