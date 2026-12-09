@@ -87,6 +87,7 @@ const app = createApp({
       detail: null,
       detailNavActive: 'detail-overview',
       myRole: 'developer',
+      roleMap: {},
       adminRoles: [],
       adminRolesLoading: false,
       detailNavItems: [
@@ -958,6 +959,7 @@ const app = createApp({
         this.projectId = enabled.length ? enabled[0].id : null;
       }
       this.profile = await this.api('/api/me/profile');
+      this.roleMap = this.profile?.roles || {};
       this.applyDisplayNames(this.profile?.display_names || {}, true);
       this.loadAssignMembers();
       this.membersProjectId = this.projectId;
@@ -3342,18 +3344,25 @@ const app = createApp({
       const anyOwner = this.isTicketAnyAssignee(t);
       const primary = !!t.assignee && t.assignee === this.user;
       const withCurrent = (list) => list.some((o) => o.value === s) ? list : all.filter((o) => o.value === s).concat(list);
+      const mixed = this.isMixedAssign(t);
       const roleExtra = [];
       if (String(s).startsWith('rework')) {
-        if (this.myRole === 'tester' || primary) roleExtra.push(...all.filter((o) => o.value === 'testing'));
-        if (this.myRole === 'craft' || primary) roleExtra.push(...all.filter((o) => o.value === 'feedback'));
+        if (!mixed && (this.myRole === 'tester' || primary)) roleExtra.push(...all.filter((o) => o.value === 'testing'));
+        if (mixed ? this.myRole === 'craft' : (this.myRole === 'craft' || primary)) roleExtra.push(...all.filter((o) => o.value === 'feedback'));
       }
-      if (!proposer && !anyOwner && !roleExtra.length) return all.filter((o) => o.value === s);
       if (String(s).startsWith('rework')) {
+        if (!proposer && !anyOwner && !roleExtra.length) return all.filter((o) => o.value === s);
         const base = all.filter((o) => String(o.value).startsWith('rework'));
-        // 待测试 = 测试者提交；工艺已反馈 = 工艺提交
         return withCurrent(base.concat(roleExtra));
       }
-      if (s === 'testing' || s === 'feedback') return withCurrent(proposer ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
+      if (s === 'feedback') {
+        const extra = [];
+        if (mixed && this.ticketOwnerList(t).includes(this.user) && this.myRole !== 'craft') extra.push(...all.filter((o) => o.value === 'testing'));
+        if (proposer) return withCurrent(all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')).concat(extra));
+        return withCurrent(extra.length ? extra : all.filter((o) => o.value === s));
+      }
+      if (!proposer && !anyOwner) return all.filter((o) => o.value === s);
+      if (s === 'testing') return withCurrent(proposer ? all.filter((o) => o.value === 'done' || String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       if (s === 'done') return withCurrent(proposer ? all.filter((o) => String(o.value).startsWith('rework')) : all.filter((o) => o.value === s));
       return all.filter((o) => o.value === s);
     },
@@ -3363,16 +3372,39 @@ const app = createApp({
     statusLockHint(t) {
       if (!t) return '';
       if (t.status === 'testing' || t.status === 'feedback') return '仅提出人可验收 / 退回修改';
-      if (String(t.status).startsWith('rework')) return '待测试由测试者提交、工艺已反馈由工艺提交；协办可标记「我已处理完」';
+      if (String(t.status).startsWith('rework')) {
+        if (this.isMixedAssign(t)) return '工艺 + 开发者混合指派：先由工艺提交「工艺已反馈」，再由开发者提交「待测试」';
+        return '待测试由测试者提交、工艺已反馈由工艺提交；协办可标记「我已处理完」';
+      }
       if (t.status === 'done') return '仅提出人可重新打开';
       return '当前账号没有状态操作权限';
     },
+    isMixedAssign(t) {
+      if (!t) return false;
+      const list = t.assignees && t.assignees.length ? t.assignees : (t.assignee ? [t.assignee] : []);
+      const roles = list.map((u) => (t.assignee_roles && t.assignee_roles[u]) || this.roleMap[u] || 'developer');
+      return roles.includes('craft') && roles.some((r) => r !== 'craft');
+    },
+    ticketOwnerList(t) {
+      return t && t.assignees && t.assignees.length ? t.assignees : (t && t.assignee ? [t.assignee] : []);
+    },
     canSubmitTesting(t) {
-      if (!t || !String(t.status || '').startsWith('rework')) return false;
-      return this.myRole === 'tester' || (!!t.assignee && t.assignee === this.user);
+      if (!t) return false;
+      const s = String(t.status || '');
+      const mixed = this.isMixedAssign(t);
+      if (s.startsWith('rework')) {
+        if (mixed) return false; // 等工艺已反馈后再由开发者提交
+        return this.myRole === 'tester' || (!!t.assignee && t.assignee === this.user);
+      }
+      if (s === 'feedback' && mixed) {
+        return this.ticketOwnerList(t).includes(this.user) && this.myRole !== 'craft';
+      }
+      return false;
     },
     canSubmitFeedback(t) {
       if (!t || !String(t.status || '').startsWith('rework')) return false;
+      const mixed = this.isMixedAssign(t);
+      if (mixed) return this.myRole === 'craft';
       return this.myRole === 'craft' || (!!t.assignee && t.assignee === this.user);
     },
     canVerify(t) {
@@ -3385,6 +3417,14 @@ const app = createApp({
       if (!t) return { tone: 'rework', title: '', copy: '' };
       const proposer = this.isTicketProposer(t);
       const assignee = this.isTicketAssignee(t);
+      if (t.status === 'feedback' && this.isMixedAssign(t)) {
+        const dev = this.isTicketAnyAssignee(t) && this.myRole !== 'craft';
+        return {
+          tone: 'feedback',
+          title: '工艺已反馈，等待开发者提交待测试',
+          copy: dev ? '轮到你提交：工艺已反馈完成，请提交「待测试」' : '工艺已反馈完成，等待开发者提交「待测试」后由提出人验收',
+        };
+      }
       if (t.status === 'testing' || t.status === 'feedback') {
         return {
           tone: t.status,
@@ -3397,6 +3437,14 @@ const app = createApp({
           tone: 'done',
           title: '已验收闭环',
           copy: proposer ? (t.proposer + ' 已验收；如需返工可重新打开') : ('由 ' + (t.proposer || '-') + ' 验收通过'),
+        };
+      }
+      if (this.isMixedAssign(t)) {
+        const craftMe = this.myRole === 'craft';
+        return {
+          tone: 'rework',
+          title: '等待修改：工艺 + 开发者混合指派',
+          copy: craftMe ? '轮到你：改完后提交「工艺已反馈」，再由开发者提交「待测试」' : '等待工艺提交「工艺已反馈」，之后由开发者提交「待测试」，系统会通知提出人验收',
         };
       }
       return {

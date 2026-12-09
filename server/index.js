@@ -1175,11 +1175,25 @@ function statusTransitionError(row, user, target) {
     const owners = ticketAssigneeList(row);
     if (!owners.length) return '工单还没有指派人，无法提交';
     if (!proposer) return '工单还没有提出人，无法提交';
-    // 待测试 = 测试者角色或主负责人；工艺已反馈 = 工艺角色或主负责人
+    // 工艺 + 开发者混合指派：必须先工艺已反馈，再开发者提交待测试
+    const mixed = owners.some((u) => userRoleOf(u) === 'craft') && owners.some((u) => userRoleOf(u) !== 'craft');
     const role = userRoleOf(user);
     const isPrimary = assignee === user;
+    if (mixed) {
+      if (toKind === 'testing') return '工艺尚未反馈：请等待工艺提交「工艺已反馈」后再提交待测试';
+      if (role !== 'craft') return '混合指派工单需由工艺成员提交「工艺已反馈」';
+      return null;
+    }
     if (toKind === 'testing' && role !== 'tester' && !isPrimary) return '只有测试者或主负责人可以提交待测试';
     if (toKind === 'feedback' && role !== 'craft' && !isPrimary) return '只有工艺或主负责人可以提交工艺已反馈';
+    return null;
+  }
+  if (fromKind === 'feedback' && toKind === 'testing') {
+    const owners = ticketAssigneeList(row);
+    const mixed = owners.some((u) => userRoleOf(u) === 'craft') && owners.some((u) => userRoleOf(u) !== 'craft');
+    if (!mixed) return '工艺已反馈后由提出人验收，无需提交待测试';
+    if (!owners.includes(user)) return '只有指派成员可以提交待测试';
+    if (userRoleOf(user) === 'craft') return '工艺无需提交待测试，请由开发者提交';
     return null;
   }
   if ((fromKind === 'testing' || fromKind === 'feedback') && toKind === 'done') {
@@ -1379,6 +1393,7 @@ function ticketView(row) {
     label_note: row.label_note || '',
     assignee: row.assignee || '',
     assignees,
+    assignee_roles: Object.fromEntries(assignees.map((u) => [u, userRoleOf(u)])),
     proposer: row.proposer || '',
     assignee_done: doneMap,
     assignee_total: ownerList.length,
@@ -1783,9 +1798,12 @@ app.get('/api/me/profile', (req, res) => {
     ? db.prepare('SELECT id, name, gogs_repo, enabled FROM projects ORDER BY id').all().map((p) => ({ ...p, role: 'admin' }))
     : memberships;
   const names = displayNamesMap();
+  const roleRows = db.prepare('SELECT username, role FROM user_roles').all();
+  const roles = {};
+  for (const r of roleRows) roles[r.username] = r.role;
   res.json({
     username: req.user, is_admin: isAdminReq(req), admin_user: ADMIN_USER, gogs_url: GOGS_URL, projects,
-    file: filePermsFor(req), display_name: names[req.user] || '', display_names: names,
+    file: filePermsFor(req), display_name: names[req.user] || '', display_names: names, roles,
   });
 });
 
