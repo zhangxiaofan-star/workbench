@@ -138,7 +138,8 @@ const app = createApp({
       templateSaving: false,
       filePath: '',
       fileEntries: [],
-      moveDialog: { open: false, entry: null, from: '', path: '', dirs: [], loading: false, saving: false, error: '' },
+      fileSelected: [],
+      moveDialog: { open: false, entries: [], froms: [], path: '', dirs: [], loading: false, saving: false, error: '' },
       folderUpload: { active: false, total: 0, done: 0, failed: 0, name: '', current: '' },
       fileUpload: { active: false, name: '', total: 0, loaded: 0, speed: 0 },
       fileError: '',
@@ -744,20 +745,34 @@ const app = createApp({
     pathSegments() {
       return this.filePath.split('/').filter(Boolean);
     },
+    fileSelectedEntries() {
+      const set = new Set(this.fileSelected || []);
+      return (this.fileEntries || []).filter((e) => set.has(e.name));
+    },
+    allFilesSelected() {
+      return this.fileEntries.length > 0 && this.fileSelected.length === this.fileEntries.length;
+    },
     movePathSegments() {
       return (this.moveDialog.path || '').split('/').filter(Boolean);
     },
-    moveSourceParent() {
-      const from = this.moveDialog.from || '';
-      const i = from.lastIndexOf('/');
-      return i < 0 ? '' : from.slice(0, i);
+    moveTitle() {
+      const entries = this.moveDialog.entries || [];
+      if (!entries.length) return '移动';
+      if (entries.length === 1) return '移动「' + entries[0].name + '」';
+      return '移动 ' + entries.length + ' 个项目';
     },
     moveInsideSelf() {
-      const from = this.moveDialog.from || '';
-      return !!from && (this.moveDialog.path === from || this.moveDialog.path.startsWith(from + '/'));
+      const pathNow = this.moveDialog.path || '';
+      return (this.moveDialog.froms || []).some((from) => from && (pathNow === from || pathNow.startsWith(from + '/')));
     },
     moveSamePlace() {
-      return this.moveDialog.open && this.moveDialog.path === this.moveSourceParent;
+      const d = this.moveDialog;
+      const froms = d.froms || [];
+      return d.open && froms.length > 0 && froms.every((from) => {
+        const i = from.lastIndexOf('/');
+        const parent = i < 0 ? '' : from.slice(0, i);
+        return parent === d.path;
+      });
     },
     moveValid() {
       const d = this.moveDialog;
@@ -765,7 +780,7 @@ const app = createApp({
     },
     moveHint() {
       if (this.moveInsideSelf) return '不能移动到文件夹自身或其子目录';
-      if (this.moveSamePlace) return '该文件夹已在当前位置';
+      if (this.moveSamePlace) return '所选项目已在当前位置';
       return '';
     },
   },
@@ -3947,6 +3962,7 @@ const app = createApp({
       }
     },
     async loadFiles() {
+      this.fileSelected = [];
       if (!this.canAccessFiles) {
         this.fileEntries = [];
         this.fileError = '当前账号没有文件柜访问权限，请联系管理员分配。';
@@ -4026,11 +4042,33 @@ const app = createApp({
       this.filePath = i < 0 ? '' : segs.slice(0, i + 1).join('/');
       this.loadFiles();
     },
+    toggleFileSelect(name) {
+      const i = this.fileSelected.indexOf(name);
+      if (i >= 0) this.fileSelected.splice(i, 1);
+      else this.fileSelected.push(name);
+    },
+    fileIsSelected(name) {
+      return this.fileSelected.includes(name);
+    },
+    toggleFileSelectAll() {
+      this.fileSelected = this.allFilesSelected ? [] : this.fileEntries.map((e) => e.name);
+    },
+    clearFileSelection() {
+      this.fileSelected = [];
+    },
     openMoveDialog(e) {
       if (!e || !e.is_dir) return;
+      this.openMoveEntries([e]);
+    },
+    openBatchMoveDialog() {
+      const entries = this.fileSelectedEntries;
+      if (!entries.length) return;
+      this.openMoveEntries(entries);
+    },
+    openMoveEntries(entries) {
       if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }
-      const from = this.filePath ? `${this.filePath}/${e.name}` : e.name;
-      this.moveDialog = { open: true, entry: e, from, path: '', dirs: [], loading: true, saving: false, error: '' };
+      const froms = entries.map((e) => (this.filePath ? `${this.filePath}/${e.name}` : e.name));
+      this.moveDialog = { open: true, entries, froms, path: '', dirs: [], loading: true, saving: false, error: '' };
       this.loadMoveDirs();
     },
     async loadMoveDirs() {
@@ -4041,9 +4079,13 @@ const app = createApp({
       try {
         const body = await this.api('/api/files?' + new URLSearchParams({ path: d.path }));
         if (!this.moveDialog.open) return;
-        const parent = this.moveSourceParent;
-        this.moveDialog.dirs = (body.entries || []).filter((x) => x.is_dir
-          && !(this.moveDialog.path === parent && x.name === this.moveDialog.entry.name));
+        const blocked = new Set();
+        for (const from of this.moveDialog.froms) {
+          const i = from.lastIndexOf('/');
+          const parent = i < 0 ? '' : from.slice(0, i);
+          if (this.moveDialog.path === parent) blocked.add(from.slice(i + 1));
+        }
+        this.moveDialog.dirs = (body.entries || []).filter((x) => x.is_dir && !blocked.has(x.name));
       } catch (e) {
         if (!this.moveDialog.open) return;
         this.moveDialog.dirs = [];
@@ -4071,19 +4113,65 @@ const app = createApp({
       if (!this.moveValid) return;
       d.saving = true;
       try {
-        await this.api('/api/files/move', {
+        const res = await this.api('/api/files/move-batch', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ from: d.from, to_dir: d.path }),
+          body: JSON.stringify({ froms: d.froms, to_dir: d.path }),
         });
+        const results = (res && res.results) || [];
+        const okList = results.filter((r) => r.ok);
+        const failList = results.filter((r) => !r.ok);
+        const merged = okList.reduce((n, r) => n + (r.merged || 0), 0);
+        const renamed = okList.reduce((n, r) => n + ((r.renamed || []).length), 0);
+        const childErrors = okList.reduce((n, r) => n + ((r.errors || []).length), 0);
         d.open = false;
         await this.loadFiles();
-        this.toastMsg('已移动「' + d.entry.name + '」');
+        let msg = '已移动 ' + okList.length + ' 项';
+        if (merged) msg += '，合并同名文件夹 ' + merged + ' 个';
+        if (renamed) msg += '，同名文件自动改名 ' + renamed + ' 个';
+        if (childErrors) msg += '，' + childErrors + ' 个子项失败';
+        if (failList.length) msg += '，' + failList.length + ' 项失败：' + failList[0].error;
+        this.toastMsg(msg, failList.length > 0 || childErrors > 0);
         this.refreshAudit();
       } catch (e) {
         this.toastMsg(e.message, true);
       } finally {
         d.saving = false;
       }
+    },
+    batchDownload() {
+      const entries = this.fileSelectedEntries;
+      if (!entries.length) { this.toastMsg('请先选择要下载的项目', true); return; }
+      if (!this.canDownloadFiles) { this.toastMsg('没有下载权限', true); return; }
+      const params = new URLSearchParams();
+      for (const e of entries) params.append('path', this.filePath ? `${this.filePath}/${e.name}` : e.name);
+      const a = document.createElement('a');
+      a.href = '/api/files/batch-download?' + params.toString();
+      a.download = '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    },
+    async batchDelete() {
+      if (!this.canDeleteFiles) { this.toastMsg('没有删除权限', true); return; }
+      const entries = this.fileSelectedEntries;
+      if (!entries.length) { this.toastMsg('请先选择要删除的项目', true); return; }
+      const dirCount = entries.filter((e) => e.is_dir).length;
+      const msg = '删除选中的 ' + entries.length + ' 项' + (dirCount ? '（含 ' + dirCount + ' 个文件夹及其全部内容）' : '') + '？此操作不可恢复。';
+      if (!(await this.confirmDialog('批量删除', msg, { danger: true, okText: '删除' }))) return;
+      let ok = 0;
+      const errors = [];
+      for (const e of entries) {
+        const rel = this.filePath ? `${this.filePath}/${e.name}` : e.name;
+        try {
+          await this.api('/api/files?' + new URLSearchParams({ path: rel }), { method: 'DELETE' });
+          ok += 1;
+        } catch (err) {
+          errors.push(e.name + '：' + err.message);
+        }
+      }
+      await this.loadFiles();
+      if (errors.length) this.toastMsg('已删除 ' + ok + ' 项，' + errors.length + ' 项失败：' + errors[0], true);
+      else this.toastMsg('已删除 ' + ok + ' 项');
     },
     async askUploadNote(label, defaultText) {
       const value = await this.promptDialog('上传说明', '给' + label + '填写上传说明，默认使用名称，可直接修改。', defaultText);

@@ -1714,3 +1714,30 @@ html.light .move-empty{color:#5f7b91}
 html.light .move-empty.err{color:#b91c1c}
 html.light .move-hint{color:#173a50}
 html.light .move-hint.bad{color:#854d0e}
+
+/* 文件柜：多选与批量操作 */
+.cbcell{width:38px;text-align:center;padding-left:14px;padding-right:0}
+.rowcheck{width:18px;height:18px;border-radius:6px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.04);display:inline-flex;align-items:center;justify-content:center;padding:0;color:#052330;cursor:pointer;transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.rowcheck svg{width:11px;height:11px}
+.rowcheck:hover{border-color:rgba(125,211,252,.55)}
+.rowcheck.on{background:#38bdf8;border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.14)}
+.rowcheck:disabled{opacity:.35;cursor:default}
+tbody tr.filesel{background:rgba(56,189,248,.07)}
+tbody tr.filesel:hover{background:rgba(56,189,248,.11)}
+.filebatch{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line2);background:rgba(56,189,248,.06);font-size:11px;color:var(--ink2)}
+.filebatch-count b{color:var(--ink)}
+.batchbtn{height:26px;padding:0 11px;border-radius:8px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--ink);font-size:11px;cursor:pointer;transition:background-color .16s ease,border-color .16s ease}
+.batchbtn:hover{background:rgba(125,211,252,.13);border-color:rgba(125,211,252,.3)}
+.batchbtn.danger{color:#fca5a5}
+.batchbtn.danger:hover{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.35)}
+.batchbtn.ghost{background:none}
+html.light .rowcheck{border-color:rgba(13,34,51,.24);background:#fff;color:#fff}
+html.light .rowcheck.on{background:#0284c7;border-color:#0284c7;box-shadow:0 0 0 3px rgba(2,132,199,.13)}
+html.light tbody tr.filesel{background:rgba(2,132,199,.06)}
+html.light tbody tr.filesel:hover{background:rgba(2,132,199,.1)}
+html.light .filebatch{background:#f0f9ff;border-bottom-color:rgba(13,34,51,.08);color:#173a50}
+html.light .filebatch-count b{color:#0d3047}
+html.light .batchbtn{background:#fff;border-color:rgba(13,34,51,.12);color:#0b2c40}
+html.light .batchbtn:hover{background:#e0f2fe;border-color:#7dd3fc}
+html.light .batchbtn.danger{color:#b91c1c}
+html.light .batchbtn.danger:hover{background:#fef2f2;border-color:#fca5a5}

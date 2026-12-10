@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261210y70">
+<link rel="stylesheet" href="/custom.css?v=20261210y71">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -1184,11 +1184,20 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div v-if="fileDropActive" class="dropoverlay"><div><b>松开即可上传到当前目录</b><span>支持文件或整个文件夹（保留层级）</span></div></div>
             <template v-if="canAccessFiles">
               <div class="filetool"><div class="breadcrumb"><button @click="goPath(-1)">文件柜</button><template v-for="(seg,i) in pathSegments" :key="i"><span>/</span><button @click="goPath(i)">{{ seg }}</button></template></div><div class="grow"></div><span class="muted" style="font-size:10.5px">{{ fileEntries.length }} 项</span></div>
+              <div v-if="fileSelected.length" class="filebatch">
+                <span class="filebatch-count">已选 <b>{{ fileSelected.length }}</b> 项</span>
+                <button v-if="canDownloadFiles" type="button" class="batchbtn" @click="batchDownload">批量下载</button>
+                <button v-if="canUploadFiles" type="button" class="batchbtn" @click="openBatchMoveDialog">批量移动</button>
+                <button v-if="canDeleteFiles" type="button" class="batchbtn danger" @click="batchDelete">批量删除</button>
+                <span class="grow"></span>
+                <button type="button" class="batchbtn ghost" @click="clearFileSelection">取消选择</button>
+              </div>
               <div class="tablewrap">
                 <table>
-                  <thead><tr><th style="width:50%">名称</th><th style="width:13%">大小</th><th style="width:19%">修改时间</th><th style="width:18%">操作</th></tr></thead>
+                  <thead><tr><th class="cbcell"><button type="button" class="rowcheck" :class="{on: allFilesSelected}" :aria-pressed="allFilesSelected" title="全选 / 取消全选" :disabled="!fileEntries.length" @click="toggleFileSelectAll"><svg v-if="allFilesSelected" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.2 4.2L19 7"/></svg></button></th><th style="width:44%">名称</th><th style="width:12%">大小</th><th style="width:18%">修改时间</th><th style="width:26%">操作</th></tr></thead>
                   <tbody>
-                    <tr v-for="e in fileEntries" :key="e.name" :class="{rowclick:e.is_dir}" @click="e.is_dir && enterFolder(e.name)">
+                    <tr v-for="e in fileEntries" :key="e.name" :class="{rowclick:e.is_dir, filesel: fileIsSelected(e.name)}" @click="e.is_dir && enterFolder(e.name)">
+                      <td class="cbcell" @click.stop><button type="button" class="rowcheck" :class="{on: fileIsSelected(e.name)}" :aria-pressed="fileIsSelected(e.name)" :title="fileIsSelected(e.name) ? '取消选择' : '选择'" @click.stop="toggleFileSelect(e.name)"><svg v-if="fileIsSelected(e.name)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.2 4.2L19 7"/></svg></button></td>
                       <td><div class="fnamestack"><div class="fname"><span class="ftype" :class="e.is_dir ? 'dir' : fileExt(e.name)">{{ e.is_dir ? 'DIR' : (e.name.split('.').pop() || 'FILE').slice(0,3).toUpperCase() }}</span><button v-if="e.is_dir" class="folder-link" @click.stop="enterFolder(e.name)">{{ e.name }}</button><button v-else-if="previewKind(e.name)" class="folder-link" @click.stop="openPreview(e)" title="点击预览">{{ e.name }}</button><span v-else>{{ e.name }}</span></div><small v-if="e.description" class="fdesc" :title="e.description">{{ e.description }}</small></div></td>
                       <td>{{ e.is_dir ? '—' : fmtSize(e.size) }}</td>
                       <td>{{ timeText(e.mtime) }}</td>
@@ -1206,8 +1215,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                         <button v-if="canDeleteFiles" class="linkbtn muted" style="margin-left:10px" @click="deleteFile(e)">删除</button>
                       </td>
                     </tr>
-                    <tr v-if="fileError"><td colspan="4"><div class="empty">{{ fileError }}</div></td></tr>
-                    <tr v-else-if="!fileEntries.length"><td colspan="4"><div class="empty">当前目录为空，上传一个文件试试。</div></td></tr>
+                    <tr v-if="fileError"><td colspan="5"><div class="empty">{{ fileError }}</div></td></tr>
+                    <tr v-else-if="!fileEntries.length"><td colspan="5"><div class="empty">当前目录为空，上传一个文件试试。</div></td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1752,9 +1761,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
   </div>
   <div v-if="moveDialog.open" class="overlay on" @click.self="closeMoveDialog">
     <div class="modal" style="width:520px">
-      <div class="mhead"><div class="mtitle">移动「{{ moveDialog.entry.name }}」</div></div>
+      <div class="mhead"><div class="mtitle">{{ moveTitle }}</div></div>
       <div class="mbody">
-        <div class="dialog-msg" style="margin-bottom:8px">选择目标文件夹，移动后名称保持不变。</div>
+        <div class="dialog-msg" style="margin-bottom:8px">选择目标文件夹；目标已有同名文件夹时自动合并内容，同名文件会自动改名保留两份，不会覆盖。</div>
         <div class="move-crumb breadcrumb">
           <button type="button" @click="moveGo(-1)">文件柜</button>
           <template v-for="(seg,i) in movePathSegments" :key="i"><span>/</span><button type="button" @click="moveGo(i)">{{ seg }}</button></template>
@@ -1981,7 +1990,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261210z78"></script>
+<script src="/app.js?v=20261210z79"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

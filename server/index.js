@@ -4067,6 +4067,100 @@ app.post('/api/files/mkdir', (req, res) => {
   res.json({ ok: true });
 });
 
+function cabinetMoveFs(src, dest) {
+  try {
+    fs.renameSync(src, dest);
+  } catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+    fs.cpSync(src, dest, { recursive: true });
+    fs.rmSync(src, { recursive: true, force: true });
+  }
+}
+
+function cabinetUpdateNotePaths(oldRel, newRel, isDir) {
+  try {
+    if (!isDir) {
+      db.prepare('UPDATE file_descriptions SET path = ? WHERE path = ?').run(newRel, oldRel);
+      return;
+    }
+    const rows = db.prepare('SELECT path FROM file_descriptions WHERE path = ? OR path LIKE ?').all(oldRel, oldRel + '/%');
+    const upd = db.prepare('UPDATE file_descriptions SET path = ? WHERE path = ?');
+    for (const row of rows) upd.run(newRel + row.path.slice(oldRel.length), row.path);
+  } catch (e) { console.error('[files move] descriptions', e.message); }
+}
+
+function cabinetMoveCheck(root, fromRel, toDirRel) {
+  if (!fromRel || toDirRel === null) return { status: 400, error: '路径非法' };
+  const src = safeJoin(root, fromRel);
+  const destDir = toDirRel ? safeJoin(root, toDirRel) : root;
+  if (!src || !destDir) return { status: 400, error: '路径非法' };
+  let srcStat = null;
+  try { srcStat = fs.statSync(src); } catch {}
+  if (!srcStat) return { status: 404, error: '文件或文件夹不存在' };
+  let destStat = null;
+  try { destStat = fs.statSync(destDir); } catch {}
+  if (!destStat || !destStat.isDirectory()) return { status: 400, error: '目标文件夹不存在' };
+  if (srcStat.isDirectory() && (toDirRel === fromRel || toDirRel.startsWith(fromRel + '/'))) {
+    return { status: 400, error: '不能移动到文件夹自身或其子目录' };
+  }
+  const parentRel = path.posix.dirname(fromRel) === '.' ? '' : path.posix.dirname(fromRel);
+  if (parentRel === toDirRel) return { status: 400, error: '目标位置与当前位置相同' };
+  return { src, destDir, srcStat, destStat };
+}
+
+// 把 srcAbs 合并移动到 destDirAbs：
+// - 目标无同名项 → 直接移动；
+// - 双方都是文件夹 → 递归合并内容（同名文件夹继续合并）；
+// - 同名文件或类型冲突 → 自动加 (2)/(3) 保留两份，绝不覆盖。
+function cabinetMergeMove(srcAbs, destDirAbs, srcRel, destDirRel, out) {
+  const name = path.posix.basename(srcRel);
+  const destAbs = path.join(destDirAbs, name);
+  const destRel = destDirRel ? destDirRel + '/' + name : name;
+  const st = fs.statSync(srcAbs);
+  if (!fs.existsSync(destAbs)) {
+    cabinetMoveFs(srcAbs, destAbs);
+    cabinetUpdateNotePaths(srcRel, destRel, st.isDirectory());
+    out.moved += 1;
+    return;
+  }
+  const dstStat = fs.statSync(destAbs);
+  if (st.isDirectory() && dstStat.isDirectory()) {
+    out.merged += 1;
+    try {
+      const srcNote = db.prepare('SELECT path FROM file_descriptions WHERE path = ?').get(srcRel);
+      const dstNote = db.prepare('SELECT path FROM file_descriptions WHERE path = ?').get(destRel);
+      if (srcNote) {
+        if (!dstNote) db.prepare('UPDATE file_descriptions SET path = ? WHERE path = ?').run(destRel, srcRel);
+        else db.prepare('DELETE FROM file_descriptions WHERE path = ?').run(srcRel);
+      }
+    } catch (e) { console.error('[files move] merge note', e.message); }
+    for (const child of fs.readdirSync(srcAbs)) {
+      try {
+        cabinetMergeMove(path.join(srcAbs, child), destAbs, srcRel + '/' + child, destRel, out);
+      } catch (e) {
+        out.errors.push(srcRel + '/' + child + '：' + e.message);
+      }
+    }
+    try { if (!fs.readdirSync(srcAbs).length) fs.rmdirSync(srcAbs); } catch {}
+    return;
+  }
+  const ext = path.extname(name);
+  const stem = ext ? name.slice(0, -ext.length) : name;
+  let candidate = name;
+  let n = 2;
+  while (fs.existsSync(path.join(destDirAbs, candidate))) {
+    candidate = stem + ' (' + n + ')' + ext;
+    n += 1;
+    if (n > 999) throw new Error('同名文件过多，无法自动改名');
+  }
+  const newAbs = path.join(destDirAbs, candidate);
+  const newRel = destDirRel ? destDirRel + '/' + candidate : candidate;
+  cabinetMoveFs(srcAbs, newAbs);
+  cabinetUpdateNotePaths(srcRel, newRel, st.isDirectory());
+  out.moved += 1;
+  out.renamed.push(srcRel + ' → ' + newRel);
+}
+
 app.post('/api/files/move', (req, res) => {
   const fp = filePermsFor(req);
   if (!fp.access || !fp.upload) return deny(res, '没有上传权限');
@@ -4074,46 +4168,123 @@ app.post('/api/files/move', (req, res) => {
   const fromRel = safeRel(String(req.body?.from || ''));
   const toDirRaw = String(req.body?.to_dir || '').replace(/\\/g, '/');
   const toDirRel = toDirRaw ? safeRel(toDirRaw) : '';
-  if (!fromRel || toDirRel === null) return res.status(400).json({ error: '路径非法' });
-  const src = safeJoin(root, fromRel);
-  const destDir = toDirRel ? safeJoin(root, toDirRel) : root;
-  if (!src || !destDir) return res.status(400).json({ error: '路径非法' });
-  let srcStat = null;
-  try { srcStat = fs.statSync(src); } catch {}
-  if (!srcStat) return res.status(404).json({ error: '文件或文件夹不存在' });
-  let destStat = null;
-  try { destStat = fs.statSync(destDir); } catch {}
-  if (!destStat || !destStat.isDirectory()) return res.status(400).json({ error: '目标文件夹不存在' });
-  const isDir = srcStat.isDirectory();
-  if (isDir && (toDirRel === fromRel || toDirRel.startsWith(fromRel + '/'))) {
-    return res.status(400).json({ error: '不能移动到文件夹自身或其子目录' });
-  }
-  const parentRel = path.posix.dirname(fromRel) === '.' ? '' : path.posix.dirname(fromRel);
-  if (parentRel === toDirRel) return res.status(400).json({ error: '目标位置与当前位置相同' });
-  const base = path.posix.basename(fromRel);
-  const destRel = toDirRel ? toDirRel + '/' + base : base;
-  const dest = path.join(destDir, base);
-  if (fs.existsSync(dest)) return res.status(409).json({ error: '目标位置已存在同名文件或文件夹' });
+  const chk = cabinetMoveCheck(root, fromRel, toDirRel);
+  if (chk.error) return res.status(chk.status).json({ error: chk.error });
+  const out = { moved: 0, merged: 0, renamed: [], errors: [] };
   try {
-    try {
-      fs.renameSync(src, dest);
-    } catch (e) {
-      if (e.code !== 'EXDEV') throw e;
-      fs.cpSync(src, dest, { recursive: true });
-      fs.rmSync(src, { recursive: true, force: true });
-    }
+    cabinetMergeMove(chk.src, chk.destDir, fromRel, toDirRel, out);
   } catch (e) {
     console.error('[files move]', e);
     return res.status(500).json({ error: '移动失败：' + e.message });
   }
-  // 说明记录跟随移动（目录内所有子路径一起换前缀）
-  try {
-    const rows = db.prepare('SELECT path FROM file_descriptions WHERE path = ? OR path LIKE ?').all(fromRel, fromRel + '/%');
-    const upd = db.prepare('UPDATE file_descriptions SET path = ? WHERE path = ?');
-    for (const row of rows) upd.run(destRel + row.path.slice(fromRel.length), row.path);
-  } catch (e) { console.error('[files move] descriptions', e.message); }
-  auditLog(req, 'file.move', { filePath: fromRel, size: isDir ? null : srcStat.size, detail: '→ ' + destRel });
-  res.json({ ok: true, path: destRel });
+  const base = path.posix.basename(fromRel);
+  const destRel = toDirRel ? toDirRel + '/' + base : base;
+  auditLog(req, 'file.move', {
+    filePath: fromRel,
+    size: chk.srcStat.isDirectory() ? null : chk.srcStat.size,
+    detail: '→ ' + destRel + (out.merged ? '（合并同名文件夹）' : '') + (out.renamed.length ? '（改名 ' + out.renamed.length + '）' : ''),
+  });
+  res.json({ ok: true, path: destRel, merged: out.merged, renamed: out.renamed, errors: out.errors });
+});
+
+app.post('/api/files/move-batch', (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access || !fp.upload) return deny(res, '没有上传权限');
+  const root = cabinetRoot();
+  const toDirRaw = String(req.body?.to_dir || '').replace(/\\/g, '/');
+  const toDirRel = toDirRaw ? safeRel(toDirRaw) : '';
+  if (toDirRel === null) return res.status(400).json({ error: '路径非法' });
+  const rawFroms = Array.isArray(req.body?.froms) ? req.body.froms : [];
+  if (!rawFroms.length) return res.status(400).json({ error: '请选择要移动的项目' });
+  if (rawFroms.length > 200) return res.status(400).json({ error: '一次最多移动 200 项' });
+  const seen = new Set();
+  const results = [];
+  for (const raw of rawFroms) {
+    const fromRel = safeRel(String(raw || ''));
+    if (!fromRel || seen.has(fromRel)) continue;
+    seen.add(fromRel);
+    const chk = cabinetMoveCheck(root, fromRel, toDirRel);
+    if (chk.error) {
+      results.push({ from: fromRel, ok: false, error: chk.error });
+      continue;
+    }
+    const out = { moved: 0, merged: 0, renamed: [], errors: [] };
+    try {
+      cabinetMergeMove(chk.src, chk.destDir, fromRel, toDirRel, out);
+    } catch (e) {
+      results.push({ from: fromRel, ok: false, error: '移动失败：' + e.message });
+      continue;
+    }
+    const base = path.posix.basename(fromRel);
+    auditLog(req, 'file.move', {
+      filePath: fromRel,
+      size: chk.srcStat.isDirectory() ? null : chk.srcStat.size,
+      detail: '→ ' + (toDirRel ? toDirRel + '/' + base : base) + (out.merged ? '（合并）' : ''),
+    });
+    results.push({
+      from: fromRel, ok: true, path: toDirRel ? toDirRel + '/' + base : base,
+      merged: out.merged, renamed: out.renamed, errors: out.errors,
+    });
+  }
+  res.json({ ok: true, results });
+});
+
+app.get('/api/files/batch-download', (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access || !fp.download) return deny(res, '没有下载权限');
+  const root = cabinetRoot();
+  const raw = Array.isArray(req.query.path) ? req.query.path : [req.query.path].filter(Boolean);
+  if (!raw.length) return res.status(400).json({ error: '请选择要下载的项目' });
+  if (raw.length > 200) return res.status(400).json({ error: '一次最多下载 200 项' });
+  const items = [];
+  for (const p of raw) {
+    const rel = safeRel(String(p || ''));
+    if (!rel) continue;
+    const abs = safeJoin(root, rel);
+    if (abs && fs.existsSync(abs)) items.push({ rel, abs });
+  }
+  if (!items.length) return res.status(404).json({ error: '没有可下载的项目' });
+  const usedNames = new Set();
+  const uniqueName = (name) => {
+    let candidate = name;
+    let n = 2;
+    while (usedNames.has(candidate)) {
+      const ext = path.extname(name);
+      const stem = ext ? name.slice(0, -ext.length) : name;
+      candidate = stem + ' (' + n + ')' + ext;
+      n += 1;
+    }
+    usedNames.add(candidate);
+    return candidate;
+  };
+  const zip = new yazl.ZipFile();
+  const addDir = (dir, entryName) => {
+    const children = fs.readdirSync(dir, { withFileTypes: true });
+    if (!children.length) {
+      try { zip.addEmptyDirectory(entryName + '/'); } catch {}
+      return;
+    }
+    for (const d of children) {
+      const full = path.join(dir, d.name);
+      const next = entryName + '/' + d.name;
+      if (d.isDirectory()) addDir(full, next);
+      else if (d.isFile()) zip.addFile(full, next, { compress: false });
+    }
+  };
+  for (const item of items) {
+    let st = null;
+    try { st = fs.statSync(item.abs); } catch {}
+    if (!st) continue;
+    const base = path.basename(item.abs);
+    if (st.isDirectory()) addDir(item.abs, uniqueName(base));
+    else if (st.isFile()) zip.addFile(item.abs, uniqueName(base), { compress: false });
+  }
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent('文件柜导出-' + stamp + '.zip'));
+  zip.outputStream.pipe(res);
+  zip.end();
+  auditLog(req, 'file.download.folder', { filePath: items.map((x) => x.rel).join(' | ').slice(0, 1000), detail: '批量下载 ' + items.length + ' 项' });
 });
 
 app.delete('/api/files', (req, res) => {
