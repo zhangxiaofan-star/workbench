@@ -1854,7 +1854,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <audio v-else-if="preview.type==='audio'" :src="preview.url" controls autoplay @error="preview.error='浏览器无法播放该音频格式'"></audio>
         <div v-else-if="preview.type==='model'" class="preview-model">
           <div class="pm-stage" ref="pmStage"></div>
-          <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在解析模型…</b><small>{{ pmProgress ? '已完成 ' + pmProgress + '%' : 'STEP 首次打开需要几秒（WASM 初始化）' }}</small></div>
+          <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在解析模型…</b><small>{{ pmProgress ? '已完成 ' + pmProgress + '%' : 'STEP 解析中，大模型可能需要几十秒' }}</small></div>
           <div class="pm-toolbar">
             <button type="button" class="pm-btn" :class="{on: pmViewName==='iso'}" @click="pmSetView('iso')">等轴测</button>
             <button type="button" class="pm-btn" :class="{on: pmViewName==='front'}" @click="pmSetView('front')">前</button>
@@ -1869,8 +1869,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           </div>
           <div v-if="pmBodies.length" class="pm-side">
             <div class="pm-sidehead"><b>零件</b><span>{{ pmParts.length }} 个 · 显示 {{ pmShownCount }}</span><button type="button" class="pm-allbtn" @click="pmShowAll">显示全部</button></div>
+            <div class="pm-search"><input v-model="pmFilter" placeholder="筛选零件名称…" spellcheck="false"></div>
             <div class="pm-list">
-              <div v-for="(b, i) in pmBodies" :key="b.id || i" class="pm-node" :class="{asm: b.type==='assembly', on: b.id===pmSelectedId, hidden: b.hidden}" :style="{paddingLeft: (8 + (b.level || 0) * 11) + 'px'}" @click="pmSelectBody(b)">
+              <div v-for="(b, i) in pmFilteredBodies" :key="b.id || i" class="pm-node" :class="{asm: b.type==='assembly', on: b.id===pmSelectedId, hidden: b.hidden}" :style="{paddingLeft: (8 + (b.level || 0) * 11) + 'px'}" @click="pmSelectBody(b)">
                 <template v-if="b.type==='part' && (b.meshIndices || []).length">
                   <button type="button" class="pm-eye" :class="{off: b.hidden}" :title="b.hidden ? '显示' : '隐藏'" @click.stop="pmToggleHidden(b)">
                     <svg v-if="!b.hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
@@ -1945,7 +1946,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261210z64"></script>
+<script src="/app.js?v=20261210z69"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

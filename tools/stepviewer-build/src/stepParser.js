@@ -30,7 +30,7 @@ let initialized = false
 export async function initParser() {
   if (initialized) return occt
   occt = await occtimportjs({
-    locateFile: () => (typeof window !== 'undefined' && window.STEPVIEWER_WASM_URL) || '/vendor/stepviewer/occt-import-js.wasm'
+    locateFile: () => (typeof window !== 'undefined' && window.STEPVIEWER_WASM_URL) || (typeof globalThis !== 'undefined' && globalThis.STEPVIEWER_WASM_URL) || '/vendor/stepviewer/occt-import-js.wasm'
   })
   if (!occt || typeof occt.ReadStepFile !== 'function') {
     throw new Error('WASM 初始化失败：ReadStepFile 方法不可用')

@@ -108,3 +108,14 @@ html.light .pm-selbtn{border-color:rgba(13,34,51,.12);background:rgba(255,255,25
 html.light .pm-selbtn:hover{background:#f0faff;border-color:#bae6fd;color:#0369a1}
 html.light .pm-selbtn.on{background:#ccfbf1;border-color:#5eead4;color:#065f46}
 html.light .pm-selbtn.ghost{background:transparent;color:#4a687e}
+
+/* 零件筛选 */
+.pm-search{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.07);flex:0 0 auto}
+.pm-search input{width:100%;height:26px;border-radius:7px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);color:#dceef9;font:inherit;font-size:10.5px;padding:0 8px;outline:none}
+.pm-search input::placeholder{color:rgba(198,223,238,.45)}
+.pm-search input:focus{border-color:rgba(125,211,252,.5);background:rgba(56,189,248,.08)}
+html.light .pm-search{border-bottom-color:rgba(13,34,51,.07)}
+html.light .pm-search input{border-color:rgba(13,34,51,.12);background:#fff;color:#0d3047}
+html.light .pm-search input::placeholder{color:#5d7c92}
+html.light .pm-search input:focus{border-color:#7dd3fc;background:#f8feff}

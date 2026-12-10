@@ -234,6 +234,7 @@ const app = createApp({
       preview: null,
       previewSeq: 0,
       pmBodies: [],
+      pmFilter: '',
       pmSelectedId: null,
       pmProgress: 0,
       pmViewName: 'iso',
@@ -312,6 +313,11 @@ const app = createApp({
   computed: {
     pmParts() { return (this.pmBodies || []).filter((b) => b.type === 'part' && (b.meshIndices || []).length); },
     pmSelectedBody() { return this.pmBodies.find((b) => b.id === this.pmSelectedId) || null; },
+    pmFilteredBodies() {
+      const q = String(this.pmFilter || '').trim().toLowerCase();
+      const list = this.pmBodies || [];
+      return q ? list.filter((b) => String(b.label || '').toLowerCase().includes(q)) : list;
+    },
     pmShownCount() { return this.pmParts.filter((b) => !b.hidden).length; },
     currentProject() {
       return this.projects.find((p) => p.id === this.projectId) || null;
@@ -4604,7 +4610,7 @@ const app = createApp({
       if (!this.stepviewerPromise) {
         this.stepviewerPromise = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s4';
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s9';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
           document.head.appendChild(s);
