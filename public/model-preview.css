@@ -119,3 +119,30 @@ html.light .pm-search{border-bottom-color:rgba(13,34,51,.07)}
 html.light .pm-search input{border-color:rgba(13,34,51,.12);background:#fff;color:#0d3047}
 html.light .pm-search input::placeholder{color:#5d7c92}
 html.light .pm-search input:focus{border-color:#7dd3fc;background:#f8feff}
+
+/* 最近隐藏 / 半透明 */
+.pm-recent{flex:0 0 auto;max-height:146px;overflow:auto;padding:4px 6px 6px;border-bottom:1px solid rgba(255,255,255,.07);background:rgba(56,189,248,.035);scrollbar-width:thin}
+.pm-recent::-webkit-scrollbar{width:4px}
+.pm-recent::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:99px}
+.pm-recenthead{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 5px;font-size:9px;font-weight:700;letter-spacing:.05em;color:#8fb0c4}
+.pm-recenthead span:last-child{font-weight:600;color:#5d7c92}
+.pm-recentrow{display:flex;align-items:center;gap:5px;padding:3px 4px;border-radius:6px}
+.pm-recentrow:hover{background:rgba(255,255,255,.05)}
+.pm-recentkind{flex:0 0 auto;font-size:7.5px;font-weight:750;padding:1px 5px;border-radius:99px;line-height:1.5}
+.pm-recentkind.hidden{background:rgba(251,191,36,.15);color:#fbbf24}
+.pm-recentkind.ghost{background:rgba(94,234,212,.14);color:#5eead4}
+.pm-recentname{flex:1;min-width:0;font-size:9.5px;color:#c6dfee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.pm-recentname:hover{color:#fff;text-decoration:underline;text-underline-offset:2px}
+.pm-recentbtn{flex:0 0 auto;height:20px;padding:0 7px;border-radius:5px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);color:#9fc3d8;font:inherit;font-size:8.5px;font-weight:650;cursor:pointer}
+.pm-recentbtn:hover{color:#e8f6ff;border-color:rgba(125,211,252,.45);background:rgba(56,189,248,.14)}
+html.light .pm-recent{border-bottom-color:rgba(13,34,51,.07);background:rgba(224,242,254,.35)}
+html.light .pm-recenthead{color:#31536a}
+html.light .pm-recenthead span:last-child{color:#5d7c92}
+html.light .pm-recentrow:hover{background:rgba(13,34,51,.045)}
+html.light .pm-recentkind.hidden{background:#fef3c7;color:#854d0e}
+html.light .pm-recentkind.ghost{background:#ccfbf1;color:#0f766e}
+html.light .pm-recentname{color:#173a50}
+html.light .pm-recentname:hover{color:#0369a1}
+html.light .pm-recentbtn{border-color:rgba(13,34,51,.12);background:rgba(255,255,255,.7);color:#31536a}
+html.light .pm-recentbtn:hover{color:#0369a1;border-color:#bae6fd;background:#f0faff}

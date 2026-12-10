@@ -30,7 +30,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
 <link rel="stylesheet" href="/worklog.css?v=20261209w7">
-<link rel="stylesheet" href="/model-preview.css?v=20261210m1">
+<link rel="stylesheet" href="/model-preview.css?v=20261210m2">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -1870,6 +1870,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <div v-if="pmBodies.length" class="pm-side">
             <div class="pm-sidehead"><b>零件</b><span>{{ pmParts.length }} 个 · 显示 {{ pmShownCount }}</span><button type="button" class="pm-allbtn" @click="pmShowAll">显示全部</button></div>
             <div class="pm-search"><input v-model="pmFilter" placeholder="筛选零件名称…" spellcheck="false"></div>
+            <div v-if="pmRecent.length" class="pm-recent">
+              <div class="pm-recenthead"><span>最近隐藏 / 半透明</span><span>{{ pmRecent.length }}</span></div>
+              <div v-for="r in pmRecent" :key="r.id" class="pm-recentrow">
+                <span class="pm-recentkind" :class="r.kind">{{ r.kind === 'hidden' ? '隐藏' : '半透明' }}</span>
+                <span class="pm-recentname" :title="r.label" @click="pmSelectRecent(r)">{{ r.label }}</span>
+                <button type="button" class="pm-recentbtn" @click="pmRestoreRecent(r)">恢复</button>
+              </div>
+            </div>
             <div class="pm-list">
               <div v-for="(b, i) in pmFilteredBodies" :key="b.id || i" class="pm-node" :class="{asm: b.type==='assembly', on: b.id===pmSelectedId, hidden: b.hidden}" :style="{paddingLeft: (8 + (b.level || 0) * 11) + 'px'}" @click="pmSelectBody(b)">
                 <template v-if="b.type==='part' && (b.meshIndices || []).length">
@@ -1946,7 +1954,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261210z72"></script>
+<script src="/app.js?v=20261210z73"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

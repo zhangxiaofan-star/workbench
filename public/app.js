@@ -237,6 +237,7 @@ const app = createApp({
       pmFilter: '',
       pmElapsed: 0,
       pmTimer: null,
+      pmRecent: [],
       pmSelectedId: null,
       pmProgress: 0,
       pmViewName: 'iso',
@@ -4704,6 +4705,7 @@ const app = createApp({
         if (body.ghost) { body.ghost = false; if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, 1); }
       }
       this.pmClearSel();
+      this.pmRecent = [];
     },
     pmSetView(name) {
       this.pmViewName = name;
@@ -4714,10 +4716,35 @@ const app = createApp({
     pmToggleHidden(body) {
       body.hidden = !body.hidden;
       if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setVisible(i, !body.hidden);
+      this.pmSyncRecent(body);
     },
     pmToggleGhost(body) {
       body.ghost = !body.ghost;
       if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, body.ghost ? 0.32 : 1);
+      this.pmSyncRecent(body);
+    },
+    pmSyncRecent(body) {
+      if (!body) return;
+      const rest = (this.pmRecent || []).filter((r) => r.id !== body.id);
+      let kind = '';
+      if (body.hidden) kind = 'hidden';
+      else if (body.ghost) kind = 'ghost';
+      if (kind) rest.unshift({ id: body.id, label: body.label, kind });
+      this.pmRecent = rest.slice(0, 10);
+    },
+    pmRestoreRecent(r) {
+      const body = this.pmBodies.find((b) => b.id === r.id);
+      if (!body) { this.pmRecent = this.pmRecent.filter((x) => x.id !== r.id); return; }
+      if (body.hidden) this.pmToggleHidden(body);
+      else if (body.ghost) this.pmToggleGhost(body);
+      else this.pmSyncRecent(body);
+    },
+    pmSelectRecent(r) {
+      const body = this.pmBodies.find((b) => b.id === r.id);
+      if (!body) return;
+      const q = String(this.pmFilter || '').trim().toLowerCase();
+      if (q && !String(body.label || '').toLowerCase().includes(q)) this.pmFilter = '';
+      this.pmSelectBody(body);
     },
     closePreview() {
       this.previewSeq++;
@@ -4725,6 +4752,7 @@ const app = createApp({
       this.disposePmViewer();
       this.pmBodies = [];
       this.pmSelectedId = null;
+      this.pmRecent = [];
       if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
       this.preview = null;
     },
