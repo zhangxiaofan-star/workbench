@@ -138,6 +138,7 @@ const app = createApp({
       templateSaving: false,
       filePath: '',
       fileEntries: [],
+      moveDialog: { open: false, entry: null, from: '', path: '', dirs: [], loading: false, saving: false, error: '' },
       folderUpload: { active: false, total: 0, done: 0, failed: 0, name: '', current: '' },
       fileUpload: { active: false, name: '', total: 0, loaded: 0, speed: 0 },
       fileError: '',
@@ -676,6 +677,7 @@ const app = createApp({
         { value: 'file.preview', label: '预览文件' },
         { value: 'file.delete', label: '删除文件/目录' },
         { value: 'file.mkdir', label: '新建文件夹' },
+        { value: 'file.move', label: '移动文件/文件夹' },
         { value: 'ticket.upload', label: '上传资料包' },
         { value: 'ticket.image.upload', label: '上传工单图片' },
         { value: 'ticket.status', label: '流转状态' },
@@ -741,6 +743,30 @@ const app = createApp({
     },
     pathSegments() {
       return this.filePath.split('/').filter(Boolean);
+    },
+    movePathSegments() {
+      return (this.moveDialog.path || '').split('/').filter(Boolean);
+    },
+    moveSourceParent() {
+      const from = this.moveDialog.from || '';
+      const i = from.lastIndexOf('/');
+      return i < 0 ? '' : from.slice(0, i);
+    },
+    moveInsideSelf() {
+      const from = this.moveDialog.from || '';
+      return !!from && (this.moveDialog.path === from || this.moveDialog.path.startsWith(from + '/'));
+    },
+    moveSamePlace() {
+      return this.moveDialog.open && this.moveDialog.path === this.moveSourceParent;
+    },
+    moveValid() {
+      const d = this.moveDialog;
+      return !!d.open && !d.loading && !d.saving && !d.error && !this.moveInsideSelf && !this.moveSamePlace;
+    },
+    moveHint() {
+      if (this.moveInsideSelf) return '不能移动到文件夹自身或其子目录';
+      if (this.moveSamePlace) return '该文件夹已在当前位置';
+      return '';
     },
   },
   methods: {
@@ -4000,6 +4026,65 @@ const app = createApp({
       this.filePath = i < 0 ? '' : segs.slice(0, i + 1).join('/');
       this.loadFiles();
     },
+    openMoveDialog(e) {
+      if (!e || !e.is_dir) return;
+      if (!this.canUploadFiles) { this.toastMsg('没有上传权限', true); return; }
+      const from = this.filePath ? `${this.filePath}/${e.name}` : e.name;
+      this.moveDialog = { open: true, entry: e, from, path: '', dirs: [], loading: true, saving: false, error: '' };
+      this.loadMoveDirs();
+    },
+    async loadMoveDirs() {
+      const d = this.moveDialog;
+      if (!d.open) return;
+      d.loading = true;
+      d.error = '';
+      try {
+        const body = await this.api('/api/files?' + new URLSearchParams({ path: d.path }));
+        if (!this.moveDialog.open) return;
+        const parent = this.moveSourceParent;
+        this.moveDialog.dirs = (body.entries || []).filter((x) => x.is_dir
+          && !(this.moveDialog.path === parent && x.name === this.moveDialog.entry.name));
+      } catch (e) {
+        if (!this.moveDialog.open) return;
+        this.moveDialog.dirs = [];
+        this.moveDialog.error = e.message;
+      } finally {
+        if (this.moveDialog.open) this.moveDialog.loading = false;
+      }
+    },
+    moveEnter(name) {
+      const d = this.moveDialog;
+      if (!d.open || d.loading) return;
+      d.path = d.path ? `${d.path}/${name}` : name;
+      this.loadMoveDirs();
+    },
+    moveGo(i) {
+      const segs = this.movePathSegments;
+      this.moveDialog.path = i < 0 ? '' : segs.slice(0, i + 1).join('/');
+      this.loadMoveDirs();
+    },
+    closeMoveDialog() {
+      this.moveDialog.open = false;
+    },
+    async confirmMove() {
+      const d = this.moveDialog;
+      if (!this.moveValid) return;
+      d.saving = true;
+      try {
+        await this.api('/api/files/move', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: d.from, to_dir: d.path }),
+        });
+        d.open = false;
+        await this.loadFiles();
+        this.toastMsg('已移动「' + d.entry.name + '」');
+        this.refreshAudit();
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      } finally {
+        d.saving = false;
+      }
+    },
     async askUploadNote(label, defaultText) {
       const value = await this.promptDialog('上传说明', '给' + label + '填写上传说明，默认使用名称，可直接修改。', defaultText);
       if (value === null) return null;
@@ -4461,6 +4546,7 @@ const app = createApp({
         'file.preview': '预览文件',
         'file.delete': '删除',
         'file.mkdir': '新建文件夹',
+        'file.move': '移动文件/文件夹',
         'permission.add': '添加权限',
         'permission.update': '修改权限',
         'permission.remove': '移除权限',
@@ -4811,6 +4897,7 @@ const app = createApp({
       if (this.preview) { this.closePreview(); return; }
       if (this.onWorklogEscape && this.onWorklogEscape()) return;
       if (this.permDialog.open) { this.closePermDialog(); return; }
+      if (this.moveDialog.open) { this.closeMoveDialog(); return; }
       if (this.assignOpen) { this.assignOpen = false; return; }
       if (this.notifOpen) { this.notifOpen = false; return; }
       if (this.ticketDrawer) { this.closeTicketDrawer(); return; }

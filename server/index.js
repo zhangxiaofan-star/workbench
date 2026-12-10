@@ -4067,6 +4067,55 @@ app.post('/api/files/mkdir', (req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/files/move', (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access || !fp.upload) return deny(res, '没有上传权限');
+  const root = cabinetRoot();
+  const fromRel = safeRel(String(req.body?.from || ''));
+  const toDirRaw = String(req.body?.to_dir || '').replace(/\\/g, '/');
+  const toDirRel = toDirRaw ? safeRel(toDirRaw) : '';
+  if (!fromRel || toDirRel === null) return res.status(400).json({ error: '路径非法' });
+  const src = safeJoin(root, fromRel);
+  const destDir = toDirRel ? safeJoin(root, toDirRel) : root;
+  if (!src || !destDir) return res.status(400).json({ error: '路径非法' });
+  let srcStat = null;
+  try { srcStat = fs.statSync(src); } catch {}
+  if (!srcStat) return res.status(404).json({ error: '文件或文件夹不存在' });
+  let destStat = null;
+  try { destStat = fs.statSync(destDir); } catch {}
+  if (!destStat || !destStat.isDirectory()) return res.status(400).json({ error: '目标文件夹不存在' });
+  const isDir = srcStat.isDirectory();
+  if (isDir && (toDirRel === fromRel || toDirRel.startsWith(fromRel + '/'))) {
+    return res.status(400).json({ error: '不能移动到文件夹自身或其子目录' });
+  }
+  const parentRel = path.posix.dirname(fromRel) === '.' ? '' : path.posix.dirname(fromRel);
+  if (parentRel === toDirRel) return res.status(400).json({ error: '目标位置与当前位置相同' });
+  const base = path.posix.basename(fromRel);
+  const destRel = toDirRel ? toDirRel + '/' + base : base;
+  const dest = path.join(destDir, base);
+  if (fs.existsSync(dest)) return res.status(409).json({ error: '目标位置已存在同名文件或文件夹' });
+  try {
+    try {
+      fs.renameSync(src, dest);
+    } catch (e) {
+      if (e.code !== 'EXDEV') throw e;
+      fs.cpSync(src, dest, { recursive: true });
+      fs.rmSync(src, { recursive: true, force: true });
+    }
+  } catch (e) {
+    console.error('[files move]', e);
+    return res.status(500).json({ error: '移动失败：' + e.message });
+  }
+  // 说明记录跟随移动（目录内所有子路径一起换前缀）
+  try {
+    const rows = db.prepare('SELECT path FROM file_descriptions WHERE path = ? OR path LIKE ?').all(fromRel, fromRel + '/%');
+    const upd = db.prepare('UPDATE file_descriptions SET path = ? WHERE path = ?');
+    for (const row of rows) upd.run(destRel + row.path.slice(fromRel.length), row.path);
+  } catch (e) { console.error('[files move] descriptions', e.message); }
+  auditLog(req, 'file.move', { filePath: fromRel, size: isDir ? null : srcStat.size, detail: '→ ' + destRel });
+  res.json({ ok: true, path: destRel });
+});
+
 app.delete('/api/files', (req, res) => {
   const fp = filePermsFor(req);
   if (!fp.access || !fp.delete) return deny(res, '没有删除权限');

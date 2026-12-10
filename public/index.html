@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261202y69">
+<link rel="stylesheet" href="/custom.css?v=20261210y70">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -1196,6 +1196,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                         <template v-if="e.is_dir">
                           <button class="linkbtn" @click="enterFolder(e.name)">打开</button>
                           <a v-if="canDownloadFiles" class="linkbtn" style="margin-left:10px" :href="folderDownloadUrl(e.name)" :download="e.name + '.zip'">下载</a>
+                          <button v-if="canUploadFiles" class="linkbtn" style="margin-left:10px" @click="openMoveDialog(e)">移动</button>
                         </template>
                         <template v-else>
                           <button v-if="previewKind(e.name)" class="linkbtn" @click="openPreview(e)">预览</button>
@@ -1749,6 +1750,32 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       </div>
     </div>
   </div>
+  <div v-if="moveDialog.open" class="overlay on" @click.self="closeMoveDialog">
+    <div class="modal" style="width:520px">
+      <div class="mhead"><div class="mtitle">移动「{{ moveDialog.entry.name }}」</div></div>
+      <div class="mbody">
+        <div class="dialog-msg" style="margin-bottom:8px">选择目标文件夹，移动后名称保持不变。</div>
+        <div class="move-crumb breadcrumb">
+          <button type="button" @click="moveGo(-1)">文件柜</button>
+          <template v-for="(seg,i) in movePathSegments" :key="i"><span>/</span><button type="button" @click="moveGo(i)">{{ seg }}</button></template>
+        </div>
+        <div class="move-list">
+          <button v-for="d in moveDialog.dirs" :key="d.name" type="button" class="move-dir" @click="moveEnter(d.name)">
+            <span class="ftype dir">DIR</span><span class="move-name">{{ d.name }}</span><span class="move-arrow">›</span>
+          </button>
+          <div v-if="moveDialog.loading" class="move-empty">读取目录中…</div>
+          <div v-else-if="moveDialog.error" class="move-empty err">{{ moveDialog.error }}</div>
+          <div v-else-if="!moveDialog.dirs.length" class="move-empty">当前目录没有子文件夹</div>
+        </div>
+        <div class="move-hint" :class="{ bad: !!moveHint }">{{ moveHint || ('将移动到：/' + moveDialog.path) }}</div>
+      </div>
+      <div class="mfoot">
+        <button class="btn ghost" @click="closeMoveDialog">取消</button>
+        <div class="grow"></div>
+        <button class="btn primary" :disabled="!moveValid" @click="confirmMove">{{ moveDialog.saving ? '移动中…' : '移动到此处' }}</button>
+      </div>
+    </div>
+  </div>
   <div v-if="ticketDrawer" class="drawer-mask" @click.self="closeTicketDrawer">
     <aside class="ticket-drawer glass" @click.stop>
       <div class="drawer-head">
@@ -1954,7 +1981,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261210z77"></script>
+<script src="/app.js?v=20261210z78"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

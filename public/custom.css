@@ -1694,3 +1694,23 @@ html.light .c3-flowitem:not(:last-child)::after{background:rgba(13,34,51,.1)}
 .c3-right .commentpanel .comment-list{flex:1 1 auto;overflow-y:auto;min-height:0}
 .c3-right .commentpanel .comment-inputwrap{flex:0 0 auto;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
 html.light .c3-right .commentpanel .comment-inputwrap{border-top-color:rgba(13,34,51,.1)}
+
+/* 文件柜：移动文件夹对话框 */
+.move-crumb{margin:2px 0 8px}
+.move-list{max-height:286px;overflow-y:auto;border:1px solid var(--line2);border-radius:14px;background:rgba(255,255,255,.03);margin-bottom:10px}
+.move-dir{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;background:none;border:0;border-bottom:1px solid var(--line2);color:var(--ink);cursor:pointer;text-align:left;font-size:12px;transition:background-color .16s ease}
+.move-dir:last-of-type{border-bottom:0}
+.move-dir:hover{background:rgba(125,211,252,.09)}
+.move-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.move-arrow{color:var(--ink3);font-size:14px;line-height:1}
+.move-empty{padding:22px 12px;text-align:center;font-size:11px;color:var(--ink3)}
+.move-empty.err{color:#f87171}
+.move-hint{font-size:10.5px;color:var(--ink3);min-height:16px}
+.move-hint.bad{color:#fbbf24}
+html.light .move-list{background:#fff;border-color:rgba(13,34,51,.1)}
+html.light .move-dir{color:#0b2c40;border-bottom-color:rgba(13,34,51,.08)}
+html.light .move-dir:hover{background:rgba(2,132,199,.07)}
+html.light .move-empty{color:#5f7b91}
+html.light .move-empty.err{color:#b91c1c}
+html.light .move-hint{color:#173a50}
+html.light .move-hint.bad{color:#854d0e}
