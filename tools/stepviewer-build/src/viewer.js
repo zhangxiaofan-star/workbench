@@ -101,7 +101,6 @@ function createViewer(container) {
     async load(arrayBuffer, opts = {}) {
       const result = await parseAsync(arrayBuffer, opts);
       if (disposed) { const ce = new Error('已取消解析'); ce.cancelled = true; throw ce; }
-      const bigModel = ((result.meshes || []).length > 80);
       const origRaf = window.requestAnimationFrame;
       // 后台/最小化窗口里 rAF 与定时器都会被节流，分帧构建可能卡在 0；
       // 双保险：rAF 超过 600ms 没响应就切换到微任务泵（微任务不被节流）。
@@ -123,7 +122,7 @@ function createViewer(container) {
         const built = await buildThreeScene(
           result,
           { scene: rig.scene, camera: rig.camera, controls: rig.controls },
-          { showEdges: !bigModel, asyncEdges: !bigModel, batchSize: bigModel ? 4 : 2, onProgress: opts.onProgress },
+          { showEdges: true, asyncEdges: true, batchSize: 2, onProgress: opts.onProgress },
         );
         if (disposed) { const ce = new Error('已取消解析'); ce.cancelled = true; throw ce; }
         rig.setMeshBrepMap(built.meshBrepMap);
