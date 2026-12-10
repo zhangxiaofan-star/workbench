@@ -4362,6 +4362,19 @@ app.post('/api/files/step-mesh', (req, res, next) => {
   });
 });
 
+app.get('/api/files/step-mesh/cache', (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access) return deny(res, '没有文件柜访问权限');
+  const root = cabinetRoot();
+  const rel = safeRel(String(req.query.path || ''));
+  if (!rel || !/\.(stp|step)$/i.test(rel)) return res.status(400).json({ error: '路径非法' });
+  const target = safeJoin(root, rel);
+  if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) return res.status(404).json({ error: '文件不存在' });
+  const meta = readStepMeshMeta(stepMeshKey(target));
+  if (!meta) return res.json({ available: false });
+  res.json({ available: true, key: meta.key, meshes: meta.meshes, stats: meta.stats, bytes: meta.bytes });
+});
+
 app.get('/api/files/step-mesh/:key.bin', (req, res) => {
   const fp = filePermsFor(req);
   if (!fp.access) return deny(res, '没有文件柜访问权限');
