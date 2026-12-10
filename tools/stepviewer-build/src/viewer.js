@@ -3,6 +3,14 @@
 import { initParser, parseStepBuffer, buildThreeScene } from './stepParser.js';
 import { useThreeScene } from './useThreeScene.js';
 
+const STEPVIEWER_BASE = (() => {
+  try {
+    const s = document.currentScript;
+    if (s && s.src) return s.src.replace(/[^/]*$/, '');
+  } catch (e) {}
+  return '/vendor/stepviewer/';
+})();
+
 const VIEWS = {
   iso: [1, 1, 1], top: [0, 0, 1], bottom: [0, 0, -1],
   front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0],
@@ -25,6 +33,58 @@ function createViewer(container) {
   const repaint = () => { try { const r = rig.renderer; if (r && rig.scene && rig.camera) r.render(rig.scene, rig.camera); } catch (e) {} };
   container.addEventListener('pointerup', repaint);
   container.addEventListener('wheel', repaint, { passive: true });
+  // ---- 后台解析 Worker（主线程不卡）----
+  let parseWorker = null;
+  let parseSeq = 0;
+  let parsePending = null;
+  function ensureParseWorker() {
+    if (parseWorker) return parseWorker;
+    if (typeof Worker === 'undefined') throw new Error('当前浏览器不支持 Web Worker');
+    parseWorker = new Worker(STEPVIEWER_BASE + 'step-worker.js');
+    parseWorker.onmessage = (ev) => {
+      const d = ev.data || {};
+      if (!parsePending || d.id !== parsePending.id) return;
+      const p = parsePending;
+      parsePending = null;
+      if (d.ok) p.resolve(d.result);
+      else p.reject(new Error(d.error || '模型解析失败'));
+    };
+    parseWorker.onerror = (ev) => {
+      const p = parsePending;
+      parsePending = null;
+      try { parseWorker.terminate(); } catch (e) {}
+      parseWorker = null;
+      if (p) p.reject(new Error((ev && ev.message) || 'Worker 解析失败'));
+    };
+    return parseWorker;
+  }
+  function parseInWorker(buffer) {
+    const w = ensureParseWorker();
+    const id = ++parseSeq;
+    return new Promise((resolve, reject) => {
+      parsePending = { id, resolve, reject };
+      // 不 transfer 输入 buffer：worker 失败时还能回退主线程解析
+      w.postMessage({ id, buffer, wasmUrl: STEPVIEWER_BASE + 'occt-import-js.wasm' });
+    });
+  }
+  async function parseAsync(buffer, opts) {
+    if (opts && opts.mainThread) {
+      await initParser();
+      return parseStepBuffer(buffer);
+    }
+    const t0 = Date.now();
+    try {
+      const r = await parseInWorker(buffer);
+      try { window.__stepParseMode = 'worker'; window.__stepParseMs = Date.now() - t0; } catch (e2) {}
+      return r;
+    } catch (e) {
+      if (e && e.cancelled) throw e;
+      console.warn('[stepviewer] worker parse failed, fallback to main thread:', (e && e.message) || e);
+      try { window.__stepParseMode = 'main'; window.__stepParseErr = String((e && e.message) || e); } catch (e2) {}
+      await initParser();
+      return parseStepBuffer(buffer);
+    }
+  }
   function pickAt(event) {
     try {
       const ndc = rig.screenToNdc(event);
@@ -39,7 +99,9 @@ function createViewer(container) {
   }
   return {
     async load(arrayBuffer, opts = {}) {
-      const result = parseStepBuffer(arrayBuffer);
+      const result = await parseAsync(arrayBuffer, opts);
+      if (disposed) { const ce = new Error('已取消解析'); ce.cancelled = true; throw ce; }
+      const bigModel = ((result.meshes || []).length > 80);
       const origRaf = window.requestAnimationFrame;
       // 后台/最小化窗口里 rAF 与定时器都会被节流，分帧构建可能卡在 0；
       // 双保险：rAF 超过 600ms 没响应就切换到微任务泵（微任务不被节流）。
@@ -61,8 +123,9 @@ function createViewer(container) {
         const built = await buildThreeScene(
           result,
           { scene: rig.scene, camera: rig.camera, controls: rig.controls },
-          { showEdges: true, asyncEdges: true, batchSize: 2, onProgress: opts.onProgress },
+          { showEdges: !bigModel, asyncEdges: !bigModel, batchSize: bigModel ? 4 : 2, onProgress: opts.onProgress },
         );
+        if (disposed) { const ce = new Error('已取消解析'); ce.cancelled = true; throw ce; }
         rig.setMeshBrepMap(built.meshBrepMap);
         rig.setCurrentModel(built.currentModel);
         // 按实体（occt mesh）拆体：装配树常把大量实体塞进一个节点
@@ -143,6 +206,8 @@ function createViewer(container) {
       container.removeEventListener('pointerup', repaint);
       container.removeEventListener('wheel', repaint);
       if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+      try { if (parsePending) { const ce = new Error('已取消解析'); ce.cancelled = true; parsePending.reject(ce); parsePending = null; } } catch (e) {}
+      try { if (parseWorker) { parseWorker.terminate(); parseWorker = null; } } catch (e) {}
       try { rig.dispose(); } catch (e) { console.warn('[stepviewer] dispose', e); }
       try {
         const r = rig.renderer;

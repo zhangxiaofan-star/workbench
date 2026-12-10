@@ -7,6 +7,7 @@
 
 - `public/vendor/stepviewer/stepviewer.js`（window.StepViewer）
 - `public/vendor/stepviewer/occt-import-js.wasm`（约 7.3MB，application/wasm）
+- `public/vendor/stepviewer/step-worker.js` + `occt-import-js.js`（后台解析 Worker：主线程不阻塞，可中途取消；大模型自动跳过特征边）
 
 ## 构建
 

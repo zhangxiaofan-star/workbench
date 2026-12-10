@@ -235,6 +235,8 @@ const app = createApp({
       previewSeq: 0,
       pmBodies: [],
       pmFilter: '',
+      pmElapsed: 0,
+      pmTimer: null,
       pmSelectedId: null,
       pmProgress: 0,
       pmViewName: 'iso',
@@ -4606,11 +4608,11 @@ const app = createApp({
       }
     },
     async ensureStepViewer() {
-      if (window.StepViewer) { await window.StepViewer.initParser(); return; }
+      if (window.StepViewer) return;
       if (!this.stepviewerPromise) {
         this.stepviewerPromise = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s9';
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s12';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
           document.head.appendChild(s);
@@ -4618,7 +4620,6 @@ const app = createApp({
       }
       await this.stepviewerPromise;
       if (!window.StepViewer) throw new Error('3D 查看器初始化失败');
-      await window.StepViewer.initParser();
     },
     async mountModelPreview(seq, file) {
       try {
@@ -4626,6 +4627,11 @@ const app = createApp({
         if (!this.preview || this.preview._seq !== seq) return;
         const host = this.$refs.pmStage;
         if (!host) throw new Error('预览容器未就绪');
+        this.pmElapsed = 0;
+        if (this.pmTimer) clearInterval(this.pmTimer);
+        this.pmTimer = setInterval(() => {
+          if (this.preview && this.preview.loading) this.pmElapsed += 1;
+        }, 1000);
         host.innerHTML = '';
         const viewer = window.StepViewer.createViewer(host);
         this.pmViewer = Vue.markRaw(viewer);
@@ -4656,12 +4662,14 @@ const app = createApp({
         });
         this.preview.loading = false;
         this.pmProgress = 100;
+        if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
       } catch (err) {
         if (this.preview && this.preview._seq === seq) {
           this.preview.loading = false;
           this.preview.error = err && err.message ? err.message : '模型加载失败';
         }
         this.disposePmViewer();
+        if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
       }
     },
     disposePmViewer() {
@@ -4717,6 +4725,7 @@ const app = createApp({
       this.disposePmViewer();
       this.pmBodies = [];
       this.pmSelectedId = null;
+      if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
       this.preview = null;
     },
     onGlobalKey(e) {

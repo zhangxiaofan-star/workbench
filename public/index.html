@@ -1854,7 +1854,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <audio v-else-if="preview.type==='audio'" :src="preview.url" controls autoplay @error="preview.error='浏览器无法播放该音频格式'"></audio>
         <div v-else-if="preview.type==='model'" class="preview-model">
           <div class="pm-stage" ref="pmStage"></div>
-          <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在解析模型…</b><small>{{ pmProgress ? '已完成 ' + pmProgress + '%' : 'STEP 解析中，大模型可能需要几十秒' }}</small></div>
+          <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在解析模型…</b><small>{{ pmProgress ? '渲染 ' + pmProgress + '%' : '解析中 · 已用时 ' + (pmElapsed || 0) + ' 秒' }}</small></div>
           <div class="pm-toolbar">
             <button type="button" class="pm-btn" :class="{on: pmViewName==='iso'}" @click="pmSetView('iso')">等轴测</button>
             <button type="button" class="pm-btn" :class="{on: pmViewName==='front'}" @click="pmSetView('front')">前</button>
@@ -1946,7 +1946,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261210z69"></script>
+<script src="/app.js?v=20261210z72"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>
