@@ -4613,7 +4613,7 @@ const app = createApp({
       if (!this.stepviewerPromise) {
         this.stepviewerPromise = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s13';
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s14';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
           document.head.appendChild(s);

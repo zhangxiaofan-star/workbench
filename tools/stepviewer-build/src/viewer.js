@@ -151,6 +151,19 @@ function createViewer(container) {
           bodies.push({ id: 'mesh-' + ud.meshIndex, label, type: 'part', level: 0, meshIndices: [ud.meshIndex] });
         });
         bodies.sort((a, b) => a.meshIndices[0] - b.meshIndices[0]);
+        // 几何为空检测：occt 对某些损坏/无效 B-rep 会返回 mesh 但 0 三角形，
+        // 直接进场景就是一片空白。这里显式报错，避免用户以为是加载问题。
+        let triCount = 0;
+        built.currentModel.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          const g = o.geometry;
+          triCount += g.index ? (g.index.count / 3) : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+        });
+        if (triCount <= 0) {
+          const err = new Error('已读取 ' + bodies.length + ' 个体，但没有生成任何三角面：该 STEP 的几何可能无效或转换损坏，建议在 CAD 中重新导出（AP203/AP214，mm）后再试');
+          err.code = 'EMPTY_MESH';
+          throw err;
+        }
         rig.fitView();
         try { rig.zoomBy(1.15); } catch (e) {}
         try { rig.renderer.render(rig.scene, rig.camera); } catch (e) {}
