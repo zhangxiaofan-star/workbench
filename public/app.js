@@ -233,6 +233,11 @@ const app = createApp({
       lightboxUrl: '',
       preview: null,
       previewSeq: 0,
+      pmBodies: [],
+      pmProgress: 0,
+      pmViewName: 'iso',
+      pmViewer: null,
+      stepviewerPromise: null,
       toastTimer: null,
       profile: null,
       profileTab: 'todo',
@@ -304,6 +309,8 @@ const app = createApp({
     };
   },
   computed: {
+    pmParts() { return (this.pmBodies || []).filter((b) => b.type === 'part' && (b.meshIndices || []).length); },
+    pmShownCount() { return this.pmParts.filter((b) => !b.hidden).length; },
     currentProject() {
       return this.projects.find((p) => p.id === this.projectId) || null;
     },
@@ -4514,6 +4521,7 @@ const app = createApp({
       return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
     },
     fileExt(name) {
+      if (/\.(step|stp)$/i.test(name)) return 'model';
       if (/\.(zip|rar|7z)$/i.test(name)) return 'zip';
       if (/\.pdf$/i.test(name)) return 'pdf';
       if (/\.(docx?|docm|dotx?|odt|ott|rtf|wps)$/i.test(name)) return 'doc';
@@ -4529,6 +4537,7 @@ const app = createApp({
       if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'avif', 'ico'].includes(ext)) return 'image';
       if (['mp4', 'webm', 'ogv', 'mov', 'm4v'].includes(ext)) return 'video';
       if (['mp3', 'wav', 'm4a', 'aac', 'flac', 'oga', 'ogg'].includes(ext)) return 'audio';
+      if (['step', 'stp'].includes(ext)) return 'model';
       if (ext === 'pdf') return 'pdf';
       if (['doc', 'docx', 'docm', 'dot', 'dotx', 'odt', 'ott', 'rtf', 'wps'].includes(ext)) return 'word';
       if (['xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'ots', 'csv', 'tsv', 'et'].includes(ext)) return 'excel';
@@ -4541,7 +4550,7 @@ const app = createApp({
       return (office ? '/api/files/office-preview?' : '/api/files/preview?') + new URLSearchParams({ path: rel });
     },
     previewTypeLabel(type) {
-      return { image: '图片', video: '视频', audio: '音频', pdf: 'PDF', word: 'Word', excel: 'Excel', slides: '演示文稿', drawing: '图纸' }[type] || type;
+      return { image: '图片', video: '视频', audio: '音频', pdf: 'PDF', word: 'Word', excel: 'Excel', slides: '演示文稿', drawing: '图纸', model: '3D 模型' }[type] || type;
     },
     isOfficePreview(type) {
       return ['word', 'excel', 'slides', 'drawing'].includes(type);
@@ -4551,6 +4560,15 @@ const app = createApp({
       if (!type) return;
       const seq = ++this.previewSeq;
       if (this.preview?.objectUrl) URL.revokeObjectURL(this.preview.objectUrl);
+      this.disposePmViewer();
+      if (type === 'model') {
+        this.pmBodies = [];
+        this.pmProgress = 0;
+        this.pmViewName = 'iso';
+        this.preview = { name: e.name, type, url: '', size: e.size, error: '', loading: true, objectUrl: '', _seq: seq };
+        this.$nextTick(() => this.mountModelPreview(seq, e));
+        return;
+      }
       if (!this.isOfficePreview(type)) {
         this.preview = { name: e.name, type, url: this.previewUrl(e.name), size: e.size, error: '', loading: false, _seq: seq };
         return;
@@ -4579,9 +4597,83 @@ const app = createApp({
         clearTimeout(timer);
       }
     },
+    async ensureStepViewer() {
+      if (window.StepViewer) { await window.StepViewer.initParser(); return; }
+      if (!this.stepviewerPromise) {
+        this.stepviewerPromise = new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s3';
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
+          document.head.appendChild(s);
+        }).catch((err) => { this.stepviewerPromise = null; throw err; });
+      }
+      await this.stepviewerPromise;
+      if (!window.StepViewer) throw new Error('3D 查看器初始化失败');
+      await window.StepViewer.initParser();
+    },
+    async mountModelPreview(seq, file) {
+      try {
+        await this.ensureStepViewer();
+        if (!this.preview || this.preview._seq !== seq) return;
+        const host = this.$refs.pmStage;
+        if (!host) throw new Error('预览容器未就绪');
+        host.innerHTML = '';
+        const viewer = window.StepViewer.createViewer(host);
+        this.pmViewer = Vue.markRaw(viewer);
+        const rel = this.filePath ? this.filePath + '/' + file.name : file.name;
+        const params = new URLSearchParams({ path: rel });
+        if (file.mtime) params.set('v', file.mtime);
+        const res = await fetch('/api/files/preview?' + params.toString(), { credentials: 'same-origin' });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || ('读取模型失败（HTTP ' + res.status + '）'));
+        }
+        const buf = await res.arrayBuffer();
+        if (!this.preview || this.preview._seq !== seq) return;
+        const out = await viewer.load(buf, {
+          onProgress: (p) => {
+            if (this.preview && this.preview._seq === seq && p && typeof p.percent === 'number') this.pmProgress = p.percent;
+          },
+        });
+        if (!this.preview || this.preview._seq !== seq) return;
+        this.pmBodies = (out.bodies || []).map((b) => ({ ...b, hidden: false, ghost: false }));
+        this.preview.loading = false;
+        this.pmProgress = 100;
+      } catch (err) {
+        if (this.preview && this.preview._seq === seq) {
+          this.preview.loading = false;
+          this.preview.error = err && err.message ? err.message : '模型加载失败';
+        }
+        this.disposePmViewer();
+      }
+    },
+    disposePmViewer() {
+      const v = this.pmViewer;
+      this.pmViewer = null;
+      if (v) { try { v.dispose(); } catch (e) { console.warn('[stepviewer]', e); } }
+      const host = this.$refs && this.$refs.pmStage;
+      if (host) host.innerHTML = '';
+    },
+    pmSetView(name) {
+      this.pmViewName = name;
+      if (this.pmViewer) this.pmViewer.setStandardView(name);
+    },
+    pmFit() { if (this.pmViewer) this.pmViewer.fitView(); },
+    pmReset() { this.pmViewName = 'iso'; if (this.pmViewer) this.pmViewer.resetView(); },
+    pmToggleHidden(body) {
+      body.hidden = !body.hidden;
+      if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setVisible(i, !body.hidden);
+    },
+    pmToggleGhost(body) {
+      body.ghost = !body.ghost;
+      if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, body.ghost ? 0.32 : 1);
+    },
     closePreview() {
       this.previewSeq++;
       if (this.preview?.objectUrl) URL.revokeObjectURL(this.preview.objectUrl);
+      this.disposePmViewer();
+      this.pmBodies = [];
       this.preview = null;
     },
     onGlobalKey(e) {

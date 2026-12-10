@@ -4091,6 +4091,7 @@ const PREVIEW_MIME = {
   mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', ogg: 'audio/ogg', mov: 'video/quicktime', m4v: 'video/x-m4v',
   mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', oga: 'audio/ogg',
   pdf: 'application/pdf',
+  step: 'application/octet-stream', stp: 'application/octet-stream',
 };
 function previewMime(name) {
   const ext = path.extname(String(name || '')).slice(1).toLowerCase();

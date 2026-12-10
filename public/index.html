@@ -30,6 +30,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
 <link rel="stylesheet" href="/worklog.css?v=20261209w7">
+<link rel="stylesheet" href="/model-preview.css?v=20261210m1">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -625,41 +626,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   </div>
                 </section>
               </div>
-
-              <aside class="sched-side">
-                <div class="sched-sidehead"><b>{{ worklogSideTitle }}</b><span>{{ worklogRange.sub }}</span></div>
-                <div class="sched-ministats">
-                  <div class="sched-ministat"><b>{{ worklogRangeStats.expected }}</b><small>应填人次</small></div>
-                  <div class="sched-ministat two"><b>{{ worklogRangeStats.filled }}</b><small>已填</small></div>
-                  <div class="sched-ministat three"><b>{{ worklogRangeStats.logs }}</b><small>条日志</small></div>
-                </div>
-                <div class="sched-sideblock wl-peopleblock">
-                  <h4>人员填写</h4>
-                  <button type="button" class="sched-prow" v-for="p in worklogSidePeople" :key="p.username" @click="worklogFilterToPerson(p.username)">
-                    <span class="sched-av">{{ worklogInitial(p.username) }}</span>
-                    <b>{{ dn(p.username) }}</b>
-                    <span class="sched-pbar"><i :style="{width:p.pct+'%'}"></i></span>
-                    <small>{{ p.filled }}/{{ p.expected }}</small>
-                  </button>
-                  <div v-if="!worklogSidePeople.length" class="sched-sideempty">还没有项目成员</div>
-                </div>
-                <div class="sched-sideblock">
-                  <h4>今日未填</h4>
-                  <div v-if="worklogSideMissingToday.length" class="wl-chips">
-                    <button v-for="u in worklogSideMissingToday" :key="u" type="button" class="wl-chip" :disabled="!worklogCanWriteOthers" :title="worklogCanWriteOthers ? '代填 ' + dn(u) + ' 今天的日志' : ''" @click="worklogOpenEditor(u, worklogToday)"><span class="sched-av">{{ worklogInitial(u) }}</span>{{ dn(u) }}</button>
-                  </div>
-                  <div v-else class="sched-sideempty">{{ worklogTodayStats.expected ? '今天的人都填完了' : '今天不计入应填' }}</div>
-                </div>
-                <div class="sched-sideblock">
-                  <h4>最近更新</h4>
-                  <div v-for="log in worklogSideRecent" :key="log.id" class="wl-recent" @click="worklogOpenEditor(log.username, log.date)">
-                    <span class="sched-av">{{ worklogInitial(log.username) }}</span>
-                    <div><b>{{ dn(log.username) }} · {{ worklogShortDate(log.date) }}</b><small>{{ worklogFirstLine(log) }}</small><small>{{ worklogTime(log.updated_at) }}</small></div>
-                  </div>
-                  <div v-if="!worklogSideRecent.length" class="sched-sideempty">当前范围还没有日志</div>
-                </div>
-                <div class="sched-sidefoot">日志变动会实时同步；点成员可只看这个人的日志。周末可填写，不计入应填。</div>
-              </aside>
 
               <!-- 抽屉：当日日志 / 写日志 -->
               <aside v-if="worklogDrawerOpen && view==='worklog'" class="worklog-drawer glass" @paste="worklogPasteImages">
@@ -1883,10 +1849,43 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       </div>
       <div class="preview-body">
         <div v-if="preview.error" class="preview-error">{{ preview.error }}</div>
-        <div v-else-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在转换预览…</b><small>Word / Excel / PPT 首次打开需要几秒钟</small></div>
         <img v-else-if="preview.type==='image'" :src="preview.url" :alt="preview.name" @error="preview.error='图片加载失败'">
         <video v-else-if="preview.type==='video'" :src="preview.url" controls autoplay playsinline @error="preview.error='浏览器无法播放该视频格式，请下载后查看'"></video>
         <audio v-else-if="preview.type==='audio'" :src="preview.url" controls autoplay @error="preview.error='浏览器无法播放该音频格式'"></audio>
+        <div v-else-if="preview.type==='model'" class="preview-model">
+          <div class="pm-stage" ref="pmStage"></div>
+          <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在解析模型…</b><small>{{ pmProgress ? '已完成 ' + pmProgress + '%' : 'STEP 首次打开需要几秒（WASM 初始化）' }}</small></div>
+          <div class="pm-toolbar">
+            <button type="button" class="pm-btn" :class="{on: pmViewName==='iso'}" @click="pmSetView('iso')">等轴测</button>
+            <button type="button" class="pm-btn" :class="{on: pmViewName==='front'}" @click="pmSetView('front')">前</button>
+            <button type="button" class="pm-btn" :class="{on: pmViewName==='back'}" @click="pmSetView('back')">后</button>
+            <button type="button" class="pm-btn" :class="{on: pmViewName==='left'}" @click="pmSetView('left')">左</button>
+            <button type="button" class="pm-btn" :class="{on: pmViewName==='right'}" @click="pmSetView('right')">右</button>
+            <button type="button" class="pm-btn" :class="{on: pmViewName==='top'}" @click="pmSetView('top')">上</button>
+            <button type="button" class="pm-btn" :class="{on: pmViewName==='bottom'}" @click="pmSetView('bottom')">下</button>
+            <span class="pm-sep"></span>
+            <button type="button" class="pm-btn" @click="pmFit">适应</button>
+            <button type="button" class="pm-btn" @click="pmReset">复位</button>
+          </div>
+          <div v-if="pmBodies.length" class="pm-side">
+            <div class="pm-sidehead"><b>零件</b><span>{{ pmParts.length }} 个 · 显示 {{ pmShownCount }}</span></div>
+            <div class="pm-list">
+              <div v-for="(b, i) in pmBodies" :key="b.id || i" class="pm-node" :class="{asm: b.type==='assembly'}" :style="{paddingLeft: (8 + (b.level || 0) * 11) + 'px'}">
+                <template v-if="b.type==='part' && (b.meshIndices || []).length">
+                  <button type="button" class="pm-eye" :class="{off: b.hidden}" :title="b.hidden ? '显示' : '隐藏'" @click="pmToggleHidden(b)">
+                    <svg v-if="!b.hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l18 18"/><path d="M10.6 6.2A9.9 9.9 0 0112 6c6.5 0 10 6 10 6a17 17 0 01-3.2 3.6"/><path d="M6.5 7.6C4 9.3 2 12 2 12s3.5 6 10 6c1.4 0 2.7-.3 3.9-.7"/></svg>
+                  </button>
+                  <button type="button" class="pm-ghost" :class="{on: b.ghost}" title="半透明" @click="pmToggleGhost(b)">半</button>
+                  <span class="pm-name" :title="b.label">{{ b.label }}</span>
+                </template>
+                <span v-else class="pm-name">{{ b.label }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="pm-hint">左键拖动旋转 · 滚轮缩放 · 右键拖动平移</div>
+        </div>
+        <div v-else-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在转换预览…</b><small>Word / Excel / PPT 首次打开需要几秒钟</small></div>
         <iframe v-else-if="preview.type==='pdf' || isOfficePreview(preview.type)" :src="preview.url" :title="isOfficePreview(preview.type) ? 'Office 预览' : 'PDF 预览'"></iframe>
       </div>
       <div class="preview-foot"><span>按 Esc 关闭</span><span class="grow"></span><span>{{ fmtSize(preview.size) }}</span></div>
@@ -1940,7 +1939,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261209z59"></script>
+<script src="/app.js?v=20261210z62"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

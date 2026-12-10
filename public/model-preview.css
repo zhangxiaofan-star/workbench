@@ -1,0 +1,55 @@
+/* STEP 3D 模型预览（文件柜） */
+.preview-model{position:relative;height:74vh;min-height:420px;width:100%;
+  background:radial-gradient(circle at 50% 36%,#16293a 0%,#0c1822 58%,#08121a 100%);overflow:hidden}
+.preview-model .pm-stage{position:absolute;inset:0}
+.preview-model .pm-stage canvas{display:block;width:100%!important;height:100%!important;outline:none;touch-action:none}
+
+/* 顶部视图工具条 */
+.pm-toolbar{position:absolute;left:12px;top:12px;right:264px;display:flex;flex-wrap:wrap;gap:6px;z-index:3;pointer-events:none}
+.pm-toolbar>*{pointer-events:auto}
+.pm-btn{height:27px;min-width:30px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);
+  background:rgba(9,22,34,.58);color:#d8ecf8;font:inherit;font-size:11px;font-weight:600;cursor:pointer;
+  -webkit-backdrop-filter:blur(8px) saturate(140%);backdrop-filter:blur(8px) saturate(140%);transition:.13s}
+.pm-btn:hover{background:rgba(56,189,248,.18);border-color:rgba(125,211,252,.42);color:#fff}
+.pm-btn.on{background:rgba(56,189,248,.24);border-color:rgba(125,211,252,.55);color:#eaf9ff}
+.pm-sep{width:1px;height:18px;align-self:center;background:rgba(255,255,255,.14);margin:0 2px}
+
+/* 右侧零件面板 */
+.pm-side{position:absolute;right:12px;top:12px;bottom:12px;width:246px;z-index:3;display:flex;flex-direction:column;
+  border-radius:12px;border:1px solid rgba(255,255,255,.13);background:rgba(7,19,30,.78);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%);
+  box-shadow:0 14px 34px rgba(0,6,12,.42);overflow:hidden}
+.pm-sidehead{display:flex;align-items:baseline;gap:8px;padding:9px 11px 7px;border-bottom:1px solid rgba(255,255,255,.08);flex:0 0 auto}
+.pm-sidehead b{font-size:11.5px;font-weight:750;color:#e8f6ff}
+.pm-sidehead span{font-size:9.5px;color:#8fb0c4;margin-left:auto;white-space:nowrap}
+.pm-list{flex:1;min-height:0;overflow:auto;padding:5px 4px 8px;scrollbar-width:thin}
+.pm-list::-webkit-scrollbar{width:5px}
+.pm-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+.pm-node{display:flex;align-items:center;gap:4px;min-height:26px;padding:2px 8px 2px 0;border-radius:7px;color:#c6dfee;font-size:10.5px;line-height:1.3}
+.pm-node:hover{background:rgba(255,255,255,.055)}
+.pm-node.asm{color:#7fa3b9;font-weight:700;font-size:9.5px;letter-spacing:.03em;margin-top:3px;pointer-events:none}
+.pm-node.asm .pm-name{opacity:.85}
+.pm-eye{width:22px;height:22px;flex:0 0 22px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,.10);border-radius:6px;background:rgba(255,255,255,.04);color:#9fc3d8;cursor:pointer;padding:0}
+.pm-eye svg{width:13px;height:13px}
+.pm-eye:hover{color:#e8f6ff;border-color:rgba(125,211,252,.4);background:rgba(56,189,248,.12)}
+.pm-eye.off{color:#5c7a8c;background:rgba(255,255,255,.02)}
+.pm-ghost{width:22px;height:22px;flex:0 0 22px;border:1px solid rgba(255,255,255,.10);border-radius:6px;
+  background:rgba(255,255,255,.04);color:#8fb0c4;font:inherit;font-size:9px;font-weight:700;cursor:pointer;padding:0}
+.pm-ghost:hover{color:#e8f6ff;border-color:rgba(125,211,252,.4);background:rgba(56,189,248,.12)}
+.pm-ghost.on{color:#08222f;background:linear-gradient(140deg,#8ce9ff,#38bdf8);border-color:#bdf3ff}
+.pm-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 底部提示 */
+.pm-hint{position:absolute;left:14px;bottom:10px;z-index:2;font-size:10px;color:rgba(198,223,238,.55);letter-spacing:.02em;pointer-events:none}
+
+/* 文件列表徽标 */
+.ftype.model{background:linear-gradient(145deg,rgba(94,234,212,.24),rgba(56,189,248,.14));color:#0b3c4a;border-color:rgba(56,189,248,.32);font-size:8px}
+html.light .ftype.model{color:#075985}
+
+@media(max-width:980px){
+  .preview-model{height:64vh;min-height:340px}
+  .pm-toolbar{right:12px}
+  .pm-side{top:auto;bottom:34px;left:12px;right:12px;width:auto;height:34vh;min-height:150px}
+  .pm-hint{bottom:8px}
+}
