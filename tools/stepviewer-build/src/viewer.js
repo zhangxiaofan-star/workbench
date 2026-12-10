@@ -97,9 +97,7 @@ function createViewer(container) {
       return { object: obj, meshIndex: ud.meshIndex, bodyId: ud.bodyId, label: ud.bodyLabel || ud.productName || '' };
     } catch (e) { return null; }
   }
-  return {
-    async load(arrayBuffer, opts = {}) {
-      const result = await parseAsync(arrayBuffer, opts);
+  async function buildFromResult(result, opts = {}) {
       if (disposed) { const ce = new Error('已取消解析'); ce.cancelled = true; throw ce; }
       const origRaf = window.requestAnimationFrame;
       // 后台/最小化窗口里 rAF 与定时器都会被节流，分帧构建可能卡在 0；
@@ -172,6 +170,21 @@ function createViewer(container) {
         window.requestAnimationFrame = origRaf;
         try { rig.animate(); } catch (e) {}
       }
+  }
+  return {
+    async load(arrayBuffer, opts = {}) {
+      const result = await parseAsync(arrayBuffer, opts);
+      return buildFromResult(result, opts);
+    },
+    // 服务器端 OCP 三角化结果：meta.meshes 记录了每段在二进制里的字节偏移，
+    // 这里还原成与 occt-import-js 相同的 result 结构，复用整套构建流程。
+    async loadConverted(meta, arrayBuffer, opts = {}) {
+      const meshes = (meta.meshes || []).map((m) => ({
+        name: m.name,
+        attributes: { position: { array: new Float32Array(arrayBuffer, m.posOffset, m.nv * 3) } },
+        index: { array: new Uint32Array(arrayBuffer, m.idxOffset, m.ni) },
+      }));
+      return buildFromResult({ success: true, meshes, source: 'server-ocp' }, opts);
     },
     setVisible(meshIndex, visible) { rig.setMeshVisible(meshIndex, !!visible); this.renderOnce(); },
     setOpacity(meshIndex, opacity) { rig.setMeshOpacity(meshIndex, opacity); this.renderOnce(); },

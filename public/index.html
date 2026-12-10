@@ -43,7 +43,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <div><div class="login-title">研发工作台</div><div class="login-sub">R&amp;D WORKBENCH</div></div>
       </div>
       <form @submit.prevent="login">
-        <div class="field"><label>Gogs 账号</label><input v-model="loginForm.username" autocomplete="username" placeholder="your-username"></div>
+        <div class="field"><label>Gogs 账号</label><input v-model="loginForm.username" autocomplete="username" placeholder="zxf"></div>
         <div class="field"><label>密码</label><input type="password" v-model="loginForm.password" autocomplete="current-password" placeholder="Gogs 密码"></div>
         <button class="login-btn" :disabled="loginLoading">{{ loginLoading ? '登录中…' : '登录' }}</button>
         <div v-if="loginError" class="login-error">{{ loginError }}</div>
@@ -1854,7 +1854,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <audio v-else-if="preview.type==='audio'" :src="preview.url" controls autoplay @error="preview.error='浏览器无法播放该音频格式'"></audio>
         <div v-else-if="preview.type==='model'" class="preview-model">
           <div class="pm-stage" ref="pmStage"></div>
-          <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在解析模型…</b><small>{{ pmProgress ? '渲染 ' + pmProgress + '%' : '解析中 · 已用时 ' + (pmElapsed || 0) + ' 秒' }}</small></div>
+          <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>{{ pmNote || '正在解析模型…' }}</b><small>{{ pmProgress ? '渲染 ' + pmProgress + '%' : '解析中 · 已用时 ' + (pmElapsed || 0) + ' 秒' }}</small></div>
           <div class="pm-toolbar">
             <button type="button" class="pm-btn" :class="{on: pmViewName==='iso'}" @click="pmSetView('iso')">等轴测</button>
             <button type="button" class="pm-btn" :class="{on: pmViewName==='front'}" @click="pmSetView('front')">前</button>
@@ -1954,7 +1954,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261210z75"></script>
+<script src="/app.js?v=20261210z76"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

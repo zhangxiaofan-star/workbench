@@ -336,8 +336,10 @@ export function buildThreeScene(result, threeDeps, options = {}) {
           for (let i = 0; i < positionCount; i++) {
             newColors.push(meshColor[0], meshColor[1], meshColor[2])
           }
-          newPositions.push(...positions)
-          if (normals) newNormals.push(...normals)
+          for (let i = 0; i < positions.length; i++) newPositions.push(positions[i])
+          if (normals) {
+            for (let i = 0; i < normals.length; i++) newNormals.push(normals[i])
+          }
           if (indices) {
             for (let i = 0; i < indices.length; i++) newIndices.push(indices[i])
           } else {
@@ -355,6 +357,10 @@ export function buildThreeScene(result, threeDeps, options = {}) {
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(newColors), 3))
         if (newIndices.length > 0) {
           geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(newIndices), 1))
+        }
+        // 服务器端 OCP 三角化只输出位置与索引，法线在这里补算（需在 setIndex 之后）
+        if (!geometry.attributes.normal && geometry.attributes.position) {
+          geometry.computeVertexNormals()
         }
 
         // ── 创建 Mesh ──

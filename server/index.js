@@ -4268,6 +4268,115 @@ app.get('/api/files/preview', (req, res) => {
   fs.createReadStream(target).pipe(res);
 });
 
+// ── STEP 三角化兜底（服务器端 OCP）──
+// occt-import-js（WASM）对个别 STEP 能读出实体却生成 0 个三角面，原生 OCCT
+// 可以正常网格化。前端遇到 EMPTY_MESH 时请求这里，把 B-rep 离散成按实体
+// 分组的二进制网格缓存起来，后续预览直接复用，无需再跑 WASM 解析。
+const STEP_MESH_DIR = path.join(DATA_DIR, 'tmp', 'step-mesh');
+fs.mkdirSync(STEP_MESH_DIR, { recursive: true });
+const stepMeshJobs = new Map();
+let stepMeshChain = Promise.resolve();
+
+function stepMeshKey(target) {
+  const st = fs.statSync(target);
+  return crypto.createHash('sha1')
+    .update(target + '|' + st.size + '|' + Math.round(st.mtimeMs))
+    .digest('hex').slice(0, 20);
+}
+
+function readStepMeshMeta(key) {
+  const metaPath = path.join(STEP_MESH_DIR, key + '.json');
+  const binPath = path.join(STEP_MESH_DIR, key + '.bin');
+  if (!fs.existsSync(metaPath) || !fs.existsSync(binPath)) return null;
+  try {
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    meta.key = key;
+    meta.bytes = fs.statSync(binPath).size;
+    return meta;
+  } catch (e) {
+    return null;
+  }
+}
+
+function convertStepMesh(target, key) {
+  const cached = readStepMeshMeta(key);
+  if (cached) return Promise.resolve(cached);
+  if (stepMeshJobs.has(key)) return stepMeshJobs.get(key);
+  const metaPath = path.join(STEP_MESH_DIR, key + '.json');
+  const binPath = path.join(STEP_MESH_DIR, key + '.bin');
+  const run = () => new Promise((resolve, reject) => {
+    const again = readStepMeshMeta(key);
+    if (again) return resolve(again);
+    const child = spawn('python3', [path.join(__dirname, 'step-mesh.py'), target, metaPath, binPath, '0.5'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let errTail = '';
+    child.stdout.on('data', () => {});
+    child.stderr.on('data', (d) => { errTail = (errTail + String(d)).slice(-4000); });
+    const killer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch {}
+    }, 10 * 60 * 1000);
+    child.on('error', (e) => {
+      clearTimeout(killer);
+      const err = new Error('转换组件启动失败：' + e.message);
+      err.status = 503;
+      reject(err);
+    });
+    child.on('close', (code) => {
+      clearTimeout(killer);
+      const meta = code === 0 ? readStepMeshMeta(key) : null;
+      if (meta) return resolve(meta);
+      const tail = errTail.split('\n').filter(Boolean).slice(-2).join(' ');
+      const err = new Error(code === 3
+        ? '服务器未安装 STEP 转换组件（cadquery-ocp）'
+        : 'STEP 三角化失败' + (tail ? '：' + tail : ''));
+      err.status = code === 3 ? 503 : 500;
+      reject(err);
+    });
+  });
+  // 串行执行：单个 64MB 零件的原生网格化会吃掉数 GB 内存，并发会拖垮服务
+  const job = stepMeshChain.then(run);
+  stepMeshChain = job.catch(() => {}).then(() => { stepMeshJobs.delete(key); });
+  stepMeshJobs.set(key, job);
+  return job;
+}
+
+app.post('/api/files/step-mesh', (req, res, next) => {
+  const fp = filePermsFor(req);
+  if (!fp.access) return deny(res, '没有文件柜访问权限');
+  const root = cabinetRoot();
+  const rel = safeRel(String(req.body?.path || ''));
+  if (!rel || !/\.(stp|step)$/i.test(rel)) return res.status(400).json({ error: '路径非法' });
+  const target = safeJoin(root, rel);
+  if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) return res.status(404).json({ error: '文件不存在' });
+  const st = fs.statSync(target);
+  if (st.size > 512 * 1024 * 1024) return res.status(413).json({ error: '文件超过 512MB，无法云端转换' });
+  const key = stepMeshKey(target);
+  const started = Date.now();
+  convertStepMesh(target, key).then((meta) => {
+    auditLog(req, 'file.preview.convert', { filePath: rel, size: st.size, detail: '服务器端 STEP 三角化 ' + meta.stats.triangles + ' 面' });
+    res.json({ key: meta.key, meshes: meta.meshes, stats: meta.stats, bytes: meta.bytes, ms: meta.ms, waited: Date.now() - started });
+  }).catch((e) => {
+    if (e && e.status) return res.status(e.status).json({ error: e.message });
+    next(e);
+  });
+});
+
+app.get('/api/files/step-mesh/:key.bin', (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access) return deny(res, '没有文件柜访问权限');
+  const key = String(req.params.key || '');
+  if (!/^[a-f0-9]{20}$/.test(key)) return res.status(400).json({ error: '标识非法' });
+  const binPath = path.join(STEP_MESH_DIR, key + '.bin');
+  if (!fs.existsSync(binPath)) return res.status(404).json({ error: '转换结果不存在' });
+  const st = fs.statSync(binPath);
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Length', st.size);
+  res.setHeader('Cache-Control', 'private, max-age=1800');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  fs.createReadStream(binPath).pipe(res);
+});
+
 app.get('/api/files/folder-download', (req, res) => {
   const fp = filePermsFor(req);
   if (!fp.access || !fp.download) return deny(res, '没有下载权限');
@@ -4476,8 +4585,20 @@ function pruneOldData() {
         }
       }
     } catch (e2) { console.error('[retention] worklog images', e2.message); }
+    // STEP 三角化缓存（data/tmp/step-mesh）：派生产物，14 天未访问即清掉
+    let stepMeshPurged = 0;
+    try {
+      const meshDir = path.join(DATA_DIR, 'tmp', 'step-mesh');
+      const meshCut = now - 14 * 86400000;
+      for (const file of fs.existsSync(meshDir) ? fs.readdirSync(meshDir) : []) {
+        const full = path.join(meshDir, file);
+        try {
+          if (fs.statSync(full).isFile() && fs.statSync(full).mtimeMs < meshCut) { fs.unlinkSync(full); stepMeshPurged += 1; }
+        } catch {}
+      }
+    } catch (e2) { console.error('[retention] step mesh', e2.message); }
     const total = r1.changes + r2.changes + r2b.changes + r3.changes + r4.changes + r5.changes;
-    if (total || journalPurged || worklogOrphans) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged} worklogOrphanImages=${worklogOrphans}`);
+    if (total || journalPurged || worklogOrphans || stepMeshPurged) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged} worklogOrphanImages=${worklogOrphans} stepMesh=${stepMeshPurged}`);
   } catch (e) {
     console.error('[retention]', e.message);
   }

@@ -240,6 +240,7 @@ const app = createApp({
       pmRecent: [],
       pmSelectedId: null,
       pmProgress: 0,
+      pmNote: '',
       pmViewName: 'iso',
       pmViewer: null,
       stepviewerPromise: null,
@@ -4575,6 +4576,7 @@ const app = createApp({
       if (type === 'model') {
         this.pmBodies = [];
         this.pmProgress = 0;
+        this.pmNote = '';
         this.pmViewName = 'iso';
         this.preview = { name: e.name, type, url: '', size: e.size, error: '', loading: true, objectUrl: '', _seq: seq };
         this.$nextTick(() => this.mountModelPreview(seq, e));
@@ -4613,7 +4615,7 @@ const app = createApp({
       if (!this.stepviewerPromise) {
         this.stepviewerPromise = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s14';
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s15';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
           document.head.appendChild(s);
@@ -4634,8 +4636,9 @@ const app = createApp({
           if (this.preview && this.preview.loading) this.pmElapsed += 1;
         }, 1000);
         host.innerHTML = '';
-        const viewer = window.StepViewer.createViewer(host);
+        let viewer = window.StepViewer.createViewer(host);
         this.pmViewer = Vue.markRaw(viewer);
+        this.pmNote = '';
         const rel = this.filePath ? this.filePath + '/' + file.name : file.name;
         const params = new URLSearchParams({ path: rel });
         if (file.mtime) params.set('v', file.mtime);
@@ -4646,12 +4649,33 @@ const app = createApp({
         }
         const buf = await res.arrayBuffer();
         if (!this.preview || this.preview._seq !== seq) return;
-        const out = await viewer.load(buf, {
-          onProgress: (p) => {
-            if (this.preview && this.preview._seq === seq && p && typeof p.percent === 'number') this.pmProgress = p.percent;
-          },
-        });
+        let out;
+        try {
+          out = await viewer.load(buf, {
+            onProgress: (p) => {
+              if (this.preview && this.preview._seq === seq && p && typeof p.percent === 'number') this.pmProgress = p.percent;
+            },
+          });
+        } catch (err) {
+          if (!err || err.code !== 'EMPTY_MESH') throw err;
+          if (!this.preview || this.preview._seq !== seq) return;
+          // 该文件 occt-import-js（WASM）读出实体树却生成 0 三角面，原生 OCCT
+          // 可以正常网格化：交给服务器三角化，再按同样的 result 结构重建场景。
+          this.disposePmViewer();
+          const host2 = this.$refs.pmStage;
+          if (!host2) throw err;
+          viewer = window.StepViewer.createViewer(host2);
+          this.pmViewer = Vue.markRaw(viewer);
+          const conv = await this.convertStepMeshOnServer(rel, seq);
+          if (!this.preview || this.preview._seq !== seq) return;
+          out = await viewer.loadConverted(conv.meta, conv.buffer, {
+            onProgress: (p) => {
+              if (this.preview && this.preview._seq === seq && p && typeof p.percent === 'number') this.pmProgress = p.percent;
+            },
+          });
+        }
         if (!this.preview || this.preview._seq !== seq) return;
+        this.pmNote = '';
         this.pmBodies = (out.bodies || []).map((b) => ({ ...b, hidden: false, ghost: false }));
         this.pmSelectedId = null;
         viewer.onPick((hit) => {
@@ -4672,6 +4696,20 @@ const app = createApp({
         this.disposePmViewer();
         if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
       }
+    },
+    async convertStepMeshOnServer(rel, seq) {
+      this.pmNote = '服务器端重新三角化（首次约 40–60 秒）…';
+      const meta = await this.api('/api/files/step-mesh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: rel }),
+      });
+      if (!meta || !meta.key) throw new Error('服务器端三角化失败');
+      if (!this.preview || this.preview._seq !== seq) throw Object.assign(new Error('已取消'), { cancelled: true });
+      this.pmNote = '正在下载网格…';
+      const res = await fetch('/api/files/step-mesh/' + meta.key + '.bin', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('下载网格失败（HTTP ' + res.status + '）');
+      return { meta, buffer: await res.arrayBuffer() };
     },
     disposePmViewer() {
       const v = this.pmViewer;
