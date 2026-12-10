@@ -53,3 +53,58 @@ html.light .ftype.model{color:#075985}
   .pm-side{top:auto;bottom:34px;left:12px;right:12px;width:auto;height:34vh;min-height:150px}
   .pm-hint{bottom:8px}
 }
+
+/* ---------- 拾取选中 / 批量操作 ---------- */
+.pm-node{cursor:default}
+.pm-node.on{background:rgba(56,189,248,.13);box-shadow:inset 2px 0 0 #38bdf8;color:#eaf9ff}
+.pm-node.hidden{opacity:.45}
+.pm-node.hidden.on{opacity:.6}
+.pm-allbtn{margin-left:6px;height:22px;padding:0 7px;border-radius:6px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);color:#9fc3d8;font:inherit;font-size:9px;font-weight:600;cursor:pointer;flex:0 0 auto}
+.pm-allbtn:hover{color:#e8f6ff;border-color:rgba(125,211,252,.4);background:rgba(56,189,248,.12)}
+
+.pm-selbar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:7px;
+  padding:7px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(7,19,30,.82);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%);
+  box-shadow:0 14px 32px rgba(0,6,12,.42)}
+.pm-selname{font-size:10.5px;color:#9fc3d8;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.pm-selname b{color:#eaf9ff;font-weight:750}
+.pm-selbtn{height:26px;padding:0 10px;border-radius:7px;border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.06);color:#d8ecf8;font:inherit;font-size:10.5px;font-weight:650;cursor:pointer;white-space:nowrap}
+.pm-selbtn:hover{background:rgba(56,189,248,.18);border-color:rgba(125,211,252,.45);color:#fff}
+.pm-selbtn.on{background:rgba(94,234,212,.20);border-color:rgba(94,234,212,.55);color:#eafffa}
+.pm-selbtn.ghost{background:transparent;color:#8fb0c4}
+.pm-selbtn.ghost:hover{color:#e8f6ff;border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.05)}
+
+/* ---------- 浅色主题：与全局一致的亮背景 ---------- */
+html.light .preview-model{background:radial-gradient(circle at 50% 36%,#fbfdff 0%,#eef5fa 55%,#e4eef6 100%)}
+html.light .pm-btn{border-color:rgba(13,34,51,.13);background:rgba(255,255,255,.78);color:#173a50;
+  box-shadow:0 1px 3px rgba(16,42,67,.06)}
+html.light .pm-btn:hover{background:#f0faff;border-color:#bae6fd;color:#0369a1}
+html.light .pm-btn.on{background:#e0f2fe;border-color:#7dd3fc;color:#0369a1}
+html.light .pm-sep{background:rgba(13,34,51,.12)}
+html.light .pm-side{background:rgba(255,255,255,.88);border-color:rgba(13,34,51,.10);
+  box-shadow:0 14px 34px rgba(16,42,67,.10)}
+html.light .pm-sidehead{border-bottom-color:rgba(13,34,51,.07)}
+html.light .pm-sidehead b{color:#062b40}
+html.light .pm-sidehead span{color:#31536a}
+html.light .pm-list::-webkit-scrollbar-thumb{background:rgba(13,34,51,.16)}
+html.light .pm-node{color:#173a50}
+html.light .pm-node:hover{background:rgba(13,34,51,.045)}
+html.light .pm-node.asm{color:#4a687e}
+html.light .pm-node.on{background:#e0f2fe;box-shadow:inset 2px 0 0 #0ea5e9;color:#062b40}
+html.light .pm-eye,html.light .pm-ghost{border-color:rgba(13,34,51,.12);background:#fff;color:#31536a}
+html.light .pm-eye:hover,html.light .pm-ghost:hover{color:#0369a1;border-color:#bae6fd;background:#f0faff}
+html.light .pm-eye.off{color:#8aa4b6;background:#f4f8fb}
+html.light .pm-ghost.on{color:#03222f;background:linear-gradient(140deg,#bdf3ff,#38bdf8);border-color:#7dd3fc}
+html.light .pm-allbtn{border-color:rgba(13,34,51,.12);background:rgba(255,255,255,.7);color:#31536a}
+html.light .pm-allbtn:hover{color:#0369a1;border-color:#bae6fd;background:#f0faff}
+html.light .pm-hint{color:rgba(13,34,51,.52)}
+html.light .pm-selbar{background:rgba(255,255,255,.92);border-color:rgba(13,34,51,.10);
+  box-shadow:0 14px 32px rgba(16,42,67,.16)}
+html.light .pm-selname{color:#31536a}
+html.light .pm-selname b{color:#062b40}
+html.light .pm-selbtn{border-color:rgba(13,34,51,.12);background:rgba(255,255,255,.8);color:#173a50}
+html.light .pm-selbtn:hover{background:#f0faff;border-color:#bae6fd;color:#0369a1}
+html.light .pm-selbtn.on{background:#ccfbf1;border-color:#5eead4;color:#065f46}
+html.light .pm-selbtn.ghost{background:transparent;color:#4a687e}

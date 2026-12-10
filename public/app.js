@@ -234,6 +234,7 @@ const app = createApp({
       preview: null,
       previewSeq: 0,
       pmBodies: [],
+      pmSelectedId: null,
       pmProgress: 0,
       pmViewName: 'iso',
       pmViewer: null,
@@ -310,6 +311,7 @@ const app = createApp({
   },
   computed: {
     pmParts() { return (this.pmBodies || []).filter((b) => b.type === 'part' && (b.meshIndices || []).length); },
+    pmSelectedBody() { return this.pmBodies.find((b) => b.id === this.pmSelectedId) || null; },
     pmShownCount() { return this.pmParts.filter((b) => !b.hidden).length; },
     currentProject() {
       return this.projects.find((p) => p.id === this.projectId) || null;
@@ -4602,7 +4604,7 @@ const app = createApp({
       if (!this.stepviewerPromise) {
         this.stepviewerPromise = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s3';
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s4';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
           document.head.appendChild(s);
@@ -4638,6 +4640,14 @@ const app = createApp({
         });
         if (!this.preview || this.preview._seq !== seq) return;
         this.pmBodies = (out.bodies || []).map((b) => ({ ...b, hidden: false, ghost: false }));
+        this.pmSelectedId = null;
+        viewer.onPick((hit) => {
+          if (!this.preview || this.preview._seq !== seq) return;
+          const m = hit && typeof hit.meshIndex !== 'undefined' ? hit.meshIndex : null;
+          if (m == null) { this.pmSelectedId = null; return; }
+          const body = this.pmBodies.find((b) => (b.meshIndices || []).includes(m));
+          this.pmSelectedId = body ? body.id : null;
+        });
         this.preview.loading = false;
         this.pmProgress = 100;
       } catch (err) {
@@ -4654,6 +4664,32 @@ const app = createApp({
       if (v) { try { v.dispose(); } catch (e) { console.warn('[stepviewer]', e); } }
       const host = this.$refs && this.$refs.pmStage;
       if (host) host.innerHTML = '';
+    },
+    pmSelectBody(body) {
+      if (!body || body.type !== 'part') return;
+      this.pmSelectedId = body.id;
+      if (this.pmViewer && (body.meshIndices || []).length) this.pmViewer.selectMesh(body.meshIndices[0]);
+    },
+    pmClearSel() {
+      this.pmSelectedId = null;
+      if (this.pmViewer) this.pmViewer.clearSelect();
+    },
+    pmSelGhost() {
+      const body = this.pmSelectedBody;
+      if (body) this.pmToggleGhost(body);
+    },
+    pmSelHide() {
+      const body = this.pmSelectedBody;
+      if (!body) return;
+      if (!body.hidden) this.pmToggleHidden(body);
+      this.pmClearSel();
+    },
+    pmShowAll() {
+      for (const body of this.pmParts) {
+        if (body.hidden) { body.hidden = false; if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setVisible(i, true); }
+        if (body.ghost) { body.ghost = false; if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, 1); }
+      }
+      this.pmClearSel();
     },
     pmSetView(name) {
       this.pmViewName = name;
@@ -4674,6 +4710,7 @@ const app = createApp({
       if (this.preview?.objectUrl) URL.revokeObjectURL(this.preview.objectUrl);
       this.disposePmViewer();
       this.pmBodies = [];
+      this.pmSelectedId = null;
       this.preview = null;
     },
     onGlobalKey(e) {
