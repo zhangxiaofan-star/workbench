@@ -1,0 +1,368 @@
+/* =========================================================
+   Liquid Glass component behaviours (Vue port)
+   Loaded after liquid-controls.css.
+   Ported in spirit from the React/WebGL2 reference:
+   press-swell buttons, lens tabs, flowing badges, held cards,
+   clear-glass switch/checkbox, liquid selects, droplet search
+   and input focus, rising dialog, sweeping page change.
+   ========================================================= */
+
+/* ---------- Button: swell + pointer light ---------- */
+html.light .btn,
+html.light .iconbtn,
+html.light .sd-save,
+html.light .sd-cancel,
+html.light .batchbtn,
+html.light .pno{
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+}
+html.light .btn::before,
+html.light .iconbtn::before,
+html.light .sd-save::before,
+html.light .sd-cancel::before,
+html.light .batchbtn::before,
+html.light .pno::before{
+  content:"";
+  position:absolute;
+  inset:-45%;
+  pointer-events:none;
+  background:radial-gradient(circle at var(--lg-mx,50%) var(--lg-my,50%),rgba(255,255,255,.52),rgba(255,255,255,.16) 26%,transparent 58%);
+  opacity:0;
+  transition:opacity .24s ease;
+  mix-blend-mode:soft-light;
+}
+html.light .btn:hover::before,
+html.light .iconbtn:hover::before,
+html.light .sd-save:hover::before,
+html.light .sd-cancel:hover::before,
+html.light .batchbtn:hover::before,
+html.light .pno:hover::before{opacity:.9}
+html.light .btn.lg-pressing::before,
+html.light .iconbtn.lg-pressing::before,
+html.light .sd-save.lg-pressing::before,
+html.light .batchbtn.lg-pressing::before{opacity:1}
+html.light .btn.lg-pressing,
+html.light .iconbtn.lg-pressing{transform:scale(.965)!important}
+html.light .btn.primary::before{background:radial-gradient(circle at var(--lg-mx,50%) var(--lg-my,50%),rgba(255,255,255,.42),rgba(255,255,255,.14) 24%,transparent 58%)}
+
+/* ---------- Card: hold and settle ---------- */
+html.light .stat,
+html.light .tplcard,
+html.light .todo-item,
+html.light .wl-cell.filled,
+html.light .sd-workrow.wl-workcard{
+  transition:transform .3s var(--ctl-spring),box-shadow .24s ease,border-color .24s ease,background .24s ease;
+  will-change:transform;
+}
+html.light .stat:hover,
+html.light .tplcard:hover,
+html.light .todo-item:hover{transform:translateY(-2px)}
+html.light .stat.lg-held,
+html.light .tplcard.lg-held,
+html.light .todo-item.lg-held,
+html.light .wl-cell.filled.lg-held,
+html.light .sd-workrow.wl-workcard.lg-held{transform:scale(.992);box-shadow:0 4px 12px rgba(15,23,42,.06),inset 0 1px 0 #fff!important}
+
+/* ---------- Badge: text/rim shimmer ---------- */
+html.light .rolebadge,
+html.light .permchip,
+html.light .tabcount,
+html.light .ptabcount,
+html.light .status-pill{
+  position:relative;
+  overflow:hidden;
+}
+html.light .rolebadge::after,
+html.light .permchip::after,
+html.light .tabcount::after,
+html.light .ptabcount::after,
+html.light .status-pill::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(112deg,transparent 26%,rgba(255,255,255,.60) 46%,transparent 66%);
+  transform:translateX(-130%);
+  transition:transform .55s cubic-bezier(.22,.9,.28,1);
+}
+html.light .rolebadge:hover::after,
+html.light .permchip:hover::after,
+html.light .tabcount:hover::after,
+html.light .ptabcount:hover::after,
+html.light .status-pill:hover::after{transform:translateX(130%)}
+
+/* ---------- Search: waiting droplets ---------- */
+html.light .search,
+html.light .minisearch,
+html.light .mc-searchbox{
+  position:relative;
+  isolation:isolate;
+}
+html.light .search::before,
+html.light .search::after,
+html.light .minisearch::before,
+html.light .minisearch::after,
+html.light .mc-searchbox::before,
+html.light .mc-searchbox::after{
+  content:"";
+  position:absolute;
+  inset:-3px;
+  border-radius:inherit;
+  border:1px solid rgba(0,122,255,.14);
+  opacity:0;
+  transform:scale(.985);
+  pointer-events:none;
+  transition:opacity .26s ease,transform .36s var(--ctl-spring);
+  z-index:-1;
+}
+html.light .search:focus-within::before,
+html.light .minisearch:focus-within::before,
+html.light .mc-searchbox:focus-within::before{opacity:.9;transform:scale(1.005)}
+html.light .search:focus-within::after,
+html.light .minisearch:focus-within::after,
+html.light .mc-searchbox:focus-within::after{opacity:.55;inset:-7px;transition-delay:.06s}
+html.light .search input:not(:placeholder-shown) ~ *,
+html.light .search:focus-within{box-shadow:0 0 0 3px rgba(0,122,255,.12)!important}
+
+/* ---------- Input: clear droplet on focus ---------- */
+html.light input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),
+html.light textarea,
+html.light .admin-input,
+html.light .uiselect-trigger,
+html.light .repoinput,
+html.light .sd-datebox{
+  transition:transform .3s var(--ctl-spring),border-color .18s ease,background .18s ease,box-shadow .18s ease;
+}
+html.light input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):focus,
+html.light textarea:focus,
+html.light .admin-input:focus,
+html.light .uiselect.open .uiselect-trigger,
+html.light .repoinput:focus-within,
+html.light .sd-datebox:focus-within{transform:translateY(-1px)}
+html.light input.lg-filled:not(:focus),
+html.light textarea.lg-filled:not(:focus){background:rgba(255,255,255,.88)!important}
+
+/* ---------- Switch: clear-glass flip ---------- */
+html.light .projswitch i{
+  transition:transform .34s var(--ctl-spring),background .2s ease,box-shadow .2s ease!important;
+}
+html.light .projswitch.off i{transform:rotate(180deg) scale(.88)}
+html.light .projswitch:active i{transform:scale(.82)}
+
+/* ---------- Select: liquid neck ---------- */
+html.light .uiselect{position:relative}
+html.light .uiselect.open::before{
+  content:"";
+  position:absolute;
+  left:50%;bottom:-5px;width:16px;height:9px;
+  transform:translateX(-50%);
+  background:linear-gradient(180deg,#fff,rgba(255,255,255,.82));
+  border:1px solid rgba(17,18,20,.07);
+  border-top:0;
+  border-radius:0 0 8px 8px;
+  box-shadow:0 3px 6px rgba(15,23,42,.05);
+  pointer-events:none;
+  z-index:119;
+  animation:lgNeck .2s cubic-bezier(.22,.9,.28,1) both;
+}
+@keyframes lgNeck{from{opacity:0;transform:translateX(-50%) scaleY(.2)}to{opacity:1;transform:translateX(-50%) scaleY(1)}}
+
+/* ---------- Menu / popover / toast arrivals ---------- */
+html.light .assignmenu,
+html.light .sched-peoplemenu,
+html.light .wl-ticket-pop,
+html.light .uiselect-menu{
+  animation:lgUnfold .22s cubic-bezier(.22,.9,.28,1) both;
+  transform-origin:top center;
+}
+@keyframes lgUnfold{from{opacity:0;transform:translateY(-6px) scaleY(.94)}to{opacity:1;transform:none}}
+html.light .toast{animation:lgToast .4s cubic-bezier(.2,.85,.25,1) both}
+@keyframes lgToast{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
+html.light .mc-cat{transition:background .2s ease,color .2s ease,transform .25s var(--ctl-spring)}
+html.light .mc-cat:active{transform:scale(.97)}
+
+/* ---------- Slider: glass track + lens thumb ---------- */
+html.light input[type=range]{
+  -webkit-appearance:none;appearance:none;
+  height:26px;background:transparent;cursor:pointer;
+}
+html.light input[type=range]::-webkit-slider-runnable-track{
+  height:8px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(118,118,128,.10),rgba(118,118,128,.16));
+  border:1px solid rgba(17,18,20,.05);
+  box-shadow:inset 0 1px 2px rgba(15,23,42,.06),inset 0 1px 0 rgba(255,255,255,.7);
+}
+html.light input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:20px;height:20px;margin-top:-7px;border-radius:50%;
+  background:radial-gradient(circle at 35% 28%,#fff,#f2f5f9 55%,#d7dde6);
+  border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 3px 9px rgba(15,23,42,.20),inset 0 1px 0 #fff;
+  transition:transform .2s var(--ctl-spring),box-shadow .2s ease;
+}
+html.light input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+html.light input[type=range]:focus-visible{outline:none}
+html.light input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(0,122,255,.18),0 3px 9px rgba(15,23,42,.20)}
+html.light input[type=range]::-moz-range-track{height:8px;border-radius:999px;background:rgba(118,118,128,.14)}
+html.light input[type=range]::-moz-range-thumb{width:20px;height:20px;border:1px solid #fff;border-radius:50%;background:#f5f7fa;box-shadow:0 3px 9px rgba(15,23,42,.2)}
+
+/* ---------- Slide to confirm ---------- */
+html.light .lg-slide{
+  position:relative;flex:1;min-width:220px;height:42px;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:999px;overflow:hidden;
+  border:1px solid rgba(255,59,48,.18);
+  background:rgba(255,59,48,.06);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+  user-select:none;
+}
+html.light .lg-slide-fill{
+  position:absolute;left:0;top:0;bottom:0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(255,59,48,.10),rgba(255,59,48,.24));
+  border-radius:inherit;
+  transition:width .06s linear;
+}
+html.light .lg-slide-label{
+  position:relative;z-index:1;pointer-events:none;
+  font-size:10.5px;font-weight:600;color:#b42318;letter-spacing:.02em;
+}
+html.light .lg-slide-knob{
+  position:absolute;top:4px;width:34px;height:34px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,.95);
+  background:radial-gradient(circle at 35% 28%,#fff,#fff 55%,#f2f4f7);
+  color:#d70015;cursor:grab;touch-action:none;z-index:2;
+  box-shadow:0 3px 10px rgba(255,59,48,.20),inset 0 1px 0 #fff;
+  transition:transform .16s var(--ctl-spring),box-shadow .16s ease;
+}
+html.light .lg-slide-knob:active{cursor:grabbing;transform:scale(.95)}
+html.light .lg-slide-knob svg{width:16px;height:16px;pointer-events:none}
+html.light .lg-slide-knob:focus-visible{outline:2px solid rgba(255,59,48,.45);outline-offset:2px}
+
+/* ---------- Sweep page transition ---------- */
+.lg-sweep{
+  position:fixed;inset:-10%;z-index:140;pointer-events:none;
+  opacity:0;
+  background:linear-gradient(108deg,transparent 30%,rgba(255,255,255,.32) 43%,rgba(255,255,255,.10) 50%,transparent 64%);
+  transform:translateX(-36%);
+}
+.lg-sweep.run{animation:lgSweep .55s cubic-bezier(.3,.8,.3,1) both}
+@keyframes lgSweep{
+  0%{opacity:0;transform:translateX(-36%)}
+  18%{opacity:.8}
+  100%{opacity:0;transform:translateX(36%)}
+}
+
+/* ---------- 3D opacity slider ---------- */
+html.light .pm-opacity{
+  display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;
+  border-radius:999px;background:rgba(255,255,255,.62);
+  border:1px solid rgba(17,18,20,.07);
+  box-shadow:0 1px 2px rgba(15,23,42,.04),inset 0 1px 0 #fff;
+}
+html.light .pm-opacity span{font-size:9px;color:#6b7280;white-space:nowrap}
+html.light .pm-opacity b{font-size:9px;color:#3d4248;min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+html.light .pm-opacity input[type=range]{flex:1;min-width:70px;height:24px}
+
+@media (prefers-reduced-motion:reduce){
+  html.light .lg-sweep{display:none!important}
+}
+
+html.light .search::before,
+html.light .search::after,
+html.light .minisearch::before,
+html.light .minisearch::after,
+html.light .mc-searchbox::before,
+html.light .mc-searchbox::after{z-index:0}
+html.light .search input,
+html.light .minisearch input,
+html.light .mc-searchbox input{position:relative;z-index:1}
+html.light .btn:disabled::before,html.light .btn.disabled::before{display:none}
+html.light .pm-selbar{max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center}
+html.light .pm-opacity{flex:1;min-width:180px;max-width:260px}
+
+/* ---------- Accordion: project groups ---------- */
+html.light .b-groupitems-wrap{
+  display:grid;grid-template-rows:1fr;opacity:1;
+  transition:grid-template-rows .32s cubic-bezier(.22,.9,.28,1),opacity .22s ease;
+}
+html.light .b-groupitems-wrap.folded{grid-template-rows:0fr;opacity:0}
+html.light .b-groupitems-wrap>.b-groupitems{min-height:0;overflow:hidden}
+
+/* Action button: arrow droplet melts into the surface on press */
+html.light .btn.primary:not(:has(svg)){
+  padding-right:34px;
+}
+html.light .btn.primary:not(:has(svg))::after{
+  content:"";
+  position:absolute;right:10px;top:50%;width:15px;height:15px;
+  transform:translateY(-50%);
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h13M13 6l6 6-6 6' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h13M13 6l6 6-6 6' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  opacity:.72;pointer-events:none;
+  transition:transform .24s var(--ctl-spring),opacity .2s ease;
+}
+html.light .btn.primary:not(:has(svg)):hover::after{transform:translate(2px,-50%);opacity:1}
+html.light .btn.primary:not(:has(svg)):active::after{transform:translate(2px,-50%) scale(1.7);opacity:0}
+
+/* Input: text lifts the clear droplet, empty at rest stays melted in */
+html.light input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):placeholder-shown:not(:focus),
+html.light textarea:placeholder-shown:not(:focus){
+  background:rgba(255,255,255,.64)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9)!important;
+}
+html.light .b-groupitems-wrap.folded>.b-groupitems{margin-top:0!important}
+
+/* ---------- Date Reel ---------- */
+html.light .lg-reel-mask{
+  position:fixed;inset:0;z-index:130;
+  background:rgba(17,18,20,.18);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+html.light .lg-reel{
+  position:fixed;left:50%;top:50%;z-index:131;
+  width:318px;max-width:calc(100vw - 28px);
+  transform:translate(-50%,-50%);
+  padding:14px;
+  border-radius:24px;
+  background:rgba(255,255,255,.98);
+  border:1px solid rgba(255,255,255,.98);
+  box-shadow:0 30px 80px rgba(15,23,42,.24),0 6px 18px rgba(15,23,42,.08),inset 0 1px 0 #fff;
+  outline:none;
+  animation:lgReelIn .24s cubic-bezier(.22,.9,.28,1) both;
+}
+@keyframes lgReelIn{from{opacity:0;transform:translate(-50%,-46%) scale(.97)}to{opacity:1;transform:translate(-50%,-50%)}}
+html.light .lg-reel-head{display:flex;align-items:flex-start;gap:10px;padding:2px 2px 12px}
+html.light .lg-reel-head>div{flex:1;min-width:0}
+html.light .lg-reel-head b{display:block;font-size:14px;color:#111214;font-weight:650}
+html.light .lg-reel-head span{display:block;margin-top:2px;font-size:10.5px;color:#6b7280}
+html.light .lg-reel-x{
+  width:28px;height:28px;border-radius:50%;border:1px solid rgba(17,18,20,.10);
+  background:rgba(255,255,255,.72);color:#6b7280;font-size:16px;line-height:1;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+html.light .lg-reel-x:hover{background:rgba(255,59,48,.08);border-color:rgba(255,59,48,.18);color:#d70015}
+html.light .lg-reel-cols{
+  display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:6px;height:218px;
+  padding:4px;border-radius:16px;background:rgba(118,118,128,.06);
+  border:1px solid rgba(17,18,20,.05);
+}
+html.light .lg-reel-col{
+  overflow-y:auto;scroll-snap-type:y mandatory;
+  padding:88px 0;border-radius:12px;scrollbar-width:none;
+}
+html.light .lg-reel-col::-webkit-scrollbar{display:none}
+html.light .lg-reel-col button{
+  display:block;width:100%;height:34px;border:0;border-radius:9px;
+  background:transparent;color:#4b5563;font:inherit;font-size:12px;
+  font-variant-numeric:tabular-nums;cursor:pointer;scroll-snap-align:center;
+  transition:background .16s ease,color .16s ease,transform .2s var(--ctl-spring);
+}
+html.light .lg-reel-col button:hover{background:rgba(255,255,255,.72);color:#111214}
+html.light .lg-reel-col button.on{background:#007aff;color:#fff;font-weight:650;box-shadow:0 3px 10px rgba(0,122,255,.24)}
+html.light .lg-reel-col button:active{transform:scale(.96)}
+html.light .lg-reel-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:12px}
+html.light .sd-dateinput::-webkit-calendar-picker-indicator{display:none!important}

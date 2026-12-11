@@ -86,6 +86,7 @@
         worklogDrawerMode: 'edit', // edit | day
         worklogDay: '',
         worklogForm: { username: '', date: todayISO(), content: [blankWorklogRow()], images: [] },
+        worklogDateReel: { open: false, year: 0, month: 1, day: 1 },
         // 抽屉当前载入的是哪条日志（username|date），编辑中的表单以此为准，而不是跟着输入框实时变
         worklogLoadedKey: '',
         worklogFormError: '',
@@ -348,6 +349,20 @@
       },
       worklogDayLabel() { return dateLabel(this.worklogDay); },
       worklogFormDateLabel() { return dateLabel(this.worklogForm.date); },
+      worklogReelYears() {
+        const now = new Date().getFullYear();
+        const out = [];
+        for (let y = now - 5; y <= now; y++) out.push(y);
+        return out;
+      },
+      worklogReelDays() {
+        const y = Number(this.worklogDateReel.year) || new Date().getFullYear();
+        const m = Number(this.worklogDateReel.month) || 1;
+        const n = new Date(y, m, 0).getDate();
+        const out = [];
+        for (let d = 1; d <= n; d++) out.push(d);
+        return out;
+      },
       worklogDayRows() {
         const date = this.worklogDay;
         return this.worklogOrderedMembers.map((member) => ({ member, log: this.worklogLogFor(member.username, date) }));
@@ -587,12 +602,46 @@
         this.worklogOpenEditor(this.worklogForm.username, next);
       },
       worklogOpenDatePicker() {
-        const el = this.$refs.worklogDate;
-        if (!el) return;
-        if (typeof el.showPicker === 'function') {
-          try { el.showPicker(); return; } catch {}
+        if (this.worklogFormReadOnly) return;
+        const d = parseDate(this.worklogForm.date);
+        this.worklogDateReel = { open: true, year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+        this.$nextTick(() => {
+          this.worklogReelScroll();
+          const panel = this.$refs.worklogReel;
+          if (panel && panel.focus) panel.focus();
+        });
+      },
+      worklogReelScroll() {
+        const root = this.$refs.worklogReel;
+        if (!root) return;
+        root.querySelectorAll('.lg-reel-col').forEach((col) => {
+          const on = col.querySelector('button.on');
+          if (on) col.scrollTop = on.offsetTop - col.clientHeight / 2 + on.offsetHeight / 2;
+        });
+      },
+      worklogSetReel(kind, value) {
+        const r = this.worklogDateReel;
+        const n = Number(value);
+        if (kind === 'year') r.year = n;
+        else if (kind === 'month') r.month = n;
+        else r.day = n;
+        const maxDay = new Date(r.year, r.month, 0).getDate();
+        if (r.day > maxDay) r.day = maxDay;
+        this.$nextTick(() => this.worklogReelScroll());
+      },
+      worklogCloseDateReel() {
+        this.worklogDateReel = { ...this.worklogDateReel, open: false };
+      },
+      worklogConfirmDateReel() {
+        const r = this.worklogDateReel;
+        const iso = r.year + '-' + pad2(r.month) + '-' + pad2(r.day);
+        if (iso > this.worklogToday) {
+          this.toastMsg('请选择不晚于今天的日期', true);
+          return;
         }
-        el.focus();
+        this.worklogDateReel = { ...r, open: false };
+        this.worklogForm.date = iso;
+        this.worklogDateChanged();
       },
       async worklogDateChanged() {
         if (this.worklogFormReadOnly) return;

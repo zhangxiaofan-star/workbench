@@ -34,6 +34,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/model-preview.css?v=20261210m2">
 <link rel="stylesheet" href="/liquid-clear.css?v=20261211lg6">
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c2">
+<link rel="stylesheet" href="/liquid-components.css?v=20261212p4">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -94,10 +95,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <span class="b-gcount">{{ g.projects.length }}</span>
             <svg class="b-chev" :class="{open:!isOwnerCollapsed(g.owner)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
           </button>
-          <div v-show="!isOwnerCollapsed(g.owner)" class="b-groupitems" data-lqtabs data-lqtabs-v data-lqtabs-sel=".b-pill">
-            <button type="button" v-for="p in g.projects" :key="p.id" class="b-pill" :class="{on: (view==='tickets' || view==='worklog' || view==='summary') && p.id===projectId}" @click="selectProject(p.id)">
-              <span class="b-dot"></span><span class="b-pname">{{ p.name }}</span>
-            </button>
+          <div class="b-groupitems-wrap" :class="{folded:isOwnerCollapsed(g.owner)}">
+            <div class="b-groupitems" data-lqtabs data-lqtabs-v data-lqtabs-sel=".b-pill">
+              <button type="button" v-for="p in g.projects" :key="p.id" class="b-pill" :class="{on: (view==='tickets' || view==='worklog' || view==='summary') && p.id===projectId}" @click="selectProject(p.id)">
+                <span class="b-dot"></span><span class="b-pname">{{ p.name }}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -761,6 +764,28 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <div v-if="!worklogTicketPicker.loading && !worklogTicketPicker.error && !worklogTicketPicker.items.length" class="wl-ticket-empty">没有匹配的工单，换个主键关键字试试</div>
                   </div>
                   <div class="wl-ticket-foot"><span>↑↓ 选择</span><span>Enter 关联</span><span>Esc 关闭</span><span class="count">{{ worklogTicketPicker.items.length }} 个匹配</span></div>
+                </div>
+                <div v-if="worklogDateReel.open" class="lg-reel-mask" @click="worklogCloseDateReel"></div>
+                <div v-if="worklogDateReel.open" ref="worklogReel" class="lg-reel" role="dialog" aria-modal="true" aria-label="选择日志日期" tabindex="-1" @click.stop @keydown.esc.prevent="worklogCloseDateReel">
+                  <div class="lg-reel-head">
+                    <div><b>选择日期</b><span>{{ worklogDateReel.year }}年{{ worklogDateReel.month }}月{{ worklogDateReel.day }}日</span></div>
+                    <button type="button" class="lg-reel-x" aria-label="关闭" @click="worklogCloseDateReel">×</button>
+                  </div>
+                  <div class="lg-reel-cols">
+                    <div class="lg-reel-col" aria-label="年份">
+                      <button v-for="y in worklogReelYears" :key="'y'+y" type="button" :class="{on:y===worklogDateReel.year}" @click="worklogSetReel('year', y)">{{ y }}</button>
+                    </div>
+                    <div class="lg-reel-col" aria-label="月份">
+                      <button v-for="m in 12" :key="'m'+m" type="button" :class="{on:m===worklogDateReel.month}" @click="worklogSetReel('month', m)">{{ m }}月</button>
+                    </div>
+                    <div class="lg-reel-col" aria-label="日期">
+                      <button v-for="d in worklogReelDays" :key="'d'+d" type="button" :class="{on:d===worklogDateReel.day}" @click="worklogSetReel('day', d)">{{ d }}日</button>
+                    </div>
+                  </div>
+                  <div class="lg-reel-foot">
+                    <button type="button" class="btn ghost" @click="worklogCloseDateReel">取消</button>
+                    <button type="button" class="btn primary" @click="worklogConfirmDateReel">确定</button>
+                  </div>
                 </div>
               </teleport>
             </div>
@@ -1822,7 +1847,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       </div>
       <div class="mfoot">
         <button v-if="dialog.mode!=='alert'" class="btn ghost" @click="closeDialog(false)">{{ dialog.cancelText }}</button>
-        <button class="btn" :class="dialog.danger ? 'danger' : 'primary'" @click="closeDialog(true)">{{ dialog.okText }}</button>
+        <div v-if="dialog.danger && dialog.mode!=='prompt'" ref="slideTrack" class="lg-slide">
+          <div class="lg-slide-fill" :style="{ width: dialog.slidePct + '%' }"></div>
+          <span class="lg-slide-label">{{ dialog.slidePct > 1 ? '继续向右滑动' : '滑动确认' }}</span>
+          <button ref="slideKnob" type="button" class="lg-slide-knob" role="slider" :aria-valuenow="Math.round(dialog.slidePct)" aria-valuemin="0" aria-valuemax="100" aria-label="向右滑动确认" :style="{ left: 'calc(4px + (100% - 42px) * ' + (dialog.slidePct / 100) + ')' }" @pointerdown="slideConfirmStart" @pointermove="slideConfirmMove" @pointerup="slideConfirmEnd" @pointercancel="slideConfirmEnd" @keydown.right.prevent="slideConfirmKey(10)" @keydown.end.prevent="slideConfirmKey(100)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <button v-else class="btn" :class="dialog.danger ? 'danger' : 'primary'" @click="closeDialog(true)">{{ dialog.okText }}</button>
       </div>
     </div>
   </div>
@@ -2028,6 +2060,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           </div>
           <div v-if="pmSelectedBody" class="pm-selbar">
             <span class="pm-selname">已选 <b>{{ pmSelectedBody.label }}</b></span>
+            <label class="pm-opacity" title="调整选中零件透明度">
+              <span>透明度</span>
+              <input type="range" min="8" max="100" step="1" :value="Math.round(pmSelectedBody.opacity == null ? (pmSelectedBody.ghost ? 32 : 100) : pmSelectedBody.opacity * 100)" @input="pmSetOpacity($event.target.value)">
+              <b>{{ Math.round(pmSelectedBody.opacity == null ? (pmSelectedBody.ghost ? 32 : 100) : pmSelectedBody.opacity * 100) }}%</b>
+            </label>
             <button type="button" class="pm-selbtn" :class="{on: pmSelectedBody.ghost}" @click="pmSelGhost">{{ pmSelectedBody.ghost ? '取消半透明' : '半透明' }}</button>
             <button type="button" class="pm-selbtn" @click="pmSelHide">隐藏</button>
             <button type="button" class="pm-selbtn ghost" @click="pmClearSel">取消选择</button>
@@ -2086,11 +2123,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
-<script src="/worklog.js?v=20261212w8"></script>
+<script src="/worklog.js?v=20261212w9"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261211z86"></script>
+<script src="/app.js?v=20261212z88"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll6"></script>
+<script src="/liquid-components.js?v=20261212p2"></script>
 <script src="/liquid-orb.js?v=20261211o9"></script>
 </body>
 </html>

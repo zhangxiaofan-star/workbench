@@ -319,7 +319,7 @@ const app = createApp({
       columnSettingsOpen: false,
       columnDraft: [],
       collapsedOwners: (() => { try { const v = JSON.parse(localStorage.getItem('wb_collapsed_owners') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })(),
-      dialog: { open: false, mode: 'confirm', title: '', message: '', value: '', okText: '确定', cancelText: '取消', danger: false },
+      dialog: { open: false, mode: 'confirm', title: '', message: '', value: '', okText: '确定', cancelText: '取消', danger: false, slidePct: 0, slideDone: false },
       permDialog: { open: false, username: '', projectId: null, role: 'read', can_manage_templates: false, saving: false, existing: false },
     };
   },
@@ -3237,7 +3237,7 @@ const app = createApp({
     openDialog(opts) {
       return new Promise((resolve) => {
         this._dialogResolve = resolve;
-        this.dialog = { open: true, mode: 'confirm', title: '', message: '', value: '', okText: '确定', cancelText: '取消', danger: false, ...opts };
+        this.dialog = { open: true, mode: 'confirm', title: '', message: '', value: '', okText: '确定', cancelText: '取消', danger: false, slidePct: 0, slideDone: false, ...opts };
         this.$nextTick(() => {
           const el = this.$refs.dialogInput;
           if (el) { el.focus(); if (el.select) el.select(); }
@@ -3255,8 +3255,47 @@ const app = createApp({
       const mode = this.dialog.mode;
       const value = this.dialog.value;
       this._dialogResolve = null;
+      this._slide = null;
       this.dialog = { ...this.dialog, open: false };
       if (resolve) resolve(ok ? (mode === 'prompt' ? value : true) : (mode === 'prompt' ? null : false));
+    },
+    slideConfirmStart(e) {
+      const d = this.dialog;
+      if (!d.danger || d.mode === 'prompt' || d.slideDone) return;
+      const track = this.$refs.slideTrack;
+      const knob = this.$refs.slideKnob;
+      if (!track || !knob) return;
+      const rect = track.getBoundingClientRect();
+      this._slide = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startPct: d.slidePct,
+        max: Math.max(1, rect.width - knob.offsetWidth - 8),
+      };
+      try { knob.setPointerCapture(e.pointerId); } catch {}
+      e.preventDefault();
+    },
+    slideConfirmMove(e) {
+      const s = this._slide;
+      if (!s || e.pointerId !== s.pointerId) return;
+      const pct = Math.max(0, Math.min(100, s.startPct + (e.clientX - s.startX) / s.max * 100));
+      this.dialog.slidePct = pct;
+      if (pct >= 99) {
+        this.dialog.slideDone = true;
+        this._slide = null;
+        this.closeDialog(true);
+      }
+    },
+    slideConfirmEnd(e) {
+      if (!this._slide) return;
+      this._slide = null;
+      if (!this.dialog.slideDone) this.dialog.slidePct = 0;
+    },
+    slideConfirmKey(inc) {
+      const d = this.dialog;
+      if (!d.danger || d.mode === 'prompt' || d.slideDone) return;
+      d.slidePct = Math.min(100, d.slidePct + inc);
+      if (d.slidePct >= 99) { d.slideDone = true; this.closeDialog(true); }
     },
     ticketSummary(t) {
       if (!t) return '';
@@ -4933,7 +4972,7 @@ const app = createApp({
         }
         if (!this.preview || this.preview._seq !== seq) return;
         this.pmNote = '';
-        this.pmBodies = (out.bodies || []).map((b) => ({ ...b, hidden: false, ghost: false }));
+        this.pmBodies = (out.bodies || []).map((b) => ({ ...b, hidden: false, ghost: false, opacity: 1 }));
         this.pmSelectedId = null;
         viewer.onPick((hit) => {
           if (!this.preview || this.preview._seq !== seq) return;
@@ -5000,7 +5039,10 @@ const app = createApp({
     pmShowAll() {
       for (const body of this.pmParts) {
         if (body.hidden) { body.hidden = false; if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setVisible(i, true); }
-        if (body.ghost) { body.ghost = false; if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, 1); }
+        if (body.ghost || body.opacity < 1) {
+          body.ghost = false; body.opacity = 1;
+          if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, 1);
+        }
       }
       this.pmClearSel();
       this.pmRecent = [];
@@ -5018,7 +5060,17 @@ const app = createApp({
     },
     pmToggleGhost(body) {
       body.ghost = !body.ghost;
-      if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, body.ghost ? 0.32 : 1);
+      body.opacity = body.ghost ? 0.32 : 1;
+      if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, body.opacity);
+      this.pmSyncRecent(body);
+    },
+    pmSetOpacity(value) {
+      const body = this.pmSelectedBody;
+      if (!body) return;
+      const v = Math.max(0.08, Math.min(1, Number(value) / 100));
+      body.opacity = v;
+      body.ghost = v < 0.995;
+      if (this.pmViewer) for (const i of (body.meshIndices || [])) this.pmViewer.setOpacity(i, v);
       this.pmSyncRecent(body);
     },
     pmSyncRecent(body) {
