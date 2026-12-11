@@ -21,11 +21,12 @@
   isolation:isolate;
 }
 .lqt-lens.show{opacity:1}
-.lqt-lens-inner{display:none!important}
-.lqt-lens-label{
+.lqt-lens-inner{display:block;position:absolute;inset:0;z-index:1;pointer-events:none}
+ .lqt-lens-label{
   position:absolute;display:flex;align-items:center;justify-content:center;
   white-space:nowrap;line-height:1;font-weight:600;color:#111214;pointer-events:none;
   gap:.22em;transform-origin:center;
+  text-shadow:0.35px 0 rgba(255,40,40,.10),-0.35px 0 rgba(0,120,255,.12);
   text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased;
 }
 /* cloned tab contents keep their own count badges and icons */
@@ -36,8 +37,8 @@
 }
 /* soften the cut at the lens rim without inventing a centered label */
 .lqt-lens-inner{
-  -webkit-mask-image:radial-gradient(ellipse at center,#000 52%,rgba(0,0,0,.58) 78%,transparent 97%);
-  mask-image:radial-gradient(ellipse at center,#000 52%,rgba(0,0,0,.58) 78%,transparent 97%);
+  -webkit-mask-image:radial-gradient(ellipse at center,#000 62%,rgba(0,0,0,.68) 82%,transparent 98%);
+  mask-image:radial-gradient(ellipse at center,#000 62%,rgba(0,0,0,.68) 82%,transparent 98%);
 }
 .lqt-lens-shine{
   position:absolute;inset:0;z-index:0;border-radius:inherit;pointer-events:none;

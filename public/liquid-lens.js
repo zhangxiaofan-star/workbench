@@ -55,6 +55,34 @@
     }
     return lens;
   }
+  // 按原始坐标铺开整条 Tab，再由 inner 统一放大 1.25；镜头宽度=当前 Tab 宽度*1.25，
+  // 因此镜片里主要只看到当前标签本身，不会被误认为另加了一个按钮名。
+  function buildLensLabels(container, inner) {
+    inner.innerHTML = '';
+    const cr = container.getBoundingClientRect();
+    for (const btn of buttons(container)) {
+      const r = btn.getBoundingClientRect();
+      if (r.width < 1) continue;
+      const text = String(btn.textContent || '').replace(/s+/g, ' ').trim();
+      if (!text) continue;
+      const cs = getComputedStyle(btn);
+      const label = document.createElement('span');
+      label.className = 'lqt-lens-label';
+      label.style.left = (r.left - cr.left) + 'px';
+      label.style.top = (r.top - cr.top) + 'px';
+      label.style.width = r.width + 'px';
+      label.style.height = r.height + 'px';
+      label.style.fontFamily = cs.fontFamily;
+      label.style.fontSize = cs.fontSize;
+      label.style.fontWeight = cs.fontWeight;
+      label.style.letterSpacing = cs.letterSpacing;
+      label.style.color = cs.color;
+      const clone = btn.cloneNode(true);
+      clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      label.append(...Array.from(clone.childNodes));
+      inner.appendChild(label);
+    }
+  }
   function releaseContainer(s) {
     if (st && st.container === s.container) return;
     s.container.classList.remove('lqt-lens-on');
@@ -66,12 +94,28 @@
   function render() {
     if (!st) return;
     const s = st;
-    const w = s.baseW;
-    const h = s.baseH;
+    const cr = s.container.getBoundingClientRect();
+    const btn = nearest(s.container, s.pointerX == null ? s.cx : s.pointerX) || s.startBtn;
+    const r = btn.getBoundingClientRect();
+    // 镜头中心吸附到最近 Tab 的中心，避免停在两段之间时把两边的字各切一半
+    s.cx = r.left - cr.left + r.width / 2;
+    s.cy = r.top - cr.top + r.height / 2;
+    const w = Math.max(24, r.width * 1.25);
+    const h = Math.max(24, r.height * 1.25);
+    s.baseW = w;
+    s.baseH = h;
+    const left = s.cx - w / 2;
+    const top = s.cy - h / 2;
     s.lens.style.width = w + 'px';
     s.lens.style.height = h + 'px';
-    s.lens.style.left = (s.cx - w / 2) + 'px';
-    s.lens.style.top = (s.cy - h / 2) + 'px';
+    s.lens.style.left = left + 'px';
+    s.lens.style.top = top + 'px';
+    s.inner.style.left = (-left) + 'px';
+    s.inner.style.top = (-top) + 'px';
+    s.inner.style.width = s.container.clientWidth + 'px';
+    s.inner.style.height = s.container.clientHeight + 'px';
+    s.inner.style.transformOrigin = (s.cx) + 'px ' + (s.cy) + 'px';
+    s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
   }
   function show(container, btn, e) {
     const cr = container.getBoundingClientRect();
@@ -85,18 +129,24 @@
       positionSet = true;
     }
     container.classList.add('lqt-lens-on');
+    buildLensLabels(container, inner);
     st = {
       container, lens, inner,
       startBtn: btn, pointerId: e.pointerId,
       startClientX: e.clientX, lastClientX: e.clientX,
+      pointerX: r.left - cr.left + r.width / 2,
       cx: r.left - cr.left + r.width / 2,
       cy: r.top - cr.top + r.height / 2,
-      baseW: 48,
-      baseH: 36,
-      stretch: 0, sx: 1, sy: 1, moved: false, positionSet,
+      baseW: Math.max(24, r.width * 1.25),
+      baseH: Math.max(24, r.height * 1.25),
+      stretch: 0, sx: 1.25, sy: 1.25, moved: false, positionSet,
     };
     render();
-    requestAnimationFrame(() => { if (st && st.lens) st.lens.classList.add('show'); });
+    requestAnimationFrame(() => {
+      if (!st || !st.lens) return;
+      st.lens.style.transition = 'opacity .12s ease,left .16s cubic-bezier(.22,.9,.28,1),top .16s cubic-bezier(.22,.9,.28,1),width .16s cubic-bezier(.22,.9,.28,1),height .16s cubic-bezier(.22,.9,.28,1)';
+      st.lens.classList.add('show');
+    });
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
@@ -136,14 +186,21 @@
     const r = target.getBoundingClientRect();
     const cx = r.left - cr.left + r.width / 2;
     const cy = r.top - cr.top + r.height / 2;
-    const w = s.baseW;
-    const h = s.baseH;
+    const w = Math.max(24, r.width * 1.25);
+    const h = Math.max(24, r.height * 1.25);
+    s.baseW = w;
+    s.baseH = h;
     const ease = 'cubic-bezier(.22,.9,.26,1)';
     s.lens.style.transition = 'left .24s ' + ease + ',top .24s ' + ease + ',width .24s ' + ease + ',height .24s ' + ease;
     s.lens.style.width = w + 'px';
     s.lens.style.height = h + 'px';
     s.lens.style.left = (cx - w / 2) + 'px';
     s.lens.style.top = (cy - h / 2) + 'px';
+    s.inner.style.transition = 'left .24s ' + ease + ',top .24s ' + ease + ',transform-origin .24s ' + ease;
+    s.inner.style.left = (-(cx - w / 2)) + 'px';
+    s.inner.style.top = (-(cy - h / 2)) + 'px';
+    s.inner.style.transformOrigin = cx + 'px ' + cy + 'px';
+    s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
     setTimeout(() => {
       s.lens.style.transition = 'opacity .18s ease';
       s.lens.classList.remove('show');
@@ -159,7 +216,7 @@
     if (!cr.width) return;
     const x = Math.max(0, Math.min(cr.width, e.clientX - cr.left));
     if (Math.abs(e.clientX - st.startClientX) > 3) st.moved = true;
-    st.cx = x;
+    st.pointerX = x;
     render();
     if (st.moved) e.preventDefault();
   }
