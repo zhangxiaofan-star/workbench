@@ -131,7 +131,7 @@ const app = createApp({
       uploadAssignee: '',
       templateOpen: false,
       templateEditId: null,
-      templateForm: { name: '', description: '', default_assignee: '', default_proposer: '', fields: [] },
+      templateForm: { name: '', description: '', default_assignee: '', default_proposer: '', fields: [], project_ids: [], owner_project_id: null },
       templatePresetOpen: {},
       templatePresetDraft: {},
       templateError: '',
@@ -587,6 +587,12 @@ const app = createApp({
     },
     allOwnersCollapsed() {
       return this.projectGroups.length > 0 && this.projectGroups.every((g) => this.collapsedOwners.includes(g.owner));
+    },
+    templateProjectChoices() {
+      const list = (this.projects || []).slice().sort((a, b) => (Number(b.enabled !== 0) - Number(a.enabled !== 0)) || String(a.name).localeCompare(String(b.name)));
+      if (this.profile?.is_admin) return list;
+      const owner = this.templateForm?.owner_project_id;
+      return list.filter((p) => p.id === owner || p.role === 'admin' || p.template_manage);
     },
     templateOptions() {
       return this.templates.map((t) => ({ value: t.id, label: t.name, desc: t.ticket_count + ' 条工单' }));
@@ -2967,12 +2973,27 @@ const app = createApp({
             default_assignee: t.default_assignee || '',
             default_proposer: t.default_proposer || '',
             fields: (t.fields || []).map((f) => ({ ...f, options: [...(f.options || [])] })),
+            owner_project_id: t.project_id,
+            project_ids: (t.project_ids && t.project_ids.length ? [...t.project_ids] : [t.project_id]),
           }
-        : { name: '', description: '', default_assignee: '', default_proposer: '', fields: [this.standardTemplateField('workpiece_type'), this.standardTemplateField('operation_id'), this.newTemplateField()] };
+        : {
+            name: '', description: '', default_assignee: '', default_proposer: '',
+            fields: [this.standardTemplateField('workpiece_type'), this.standardTemplateField('operation_id'), this.newTemplateField()],
+            owner_project_id: this.projectId,
+            project_ids: this.projectId ? [this.projectId] : [],
+          };
       this.templatePresetOpen = {};
       this.templatePresetDraft = {};
       this.loadAssignMembers(true);
       this.templateOpen = true;
+    },
+    toggleTemplateProject(id) {
+      const owner = this.templateForm.owner_project_id;
+      if (id === owner) return;
+      const list = this.templateForm.project_ids;
+      const i = list.indexOf(id);
+      if (i >= 0) list.splice(i, 1);
+      else list.push(id);
     },
     addTemplateField() {
       if (this.templateForm.fields.length >= 20) return;
@@ -3019,6 +3040,7 @@ const app = createApp({
           default_assignee: this.templateForm.default_assignee || '',
           default_proposer: this.templateForm.default_proposer || '',
           fields: allFields.map((f) => ({ ...f, label: f.system ? f.label : String(f.label).trim() })),
+          project_ids: this.templateForm.project_ids || [],
         };
         let saved;
         if (this.templateEditId) {

@@ -1781,3 +1781,21 @@ html.light .storage-file:hover{background:#f0f9ff}
 html.light .storage-file em{color:#5f7b91}
 html.light .storage-file b{color:#173a50}
 @media(max-width:900px){.storage-grid{grid-template-columns:1fr}}
+
+/* 工单模板：使用项目 */
+.tplprojects{margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:9.5px;color:var(--ink3)}
+.tplprojects span{padding:2px 7px;border-radius:999px;background:rgba(125,211,252,.08);border:1px solid rgba(125,211,252,.16);color:var(--ink2);font-size:9px}
+.rolebadge.shared{color:#c4b5fd;border-color:rgba(196,181,253,.28);background:rgba(196,181,253,.08)}
+.tplprojlist{display:flex;flex-wrap:wrap;gap:7px}
+.tplproj{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.03);font-size:11px;color:var(--ink2);cursor:pointer}
+.tplproj.on{border-color:rgba(125,211,252,.4);background:rgba(125,211,252,.1);color:var(--ink)}
+.tplproj.locked{cursor:default}
+.tplproj input{accent-color:#38bdf8;width:13px;height:13px}
+.tplproj em{font-style:normal;font-size:8.5px;color:var(--ink3);padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.06)}
+.tplproj em.off{color:#fca5a5}
+html.light .tplprojects span{background:#f0f9ff;border-color:#bae6fd;color:#173a50}
+html.light .rolebadge.shared{color:#6d28d9;background:#f5f3ff;border-color:#ddd6fe}
+html.light .tplproj{background:#fff;border-color:rgba(13,34,51,.12);color:#173a50}
+html.light .tplproj.on{background:#f0f9ff;border-color:#7dd3fc;color:#0b2c40}
+html.light .tplproj em{background:rgba(13,34,51,.06);color:#5f7b91}
+html.light .tplproj em.off{color:#b91c1c}

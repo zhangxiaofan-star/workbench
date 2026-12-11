@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261211y74">
+<link rel="stylesheet" href="/custom.css?v=20261211y75">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -804,7 +804,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
                 <section v-if="view==='templates'" class="screen on">
           <div class="pagehead">
-            <div><div class="ptitle">工单模板</div><div class="psub">当前项目 <b>{{ currentProject?.name }}</b> · 模板决定字段、主键、筛选与排序</div></div>
+            <div><div class="ptitle">工单模板</div><div class="psub">当前项目 <b>{{ currentProject?.name }}</b> · 模板可分配给多个项目使用 · 决定字段、主键、筛选与排序</div></div>
             <div class="phead-r">
               <button class="btn ghost" @click="view='tickets'">返回工单</button>
               <button v-if="canManageTemplates" class="btn primary" @click="openTemplateEditor()">新建模板</button>
@@ -813,7 +813,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <div class="tplgrid">
             <div class="panel glass tplcard" v-for="t in templates" :key="t.id" :class="{active: templateId===t.id}">
               <div class="tplhead">
-                <div><div class="tplname">{{ t.name }}<span v-if="templateId===t.id" class="rolebadge">当前</span></div><div class="tpldesc">{{ t.description || '未填写模板说明' }}</div></div>
+                <div><div class="tplname">{{ t.name }}<span v-if="templateId===t.id" class="rolebadge">当前</span><span v-if="t.project_id!==projectId" class="rolebadge shared">共享</span></div><div class="tpldesc">{{ t.description || '未填写模板说明' }}</div></div>
                 <div class="tplcount">{{ t.ticket_count }} 条工单</div>
               </div>
               <div class="tplfields">
@@ -821,9 +821,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   {{ f.label }}<em v-if="f.primary">主键</em><em v-if="f.sortable">排序</em>
                 </span>
               </div>
+              <div v-if="t.project_names && t.project_names.length" class="tplprojects">使用项目：<span v-for="n in t.project_names" :key="n">{{ n }}</span></div>
               <div class="tplactions">
                 <button class="btn small primary" @click="useTemplate(t)">查看工单</button>
-                <template v-if="canManageTemplates">
+                <template v-if="t.can_manage">
                   <button class="btn small ghost" @click="openTemplateEditor(t)">编辑</button>
                   <button class="btn small ghost" style="color:#fb7185;border-color:rgba(251,113,133,.3)" @click="deleteTemplate(t)">删除</button>
                 </template>
@@ -1685,6 +1686,17 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       <div class="mbody">
         <div class="field"><label>模板名称</label><input v-model="templateForm.name" placeholder="如：带工件类别模板"></div>
         <div class="field" style="margin-top:12px"><label>模板说明</label><input v-model="templateForm.description" placeholder="可选，说明这个模板适用于什么工件"></div>
+        <div class="field" style="margin-top:12px"><label>使用项目</label>
+          <div class="tplprojlist">
+            <label v-for="p in templateProjectChoices" :key="p.id" class="tplproj" :class="{on: templateForm.project_ids.includes(p.id), locked: p.id===templateForm.owner_project_id}">
+              <input type="checkbox" :checked="templateForm.project_ids.includes(p.id)" :disabled="p.id===templateForm.owner_project_id" @change="toggleTemplateProject(p.id)">
+              <span>{{ p.name }}</span>
+              <em v-if="p.id===templateForm.owner_project_id">创建项目</em>
+              <em v-else-if="p.enabled===0" class="off">停用</em>
+            </label>
+          </div>
+          <div class="note" style="margin-top:6px">勾选后该模板会出现在对应项目的「工单模板」页和上传任务的模板下拉里；创建项目始终可用，不能取消。</div>
+        </div>
         <div class="field" style="margin-top:12px"><label>默认指派人</label>
           <ui-select v-model="templateForm.default_assignee" :options="templateAssigneeOptions" placeholder="创建人（跟随上传者）" :menu-min-width="260" style="width:100%" @open="loadAssignMembers(true)"></ui-select>
           <div class="note" style="margin-top:6px">新建工单时自动指派；保存模板后此处设置对之后上传的工单生效，被指派人会收到工单通知。选择「创建人」即移除模板默认指派。</div>
@@ -2030,7 +2042,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261211z84"></script>
+<script src="/app.js?v=20261211z86"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

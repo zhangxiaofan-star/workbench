@@ -59,6 +59,12 @@ CREATE TABLE IF NOT EXISTS ticket_templates (
   created_at TEXT NOT NULL,
   UNIQUE(project_id, name)
 );
+CREATE TABLE IF NOT EXISTS ticket_template_projects (
+  template_id INTEGER NOT NULL,
+  project_id INTEGER NOT NULL,
+  PRIMARY KEY (template_id, project_id)
+);
+CREATE INDEX IF NOT EXISTS idx_template_projects_project ON ticket_template_projects(project_id);
 CREATE TABLE IF NOT EXISTS tickets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL,
@@ -655,6 +661,59 @@ function parseTemplate(row) {
 function templateById(id) {
   return parseTemplate(db.prepare('SELECT * FROM ticket_templates WHERE id = ?').get(Number(id)));
 }
+function templateProjectIds(templateId) {
+  return db.prepare('SELECT project_id FROM ticket_template_projects WHERE template_id = ? ORDER BY project_id')
+    .all(Number(templateId)).map((r) => r.project_id);
+}
+function templateAvailableFor(projectId, templateId) {
+  return !!db.prepare('SELECT 1 FROM ticket_template_projects WHERE project_id = ? AND template_id = ?')
+    .get(Number(projectId), Number(templateId));
+}
+function templatesForProject(projectId) {
+  return db.prepare(`SELECT t.* FROM ticket_templates t
+    JOIN ticket_template_projects tp ON tp.template_id = t.id
+    WHERE tp.project_id = ? ORDER BY t.id`).all(Number(projectId));
+}
+function setTemplateProjects(templateId, projectIds) {
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM ticket_template_projects WHERE template_id = ?').run(Number(templateId));
+    const ins = db.prepare('INSERT OR IGNORE INTO ticket_template_projects (template_id, project_id) VALUES (?, ?)');
+    for (const pid of projectIds) ins.run(Number(templateId), Number(pid));
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+function normalizeTemplateProjectIds(raw, ownerProjectId) {
+  const owner = Number(ownerProjectId);
+  const ids = new Set([owner]);
+  if (Array.isArray(raw)) {
+    for (const x of raw) {
+      const n = Number(x);
+      if (Number.isInteger(n) && n > 0) ids.add(n);
+    }
+  }
+  if (ids.size > 50) return null;
+  const existing = new Set(db.prepare('SELECT id FROM projects').all().map((r) => r.id));
+  if (!existing.has(owner)) return null;
+  for (const id of ids) if (!existing.has(id)) return null;
+  return Array.from(ids).sort((a, b) => a - b);
+}
+// 同一项目里不允许出现两个同名模板（共享进来的也算）
+function templateNameConflictProject(name, projectIds, excludeId) {
+  for (const pid of projectIds) {
+    const row = db.prepare(`SELECT t.id FROM ticket_templates t
+      JOIN ticket_template_projects tp ON tp.template_id = t.id
+      WHERE tp.project_id = ? AND t.name = ? AND t.id <> ? LIMIT 1`).get(Number(pid), name, Number(excludeId) || 0);
+    if (row) {
+      const p = db.prepare('SELECT name FROM projects WHERE id = ?').get(Number(pid));
+      return (p && p.name) || String(pid);
+    }
+  }
+  return '';
+}
 function keyHashFor(template, values, fallback) {
   const fields = (template && template.fields ? template.fields : normalizeTemplateFields([])).filter((f) => f.primary);
   if (!fields.length) return fallback || ('u:' + crypto.randomUUID());
@@ -669,12 +728,13 @@ function ensureDefaultTemplates() {
       const r = db.prepare('INSERT INTO ticket_templates (project_id, name, description, fields, label_id, created_by, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)')
         .run(project.id, '默认模板', '工件名 + 工序 ID 作为主键', JSON.stringify(BASE_TEMPLATE_FIELDS), 'system', nowIso());
       row = db.prepare('SELECT * FROM ticket_templates WHERE id = ?').get(Number(r.lastInsertRowid));
+      db.prepare('INSERT OR IGNORE INTO ticket_template_projects (template_id, project_id) VALUES (?, ?)').run(row.id, project.id);
     }
     const fallback = parseTemplate(row);
     const tickets = db.prepare('SELECT * FROM tickets WHERE project_id = ?').all(project.id);
     for (const t of tickets) {
       let tpl = templateById(t.template_id);
-      if (!tpl || tpl.project_id !== project.id) tpl = fallback;
+      if (!tpl || !templateAvailableFor(project.id, tpl.id)) tpl = fallback;
       const values = { workpiece_type: t.workpiece_type, operation_id: t.operation_id, ...parseJsonObject(t.extra_fields) };
       const hash = keyHashFor(tpl, values, t.key_hash);
       if (t.template_id !== tpl.id || !t.key_hash) {
@@ -804,6 +864,7 @@ function seedDemoTickets() {
 db.exec("UPDATE tickets SET status='rework_2' WHERE status='pending'");
 db.exec("UPDATE tickets SET status='testing' WHERE status='doing'");
 seed();
+db.exec("INSERT OR IGNORE INTO ticket_template_projects (template_id, project_id) SELECT id, project_id FROM ticket_templates");
 ensureTicketIssues();
 db.exec("UPDATE tickets SET assignee = COALESCE(NULLIF(assignee,''), (SELECT pm.username FROM project_members pm WHERE pm.project_id = tickets.project_id AND pm.role = 'admin' ORDER BY pm.id LIMIT 1), '')");
 db.exec("UPDATE tickets SET assignees = json_array(assignee) WHERE assignee <> '' AND (assignees IS NULL OR assignees = '' OR assignees = '[]')");
@@ -1228,7 +1289,9 @@ function canManageTemplates(req, projectId) {
 function createDefaultTemplate(projectId, username = 'system') {
   const r = db.prepare('INSERT INTO ticket_templates (project_id, name, description, fields, label_id, created_by, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)')
     .run(projectId, '默认模板', '工件名 + 工序 ID 作为主键', JSON.stringify(BASE_TEMPLATE_FIELDS), username, nowIso());
-  return templateById(Number(r.lastInsertRowid));
+  const tpl = templateById(Number(r.lastInsertRowid));
+  db.prepare('INSERT OR IGNORE INTO ticket_template_projects (template_id, project_id) VALUES (?, ?)').run(tpl.id, projectId);
+  return tpl;
 }
 function filePermsFor(req) {
   if (isAdminReq(req)) return { access: 1, download: 1, upload: 1, delete: 1 };
@@ -1645,7 +1708,14 @@ function templateView(row) {
   if (!t) return null;
   const { label_id, ...rest } = t;
   const ticket_count = db.prepare('SELECT COUNT(*) AS c FROM tickets WHERE template_id = ?').get(t.id).c;
-  return { ...rest, ticket_count };
+  const projectIds = templateProjectIds(t.id);
+  const projectNames = new Map(db.prepare('SELECT id, name FROM projects').all().map((p) => [p.id, p.name]));
+  return {
+    ...rest,
+    ticket_count,
+    project_ids: projectIds,
+    project_names: projectIds.map((id) => projectNames.get(id)).filter(Boolean),
+  };
 }
 
 function parseTaskName(name) {
@@ -1903,8 +1973,15 @@ app.get('/api/projects/:id/templates', (req, res) => {
   const projectId = Number(req.params.id);
   if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
   if (!canRead(projectId, req.user)) return deny(res);
-  const rows = db.prepare('SELECT * FROM ticket_templates WHERE project_id = ? ORDER BY id').all(projectId);
-  res.json({ items: rows.map(templateView), can_manage: canManageTemplates(req, projectId) ? 1 : 0 });
+  const rows = templatesForProject(projectId);
+  const ownerManage = canManageTemplates(req, projectId);
+  res.json({
+    items: rows.map((row) => ({
+      ...templateView(row),
+      can_manage: (isAdminReq(req) || (row.project_id === projectId && ownerManage)) ? 1 : 0,
+    })),
+    can_manage: ownerManage ? 1 : 0,
+  });
 });
 
 app.post('/api/projects/:id/templates', (req, res) => {
@@ -1921,11 +1998,20 @@ app.post('/api/projects/:id/templates', (req, res) => {
   const fields = normalizeTemplateFields(req.body?.fields);
   const labels = fields.filter((f) => !f.system).map((f) => f.label);
   if (new Set(labels).size !== labels.length) return res.status(400).json({ error: '自定义字段名称不能重复' });
+  const projectIds = normalizeTemplateProjectIds(req.body?.project_ids, projectId);
+  if (!projectIds) return res.status(400).json({ error: '使用项目不合法' });
+  if (!isAdminReq(req) && !projectIds.every((pid) => pid === projectId || canManageTemplates(req, pid))) {
+    return res.status(400).json({ error: '需要目标项目的模板管理权限' });
+  }
+  const nameConflict = templateNameConflictProject(name, projectIds, 0);
+  if (nameConflict) return res.status(409).json({ error: '项目「' + nameConflict + '」已有同名模板' });
   if (db.prepare('SELECT id FROM ticket_templates WHERE project_id = ? AND name = ?').get(projectId, name)) return res.status(409).json({ error: '该模板名称已存在' });
   const r = db.prepare('INSERT INTO ticket_templates (project_id, name, description, fields, label_id, created_by, created_at, default_assignee, default_proposer) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)')
     .run(projectId, name, description, JSON.stringify(fields), req.user, nowIso(), defaultAssignee, defaultProposer);
-  const tpl = templateView(db.prepare('SELECT * FROM ticket_templates WHERE id = ?').get(Number(r.lastInsertRowid)));
-  auditLog(req, 'template.create', { projectId, filePath: name, detail: '模板 #' + tpl.id });
+  const tplId = Number(r.lastInsertRowid);
+  setTemplateProjects(tplId, projectIds);
+  const tpl = templateView(db.prepare('SELECT * FROM ticket_templates WHERE id = ?').get(tplId));
+  auditLog(req, 'template.create', { projectId, filePath: name, detail: '模板 #' + tpl.id + ' · 使用项目 ' + projectIds.join(',') });
   res.json(tpl);
 });
 
@@ -1945,6 +2031,25 @@ app.patch('/api/templates/:id', (req, res) => {
   const fields = req.body?.fields === undefined ? parseTemplate(row).fields : normalizeTemplateFields(req.body.fields);
   const labels = fields.filter((f) => !f.system).map((f) => f.label);
   if (new Set(labels).size !== labels.length) return res.status(400).json({ error: '自定义字段名称不能重复' });
+  let projectIds = null;
+  if (req.body?.project_ids !== undefined) {
+    projectIds = normalizeTemplateProjectIds(req.body.project_ids, row.project_id);
+    if (!projectIds) return res.status(400).json({ error: '使用项目不合法' });
+    if (!isAdminReq(req)) {
+      const current = new Set(templateProjectIds(id));
+      const changed = projectIds.filter((pid) => !current.has(pid));
+      const removed = Array.from(current).filter((pid) => !projectIds.includes(pid));
+      for (const pid of changed.concat(removed)) {
+        if (pid !== row.project_id && !canManageTemplates(req, pid)) {
+          return res.status(400).json({ error: '需要目标项目的模板管理权限' });
+        }
+      }
+    }
+  }
+  if (projectIds || req.body?.name !== undefined) {
+    const conflict = templateNameConflictProject(name, projectIds || templateProjectIds(id), id);
+    if (conflict) return res.status(409).json({ error: '项目「' + conflict + '」已有同名模板' });
+  }
   const next = { ...row, name, description, fields, default_assignee: defaultAssignee, default_proposer: defaultProposer };
   const tickets = db.prepare('SELECT * FROM tickets WHERE template_id = ?').all(id);
   const updates = [];
@@ -1966,8 +2071,12 @@ app.patch('/api/templates/:id', (req, res) => {
     db.exec('ROLLBACK');
     throw e;
   }
+  if (projectIds) setTemplateProjects(id, projectIds);
   const tpl = templateView(db.prepare('SELECT * FROM ticket_templates WHERE id = ?').get(id));
-  auditLog(req, 'template.update', { projectId: row.project_id, filePath: name, detail: '模板 #' + id });
+  auditLog(req, 'template.update', {
+    projectId: row.project_id, filePath: name,
+    detail: '模板 #' + id + (projectIds ? ' · 使用项目 ' + projectIds.join(',') : ''),
+  });
   res.json(tpl);
 });
 
@@ -1998,6 +2107,7 @@ app.delete('/api/templates/:id', (req, res) => {
   if (ticketCount) return res.status(409).json({ error: '模板下还有 ' + ticketCount + ' 条工单，不能删除' });
   const total = db.prepare('SELECT COUNT(*) AS c FROM ticket_templates WHERE project_id = ?').get(row.project_id).c;
   if (total <= 1) return res.status(409).json({ error: '每个项目至少保留一个模板' });
+  db.prepare('DELETE FROM ticket_template_projects WHERE template_id = ?').run(id);
   db.prepare('DELETE FROM ticket_templates WHERE id = ?').run(id);
   auditLog(req, 'template.delete', { projectId: row.project_id, filePath: row.name, detail: '模板 #' + id });
   res.json({ ok: true });
@@ -2713,8 +2823,8 @@ app.get('/api/projects/:id/tickets', (req, res) => {
   if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
   if (!canRead(projectId, req.user)) return deny(res);
   let template = templateById(Number(req.query.template_id) || 0);
-  if (!template || template.project_id !== projectId) {
-    template = parseTemplate(db.prepare('SELECT * FROM ticket_templates WHERE project_id = ? ORDER BY id LIMIT 1').get(projectId));
+  if (!template || !templateAvailableFor(projectId, template.id)) {
+    template = parseTemplate(templatesForProject(projectId)[0]);
   }
   if (!template) return res.status(400).json({ error: '项目还没有工单模板' });
   const fields = template.fields;
@@ -3650,8 +3760,8 @@ async function createOrAppendRun(req, res, projectId, fixedTicketId) {
       template = templateById(ticket.template_id);
     } else {
       template = templateById(Number(req.query.template_id) || 0);
-      if (!template || template.project_id !== projectId) {
-        template = parseTemplate(db.prepare('SELECT * FROM ticket_templates WHERE project_id = ? ORDER BY id LIMIT 1').get(projectId));
+      if (!template || !templateAvailableFor(projectId, template.id)) {
+        template = parseTemplate(templatesForProject(projectId)[0]);
       }
       if (!template) { fs.unlinkSync(tmp); return res.status(400).json({ error: '请先在「工单模板」中创建模板' }); }
       const values = {};
@@ -3750,8 +3860,8 @@ app.post('/api/projects/:id/tickets/folder/init', (req, res) => {
     if (requestedAssignee && !projectMemberExists(projectId, requestedAssignee)) return res.status(400).json({ error: '指派人不是项目成员' });
     if (requestedProposer && !projectMemberExists(projectId, requestedProposer)) return res.status(400).json({ error: '提出人不是项目成员' });
     let template = templateById(Number(req.body?.template_id) || 0);
-    if (!template || template.project_id !== projectId) {
-      template = parseTemplate(db.prepare('SELECT * FROM ticket_templates WHERE project_id = ? ORDER BY id LIMIT 1').get(projectId));
+    if (!template || !templateAvailableFor(projectId, template.id)) {
+      template = parseTemplate(templatesForProject(projectId)[0]);
     }
     if (!template) return res.status(400).json({ error: '请先创建工单模板' });
     const posted = req.body?.fields && typeof req.body.fields === 'object' ? req.body.fields : {};
