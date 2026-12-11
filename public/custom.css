@@ -1741,3 +1741,8 @@ html.light .batchbtn{background:#fff;border-color:rgba(13,34,51,.12);color:#0b2c
 html.light .batchbtn:hover{background:#e0f2fe;border-color:#7dd3fc}
 html.light .batchbtn.danger{color:#b91c1c}
 html.light .batchbtn.danger:hover{background:#fef2f2;border-color:#fca5a5}
+
+/* 后台在线会话：默认只展示前 12 条，展开后在框内滚动 */
+.admin-sessions-scroll{max-height:560px;overflow-y:auto;border-radius:12px}
+.admin-sessions-scroll thead th{position:sticky;top:0;z-index:1;background:rgba(12,28,42,.94);backdrop-filter:blur(8px)}
+html.light .admin-sessions-scroll thead th{background:rgba(255,255,255,.95)}

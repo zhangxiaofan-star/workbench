@@ -305,6 +305,7 @@ const app = createApp({
       commentMembers: [],
       adminSessions: [],
       adminSessionsLoading: false,
+      adminSessionsExpanded: false,
       adminStats: null,
       adminStatsDays: 30,
       adminStatsLoading: false,
@@ -751,6 +752,10 @@ const app = createApp({
     },
     allFilesSelected() {
       return this.fileEntries.length > 0 && this.fileSelected.length === this.fileEntries.length;
+    },
+    visibleAdminSessions() {
+      const list = this.adminSessions || [];
+      return this.adminSessionsExpanded ? list : list.slice(0, 12);
     },
     movePathSegments() {
       return (this.moveDialog.path || '').split('/').filter(Boolean);
@@ -4990,6 +4995,17 @@ const app = createApp({
       if (this.notifOpen) { this.notifOpen = false; return; }
       if (this.ticketDrawer) { this.closeTicketDrawer(); return; }
       if (this.lightboxUrl) this.lightboxUrl = '';
+    },
+  },
+  watch: {
+    adminTab() {
+      // 切分栏时回到顶部，避免继承上一栏的滚动位置看起来像停在半截
+      this.adminSessionsExpanded = false;
+      if (this.focusPermUser) return;
+      this.$nextTick(() => {
+        const el = document.querySelector('.admin-content');
+        if (el) el.scrollTop = 0;
+      });
     },
   },
   mounted() {
