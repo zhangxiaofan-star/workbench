@@ -29,7 +29,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
-<link rel="stylesheet" href="/worklog.css?v=20261211w10">
+<link rel="stylesheet" href="/worklog.css?v=20261211w11">
 <link rel="stylesheet" href="/model-preview.css?v=20261210m2">
 </head>
 <body>
@@ -568,7 +568,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                         <div class="sched-daynum"><span>{{ cell.day }}</span><small v-if="cell.isToday">今天</small><em v-if="cell.expected" class="wl-ratio" :class="{full: cell.filled >= cell.expected}">{{ cell.filled }}/{{ cell.expected }}</em></div>
                         <div v-if="cell.expected" class="wl-prog" :class="{full: cell.filled >= cell.expected}"><i :style="{width: cell.pct + '%'}"></i></div>
                         <div class="wl-mrows">
-                          <button type="button" v-for="log in cell.previews" :key="log.id" class="wl-mrow" :title="worklogFirstLine(log)" @click.stop="worklogOpenEditor(log.username, log.date)"><span class="sched-av">{{ worklogInitial(log.username) }}</span><span>{{ worklogFirstLine(log) }}</span></button>
+                          <button type="button" v-for="log in cell.previews" :key="log.id" class="wl-mrow" :title="worklogFirstLine(log)" @click.stop="worklogOpenEditor(log.username, log.date)"><span class="sched-av">{{ worklogInitial(log.username) }}</span><span>{{ worklogFirstLine(log) }}<b v-if="worklogLogHasTicket(log)" class="wl-linkmark"></b></span></button>
                           <span v-if="cell.logs.length > 3" class="sched-mmore">+{{ cell.logs.length - 3 }} 条日志</span>
                           <span v-if="cell.missing" class="wl-mmissing">未填 {{ cell.missing }} 人</span>
                         </div>
@@ -645,7 +645,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <button type="button" v-for="row in worklogDayRows" :key="row.member.username" class="wl-dayrow" @click="worklogOpenEditor(row.member.username, worklogDay)">
                       <span class="sched-av">{{ worklogInitial(row.member.username) }}</span>
                       <span class="wl-daymain"><b>{{ dn(row.member.username) }}</b><small v-if="row.log">{{ row.log.content.length }} 条内容{{ row.log.images.length ? ' · ' + row.log.images.length + ' 张图片' : '' }}</small><small v-else class="miss">未填写</small></span>
-                      <span class="wl-daypreview">{{ worklogFirstLine(row.log) }}</span>
+                      <span class="wl-daypreview">{{ worklogFirstLine(row.log) }}<b v-if="worklogLogHasTicket(row.log)" class="wl-linkmark"></b></span>
                       <span class="wl-daygo" :class="{miss: !row.log}">{{ row.log ? '查看' : (worklogCanWriteFor(row.member.username) ? '＋ 填写' : '未填') }}</span>
                     </button>
                   </div>
@@ -691,7 +691,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                           </button>
                           <span v-else-if="line.ticket_id" class="wl-ticket-chip deleted"><span class="key">工单已删除</span></span>
                           <span v-else class="wl-workempty">未关联工单</span>
-                          <button v-if="line.ticket && !worklogFormReadOnly" type="button" class="wl-ticket-x" title="取消关联" @click="worklogUnlinkTicket(idx)">×</button>
+                          <button v-if="(line.ticket || line.ticket_id) && !worklogFormReadOnly" type="button" class="wl-ticket-x" title="取消关联" @click="worklogUnlinkTicket(idx)">×</button>
                           <button v-if="!worklogFormReadOnly" type="button" class="wl-ticket-link" :class="{linked: !!(line.ticket || line.ticket_id)}" @click="worklogOpenTicketPicker(idx, $event)">{{ line.ticket || line.ticket_id ? '更换' : '关联工单' }}</button>
                         </div>
                       </div>
@@ -2085,7 +2085,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
-<script src="/worklog.js?v=20261211w6"></script>
+<script src="/worklog.js?v=20261211w7"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
 <script src="/app.js?v=20261211z86"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>

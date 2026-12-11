@@ -716,17 +716,20 @@
       async worklogOpenTicket(ticketId) {
         if (!ticketId) return;
         if (this.worklogDrawerMode === 'edit' && !this.worklogFormReadOnly && this.worklogFormDirty) {
-          const ok = await this.confirmDialog('还有未保存的内容', '打开工单会离开当前编辑，未保存的内容将丢失，确定继续？', { danger: true, okText: '继续查看' });
+          const ok = await this.confirmDialog('还有未保存的内容', '查看工单会关闭当前编辑，未保存的内容将丢失，确定继续？', { danger: true, okText: '继续查看' });
           if (!ok) return;
         }
         try {
           const t = await this.api('/api/tickets/' + ticketId);
           this.worklogCloseDrawer();
-          this.view = 'tickets';
+          // 保持日志页作为背景，工单详情以抽屉覆盖打开，关闭后回到原日志
           this.openTicketDrawer(t);
         } catch (e) {
           this.toastMsg(e.message || '工单不可用', true);
         }
+      },
+      worklogLogHasTicket(log) {
+        return !!(log && (log.content || []).some((line) => line && (line.ticket || line.ticket_id)));
       },
       async worklogUploadImages(files) {
         if (this.worklogFormReadOnly || this.worklogUploading) return;

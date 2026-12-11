@@ -1366,17 +1366,23 @@ function worklogTicketBriefMap(projectId, ids) {
   const list = Array.from(new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0)));
   const map = new Map();
   if (!list.length) return map;
-  const placeholders = list.map(() => '?').join(',');
-  const rows = db.prepare(`SELECT id, project_id, template_id, workpiece_type, operation_id, extra_fields, status, assignee, assignees, last_tested_at
-    FROM tickets WHERE project_id = ? AND id IN (${placeholders})`).all(Number(projectId), ...list);
+  const tplMap = new Map(db.prepare('SELECT * FROM ticket_templates').all().map((row) => [row.id, parseTemplate(row)]));
+  const rows = [];
+  // 分块查询，避免工单很多时 SQLite 变量数超限
+  for (let i = 0; i < list.length; i += 400) {
+    const chunk = list.slice(i, i + 400);
+    const placeholders = chunk.map(() => '?').join(',');
+    rows.push(...db.prepare(`SELECT id, project_id, template_id, workpiece_type, operation_id, extra_fields, status, assignee, assignees, last_tested_at
+      FROM tickets WHERE project_id = ? AND id IN (${placeholders})`).all(Number(projectId), ...chunk));
+  }
   for (const row of rows) {
-    const tpl = templateById(row.template_id);
+    const tpl = tplMap.get(row.template_id) || null;
     map.set(row.id, {
       id: row.id,
       project_id: row.project_id,
       template_id: row.template_id,
       template_name: tpl ? tpl.name : '',
-      label: ticketKeyLabel(row),
+      label: ticketKeyLabel(row, tpl),
       status: row.status,
       status_label: STATUS_LABELS[row.status] || row.status,
       assignee: row.assignee || '',
@@ -2903,7 +2909,8 @@ app.get('/api/projects/:id/tickets/search', (req, res) => {
   if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
   if (!canRead(projectId, req.user)) return deny(res);
   const q = String(req.query.q || '').trim().slice(0, 100);
-  const tokens = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+  const compact = (s) => String(s || '').toLowerCase().replace(/[\s·\-_/]/g, '');
+  const tokens = q.split(/\s+/).map(compact).filter(Boolean).slice(0, 6);
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
   const tplMap = new Map(db.prepare('SELECT * FROM ticket_templates').all().map((row) => [row.id, parseTemplate(row)]));
   const rows = db.prepare(`SELECT id, template_id, workpiece_type, operation_id, extra_fields, status, assignee, assignees, last_tested_at
@@ -2912,7 +2919,7 @@ app.get('/api/projects/:id/tickets/search', (req, res) => {
   for (const row of rows) {
     const tpl = tplMap.get(row.template_id) || null;
     const label = ticketKeyLabel(row, tpl);
-    const hay = (label + ' · #T-' + String(row.id).padStart(3, '0')).toLowerCase();
+    const hay = compact(label + ' · #T-' + String(row.id).padStart(3, '0'));
     if (tokens.length && !tokens.every((t) => hay.includes(t))) continue;
     const assignees = parseStringArray(row.assignees);
     if (row.assignee && !assignees.includes(row.assignee)) assignees.unshift(row.assignee);
