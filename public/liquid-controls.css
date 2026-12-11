@@ -699,3 +699,20 @@ html.light .sd-dateico{color:#8a8f98}
 html.light .sd-datebox.readonly{opacity:.5;cursor:not-allowed}
 html:not(.light) .sd-datelabel{color:var(--ink)}
 html:not(.light) .sd-dateico{color:#8aa8ba}
+
+/* dialogs never exceed the viewport; the body scrolls, head/foot stay visible */
+.overlay.on{padding:16px}
+.modal{
+  max-height:calc(100dvh - 32px);
+  max-height:calc(100vh - 32px);
+  display:flex;
+  flex-direction:column;
+}
+.modal>.mhead,
+.modal>.mfoot{flex:0 0 auto}
+.modal>.mbody{
+  flex:1 1 auto;
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
