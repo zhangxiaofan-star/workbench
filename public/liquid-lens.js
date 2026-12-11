@@ -67,7 +67,10 @@
   function releaseContainer(s) {
     if (st && st.container === s.container) return;
     s.container.classList.remove('lqt-lens-on');
-    if (s.positionSet) s.container.style.position = '';
+    if (s.positionSet && s.container.dataset.lqtPosOwned === '1') {
+      s.container.style.position = '';
+      delete s.container.dataset.lqtPosOwned;
+    }
   }
   // 只放大指针最近的那一段，避免窄 Tab 里出现被裁掉一半的文字
   function syncLabel(s, btn) {
@@ -114,8 +117,12 @@
     const r = btn.getBoundingClientRect();
     const lens = ensureLens(container);
     const inner = lens.querySelector('.lqt-lens-inner');
-    const positionSet = getComputedStyle(container).position === 'static';
-    if (positionSet) container.style.position = 'relative';
+    let positionSet = container.dataset.lqtPosOwned === '1';
+    if (!positionSet && getComputedStyle(container).position === 'static') {
+      container.style.position = 'relative';
+      container.dataset.lqtPosOwned = '1';
+      positionSet = true;
+    }
     container.classList.add('lqt-lens-on');
     st = {
       container, lens, inner, labelEl: ensureLabel(inner), labelBtn: null,
