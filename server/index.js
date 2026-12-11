@@ -1331,13 +1331,78 @@ function localToday() {
 const WORKLOG_MAX_IMAGES = 9;
 const WORKLOG_MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const WORKLOG_IMAGE_RE = /^worklogs\/(\d+)\/[\w.\-\u4e00-\u9fa5]+$/;
-function worklogView(row) {
+// 日志内容：兼容旧版字符串数组；新版每项 { text, ticket_id }
+function parseWorklogContent(raw) {
+  let arr = [];
+  try { arr = JSON.parse(raw || '[]'); } catch {}
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (const item of arr) {
+    if (typeof item === 'string') {
+      const text = item.trim().slice(0, 300);
+      if (text) out.push({ text, ticket_id: null });
+      continue;
+    }
+    if (!item || typeof item !== 'object') continue;
+    const text = String(item.text == null ? '' : item.text).trim().slice(0, 300);
+    const ticketId = Number(item.ticket_id) || 0;
+    if (!text && !ticketId) continue;
+    out.push({ text, ticket_id: ticketId || null });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+function ticketKeyLabel(row, tplArg) {
+  const tpl = tplArg || templateById(row.template_id);
+  const values = { workpiece_type: row.workpiece_type || '', operation_id: row.operation_id || '', ...parseJsonObject(row.extra_fields) };
+  const parts = (tpl && tpl.fields ? tpl.fields : []).filter((f) => f.primary)
+    .map((f) => String(values[f.key] == null ? '' : values[f.key]).trim()).filter(Boolean);
+  if (!parts.length) {
+    for (const v of [row.workpiece_type, row.operation_id]) if (v) parts.push(String(v));
+  }
+  return parts.join(' · ') || ('#T-' + String(row.id).padStart(3, '0'));
+}
+function worklogTicketBriefMap(projectId, ids) {
+  const list = Array.from(new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0)));
+  const map = new Map();
+  if (!list.length) return map;
+  const placeholders = list.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT id, project_id, template_id, workpiece_type, operation_id, extra_fields, status, assignee, assignees, last_tested_at
+    FROM tickets WHERE project_id = ? AND id IN (${placeholders})`).all(Number(projectId), ...list);
+  for (const row of rows) {
+    const tpl = templateById(row.template_id);
+    map.set(row.id, {
+      id: row.id,
+      project_id: row.project_id,
+      template_id: row.template_id,
+      template_name: tpl ? tpl.name : '',
+      label: ticketKeyLabel(row),
+      status: row.status,
+      status_label: STATUS_LABELS[row.status] || row.status,
+      assignee: row.assignee || '',
+      assignees: parseStringArray(row.assignees),
+      last_tested_at: row.last_tested_at || '',
+    });
+  }
+  return map;
+}
+function worklogView(row, ticketMap, parsedContent) {
+  const items = parsedContent || parseWorklogContent(row.content);
+  const content = items.map((item) => ({
+    text: item.text || '',
+    ticket_id: item.ticket_id || null,
+    ticket: item.ticket_id && ticketMap ? (ticketMap.get(Number(item.ticket_id)) || null) : null,
+  }));
+  if (!ticketMap) {
+    const map = worklogTicketBriefMap(row.project_id, content.map((x) => x.ticket_id).filter(Boolean));
+    for (const item of content) item.ticket = item.ticket_id ? (map.get(Number(item.ticket_id)) || null) : null;
+  }
   return {
     id: row.id,
     project_id: row.project_id,
     username: row.username,
     date: row.log_date,
-    content: parseStringArray(row.content),
+    content,
     images: parseStringArray(row.images).map((p) => ({ path: p, url: '/media/' + p })),
     created_by: row.created_by || '',
     updated_by: row.updated_by || '',
@@ -1358,17 +1423,29 @@ function normalizeWorklogInput(body, projectId) {
   if (!isDateStr(date)) return { error: '日期格式应为 YYYY-MM-DD' };
   if (date > localToday()) return { error: '日志日期不能晚于今天' };
   const content = [];
+  const pushLine = (text, ticketId) => {
+    const t = String(text == null ? '' : text).trim().slice(0, 300);
+    const tid = Number(ticketId) || 0;
+    if (!t && !tid) return null;
+    if (tid && !db.prepare('SELECT id FROM tickets WHERE id = ? AND project_id = ?').get(tid, projectId)) {
+      return { error: '关联的工单不存在或不属于当前项目' };
+    }
+    content.push({ text: t, ticket_id: tid || null });
+    return null;
+  };
   const raw = body.content;
   if (Array.isArray(raw)) {
     for (const item of raw) {
-      const text = String(item == null ? '' : item).trim().slice(0, 300);
-      if (text) content.push(text);
+      let err = null;
+      if (item && typeof item === 'object') err = pushLine(item.text, item.ticket_id);
+      else err = pushLine(item, 0);
+      if (err) return err;
       if (content.length >= 50) break;
     }
   } else if (typeof raw === 'string') {
     for (const line of raw.split(/\r?\n/)) {
-      const text = line.trim().slice(0, 300);
-      if (text) content.push(text);
+      const err = pushLine(line, 0);
+      if (err) return err;
       if (content.length >= 50) break;
     }
   }
@@ -2183,10 +2260,12 @@ app.get('/api/projects/:id/worklogs', (req, res) => {
     return res.status(400).json({ error: '单次查询范围不能超过 400 天' });
   }
   const rows = db.prepare('SELECT * FROM project_work_logs WHERE project_id = ? AND log_date >= ? AND log_date <= ? ORDER BY log_date DESC, id ASC LIMIT 5000').all(projectId, from, to);
+  const parsed = rows.map((row) => parseWorklogContent(row.content));
+  const ticketMap = worklogTicketBriefMap(projectId, parsed.flatMap((items) => items.map((x) => x.ticket_id).filter(Boolean)));
   const members = db.prepare('SELECT username, role FROM project_members WHERE project_id = ? ORDER BY username').all(projectId);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
-    items: rows.map(worklogView),
+    items: rows.map((row, i) => worklogView(row, ticketMap, parsed[i])),
     members,
     range: { from, to },
     today: iso(today),
@@ -2224,7 +2303,7 @@ app.post('/api/projects/:id/worklogs', (req, res) => {
   auditLog(req, 'worklog.save', {
     projectId,
     filePath: displayNameFor(input.username) + ' · ' + input.date,
-    detail: (existing ? '更新' : '新建') + ' · ' + parseStringArray(input.content).length + ' 条内容 · ' + parseStringArray(input.images).length + ' 张图片',
+    detail: (existing ? '更新' : '新建') + ' · ' + parseWorklogContent(input.content).length + ' 条内容 · ' + parseStringArray(input.images).length + ' 张图片',
   });
   broadcastEvent('worklog', { project_id: projectId });
   res.json({ item: worklogView(row), created: !existing });
@@ -2238,7 +2317,7 @@ app.delete('/api/projects/:id/worklogs/:logId', (req, res) => {
   if (!worklogCanWriteFor(projectId, row.username, req.user)) return deny(res, '没有权限删除这条日志');
   db.prepare('DELETE FROM project_work_logs WHERE id = ?').run(row.id);
   worklogRemoveImages(parseStringArray(row.images));
-  auditLog(req, 'worklog.delete', { projectId, filePath: displayNameFor(row.username) + ' · ' + row.log_date, detail: parseStringArray(row.content).length + ' 条内容' });
+  auditLog(req, 'worklog.delete', { projectId, filePath: displayNameFor(row.username) + ' · ' + row.log_date, detail: parseWorklogContent(row.content).length + ' 条内容' });
   broadcastEvent('worklog', { project_id: projectId });
   res.json({ ok: true });
 });
@@ -2816,6 +2895,47 @@ app.patch('/api/admin/gogs-users/:id', async (req, res) => {
   } catch (e) {
     sendGogsError(res, e, '无法连接 Gogs');
   }
+});
+
+// 按主键搜索工单：空格分词，全部命中模板主键拼出的显示文本
+app.get('/api/projects/:id/tickets/search', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canRead(projectId, req.user)) return deny(res);
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const tokens = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+  const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 20));
+  const tplMap = new Map(db.prepare('SELECT * FROM ticket_templates').all().map((row) => [row.id, parseTemplate(row)]));
+  const rows = db.prepare(`SELECT id, template_id, workpiece_type, operation_id, extra_fields, status, assignee, assignees, last_tested_at
+    FROM tickets WHERE project_id = ? ORDER BY COALESCE(last_tested_at, '') DESC, id DESC LIMIT 1000`).all(projectId);
+  const items = [];
+  for (const row of rows) {
+    const tpl = tplMap.get(row.template_id) || null;
+    const label = ticketKeyLabel(row, tpl);
+    const hay = (label + ' · #T-' + String(row.id).padStart(3, '0')).toLowerCase();
+    if (tokens.length && !tokens.every((t) => hay.includes(t))) continue;
+    const assignees = parseStringArray(row.assignees);
+    if (row.assignee && !assignees.includes(row.assignee)) assignees.unshift(row.assignee);
+    items.push({
+      id: row.id,
+      label,
+      status: row.status,
+      status_label: STATUS_LABELS[row.status] || row.status,
+      assignee: row.assignee || '',
+      assignees,
+      last_tested_at: row.last_tested_at || '',
+      template_id: row.template_id,
+      template_name: tpl ? tpl.name : '',
+      mine: (row.assignee === req.user || assignees.includes(req.user)) ? 1 : 0,
+    });
+    if (tokens.length && items.length >= limit) break;
+  }
+  if (!tokens.length) {
+    items.sort((a, b) => b.mine - a.mine || String(b.last_tested_at || '').localeCompare(String(a.last_tested_at || '')) || b.id - a.id);
+    items.splice(limit);
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ items, query: q });
 });
 
 app.get('/api/projects/:id/tickets', (req, res) => {

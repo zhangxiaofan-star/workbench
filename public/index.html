@@ -29,7 +29,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
-<link rel="stylesheet" href="/worklog.css?v=20261209w7">
+<link rel="stylesheet" href="/worklog.css?v=20261211w9">
 <link rel="stylesheet" href="/model-preview.css?v=20261210m2">
 </head>
 <body>
@@ -518,7 +518,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                         </div>
                         <div v-for="cell in row.cells" :key="cell.date" class="wl-cell" :class="worklogCellClass(cell, row.member)" :title="cell.log ? '查看 / 编辑' : (cell.isFuture ? '' : (cell.isToday ? '填写今天的日志' : '补填这一天的日志'))" @click="worklogCellClick(cell, row.member)">
                           <template v-if="cell.log">
-                            <span v-for="(line, li) in cell.log.content.slice(0, 3)" :key="li" class="wl-line"><i>{{ li+1 }}</i><span>{{ line }}</span></span>
+                            <span v-for="(line, li) in cell.log.content.slice(0, 3)" :key="li" class="wl-line"><i>{{ li+1 }}</i><span class="wl-linetext">{{ worklogCellLineText(line) }}<b v-if="line.ticket" class="wl-linkmark" :title="'关联工单 ' + line.ticket.label"></b></span></span>
                             <span v-if="!cell.log.content.length" class="wl-line"><i>图</i><span>（仅图片）</span></span>
                             <span class="wl-meta">
                               <span v-if="cell.log.content.length > 3" class="wl-more">+{{ cell.log.content.length - 3 }}</span>
@@ -601,7 +601,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                               <div class="sched-ppl"><span class="sched-av">{{ worklogInitial(log.username) }}</span><span>{{ dn(log.username) }}</span></div>
                             </td>
                             <td>
-                              <div v-for="(line, i) in log.content" :key="i" class="sched-workitem">{{ i+1 }}. {{ line }}</div>
+                              <div v-for="(line, i) in log.content" :key="i" class="sched-workitem">
+                                <span>{{ i+1 }}. {{ worklogLineText(line) }}</span>
+                                <button v-if="line.ticket" type="button" class="wl-listchip" @click.stop="worklogOpenTicket(line.ticket_id)"><i :class="line.ticket.status"></i>{{ line.ticket.label }}<em>{{ line.ticket.status_label }}</em></button>
+                                <span v-else-if="line.ticket_id" class="wl-listchip deleted">工单已删除</span>
+                              </div>
                               <div v-if="!log.content.length" class="sched-workempty">（仅图片）</div>
                             </td>
                             <td>
@@ -671,10 +675,22 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <div class="sd-field">
                     <label>工作内容</label>
                     <div class="sd-worklist">
-                      <div v-for="(line, idx) in worklogForm.content" :key="idx" class="sd-workrow" :data-wl-row="idx">
+                      <div v-for="(line, idx) in worklogForm.content" :key="idx" class="sd-workrow" :class="{linked: !!(line.ticket || line.ticket_id)}" :data-wl-row="idx">
                         <i>{{ idx+1 }}</i>
-                        <input v-model="worklogForm.content[idx]" maxlength="300" :placeholder="'第 ' + (idx+1) + ' 条：今天做了什么'" :disabled="worklogFormReadOnly" @keydown.enter.prevent="worklogWorkEnter(idx)">
-                        <button v-if="!worklogFormReadOnly" type="button" title="删除这条" @click="worklogRemoveWorkRow(idx)">×</button>
+                        <div class="wl-workmain">
+                          <input v-model="line.text" maxlength="300" :placeholder="'第 ' + (idx+1) + ' 条：今天做了什么'" :disabled="worklogFormReadOnly" @keydown.enter.prevent="worklogWorkEnter(idx)">
+                          <div v-if="line.ticket || line.ticket_id" class="wl-workticket">
+                            <button v-if="line.ticket" type="button" class="wl-ticket-chip" :title="'打开工单 ' + line.ticket.label" @click="worklogOpenTicket(line.ticket_id)">
+                              <span class="dot" :class="line.ticket.status"></span>
+                              <span class="key">{{ line.ticket.label }}</span>
+                              <span class="stat" :class="line.ticket.status">{{ line.ticket.status_label }}</span>
+                            </button>
+                            <span v-else class="wl-ticket-chip deleted"><span class="key">工单已删除</span></span>
+                            <button v-if="!worklogFormReadOnly" type="button" class="wl-ticket-x" title="取消关联" @click="worklogUnlinkTicket(idx)">×</button>
+                          </div>
+                        </div>
+                        <button v-if="!worklogFormReadOnly" type="button" class="wl-ticket-link" :class="{linked: !!(line.ticket || line.ticket_id)}" @click="worklogOpenTicketPicker(idx, $event)">{{ line.ticket || line.ticket_id ? '更换' : '关联工单' }}</button>
+                        <button v-if="!worklogFormReadOnly" type="button" class="wl-workdel" title="删除这条" @click="worklogRemoveWorkRow(idx)">×</button>
                       </div>
                       <button v-if="!worklogFormReadOnly" type="button" class="sd-addwork" @click="worklogAddWorkRow">+ 添加一条（回车也可）</button>
                     </div>
@@ -711,6 +727,32 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <button v-if="worklogCanWriteOthers && worklogNextMissing" type="button" class="sd-save next" title="保存后跳到当天还没填写的下一位" :disabled="worklogSaving || worklogUploading > 0" @click="worklogSave(true)">保存并下一位</button>
                 </div>
               </aside>
+              <teleport to="body">
+                <div v-if="worklogTicketPicker.open" class="wl-ticket-mask" @click="worklogCloseTicketPicker"></div>
+                <div v-if="worklogTicketPicker.open" class="wl-ticket-pop glass" :style="{ left: worklogTicketPicker.left + 'px', top: worklogTicketPicker.top + 'px', width: worklogTicketPicker.width + 'px' }" @click.stop>
+                  <div class="wl-ticket-search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                    <input v-model="worklogTicketPicker.query" maxlength="100" spellcheck="false" placeholder="输入主键搜索，如 49C97 OP10" @input="worklogTicketQueryChanged" @keydown.down.prevent="worklogTicketMove(1)" @keydown.up.prevent="worklogTicketMove(-1)" @keydown.enter.prevent="worklogTicketConfirm" @keydown.esc.prevent="worklogCloseTicketPicker">
+                    <span class="kbd">Esc</span>
+                  </div>
+                  <div class="wl-ticket-scope">当前项目 · 所有模板 <span>空格分词，全部命中</span></div>
+                  <div class="wl-ticket-reslist">
+                    <div v-if="worklogTicketPicker.loading" class="wl-ticket-empty">搜索中…</div>
+                    <div v-else-if="worklogTicketPicker.error" class="wl-ticket-empty err">{{ worklogTicketPicker.error }}</div>
+                    <template v-else>
+                      <button v-for="(it, i) in worklogTicketPicker.items" :key="it.id" type="button" class="wl-ticket-res" :class="{on: i===worklogTicketPicker.active}" @click="worklogPickTicket(it)" @mouseenter="worklogTicketPicker.active = i">
+                        <span class="wl-ticket-main">
+                          <b>{{ it.label }}</b>
+                          <small><span class="wl-ticket-stat" :class="it.status">{{ it.status_label }}</span><span>{{ it.assignee ? dn(it.assignee) : '未指派' }}</span><span v-if="it.last_tested_at">最近测试 {{ worklogTime(it.last_tested_at) }}</span></small>
+                        </span>
+                        <span v-if="i===worklogTicketPicker.active" class="wl-ticket-enter">↵</span>
+                      </button>
+                    </template>
+                    <div v-if="!worklogTicketPicker.loading && !worklogTicketPicker.error && !worklogTicketPicker.items.length" class="wl-ticket-empty">没有匹配的工单，换个主键关键字试试</div>
+                  </div>
+                  <div class="wl-ticket-foot"><span>↑↓ 选择</span><span>Enter 关联</span><span>Esc 关闭</span><span class="count">{{ worklogTicketPicker.items.length }} 个匹配</span></div>
+                </div>
+              </teleport>
             </div>
           </div>
         </section>
@@ -2040,7 +2082,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
-<script src="/worklog.js?v=20261209w3"></script>
+<script src="/worklog.js?v=20261211w6"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
 <script src="/app.js?v=20261211z86"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>

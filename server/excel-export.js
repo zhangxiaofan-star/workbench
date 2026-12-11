@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 
-const STATUS = { rework_1: '待修改 · 一级', rework_2: '待修改 · 二级', rework_3: '待修改 · 三级', testing: '待测试', done: '已完成' };
+const STATUS = { rework_1: '待修改 · 一级', rework_2: '待修改 · 二级', rework_3: '待修改 · 三级', testing: '待测试', feedback: '工艺已反馈', done: '已完成' };
 const val = (v) => v == null ? '' : (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : (() => { try { return JSON.stringify(v); } catch { return String(v); } })());
 const jstr = (v) => { try { return JSON.stringify(v == null ? null : v); } catch { return ''; } };
 const obj = (v) => { try { const x = JSON.parse(v || '{}'); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; } catch { return {}; } };
@@ -52,6 +52,15 @@ async function writeWorkbook({ db, dataDir, outFile, baseUrl = '' }) {
   const tfields = new Map();
   for (const t of templates) { try { tfields.set(t.id, JSON.parse(t.fields || '[]')); } catch { tfields.set(t.id, []); } }
   const tickets = db.prepare('SELECT * FROM tickets ORDER BY project_id, id').all();
+  const ticketById = new Map(tickets.map((t) => [t.id, t]));
+  const ticketRef = (t) => {
+    if (!t) return '工单已删除';
+    const values = { workpiece_type: t.workpiece_type || '', operation_id: t.operation_id || '', ...obj(t.extra_fields) };
+    let parts = (tfields.get(t.template_id) || []).filter((f) => f.primary)
+      .map((f) => String(values[f.key] == null ? '' : values[f.key]).trim()).filter(Boolean);
+    if (!parts.length) parts = [t.workpiece_type, t.operation_id].filter(Boolean);
+    return (parts.join(' · ') || ('#T-' + String(t.id).padStart(3, '0'))) + '｜' + (STATUS[t.status] || t.status || '');
+  };
   const issues = db.prepare('SELECT i.*, t.workpiece_type, t.operation_id, t.project_id, t.template_id FROM ticket_issues i JOIN tickets t ON t.id = i.ticket_id ORDER BY i.ticket_id, i.id').all();
   const runs = db.prepare('SELECT r.*, t.project_id, t.template_id FROM runs r JOIN tickets t ON t.id = r.ticket_id ORDER BY r.ticket_id, r.id').all();
   const issueCounts = new Map(db.prepare('SELECT ticket_id, COUNT(*) c FROM ticket_issues GROUP BY ticket_id').all().map((r) => [r.ticket_id, r.c]));
@@ -223,6 +232,7 @@ async function writeWorkbook({ db, dataDir, outFile, baseUrl = '' }) {
   const wsLog = sheet(wb, '项目日志', [
     ['项目ID', 'project_id', 8], ['项目', 'project', 18], ['日期', 'date', 12], ['星期', 'weekday', 8],
     ['人员', 'username', 14], ['姓名', 'display_name', 12], ['工作内容', 'content', 80],
+    ['关联工单', 'ticket_refs', 46],
     ['内容条数', 'lines', 8], ['图片数', 'images', 8], ['图片URL', 'image_urls', 70],
     ['填写人', 'created_by', 12], ['填写人姓名', 'created_by_name', 12], ['最后修改人', 'updated_by', 12], ['最后修改人姓名', 'updated_by_name', 12],
     ['更新时间', 'updated_at', 20], ['创建时间', 'created_at', 20],
@@ -233,15 +243,22 @@ async function writeWorkbook({ db, dataDir, outFile, baseUrl = '' }) {
   ]);
   let worklogImageCount = 0;
   for (const log of worklogs) {
-    const lines = arr(log.content);
+    const rawItems = arr(log.content);
+    const items = rawItems.map((x) => (typeof x === 'string' ? { text: x, ticket_id: null } : (x && typeof x === 'object' ? x : null))).filter(Boolean);
+    const refs = [];
+    items.forEach((x, i) => {
+      const tid = Number(x.ticket_id) || 0;
+      if (tid) refs.push((i + 1) + '. ' + ticketRef(ticketById.get(tid)));
+    });
     const imgs = arr(log.images);
     worklogImageCount += imgs.length;
     row(wsLog, {
       project_id: log.project_id, project: pmap.get(log.project_id)?.name || '',
       date: log.log_date || '', weekday: weekdayOf(log.log_date),
       username: log.username, display_name: dn(log.username),
-      content: lines.map((x, i) => (i + 1) + '. ' + x).join('\n'),
-      lines: lines.length, images: imgs.length,
+      content: items.map((x, i) => (i + 1) + '. ' + (x.text || (Number(x.ticket_id) ? '（关联工单）' : ''))).join('\n'),
+      ticket_refs: refs.join('\n'),
+      lines: items.length, images: imgs.length,
       image_urls: imgs.map((p) => mediaUrl(p)).join('\n'),
       created_by: log.created_by || '', created_by_name: dn(log.created_by),
       updated_by: log.updated_by || '', updated_by_name: dn(log.updated_by),
@@ -277,7 +294,7 @@ async function writeWorkbook({ db, dataDir, outFile, baseUrl = '' }) {
     ['测试记录数', runs.length], ['图片附件数', db.prepare('SELECT COUNT(*) c FROM ticket_issue_images').get().c + db.prepare('SELECT COUNT(*) c FROM ticket_images').get().c],
     ['通知数', db.prepare('SELECT COUNT(*) c FROM notifications').get().c],
     ['项目日志数', worklogs.length], ['日志图片数', worklogImageCount],
-    ['日志范围', '全部项目、全部日期的项目日志（每人每天一条），含逐条工作内容与图片 URL；图片本体在服务器 data/worklogs 目录'],
+    ['日志范围', '全部项目、全部日期的项目日志（每人每天一条），含逐条工作内容、关联工单与图片 URL；图片本体在服务器 data/worklogs 目录'],
     ['说明', '包含所有项目的工单、全部字段 JSON、说明、图片 URL、测试记录、测试文件清单、流程记录、成员、模板、通知和项目日志；文件本体在服务器 data 目录；数据库自动备份见备份目录。'],
   ];
   for (const [k, v] of meta) row(wsMeta, { k, v });

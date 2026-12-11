@@ -40,6 +40,16 @@
     const d = parseDate(value);
     return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEK_CN[d.getDay()];
   }
+  function blankWorklogRow() { return { text: '', ticket_id: null, ticket: null }; }
+  function normalizeWorklogRow(item) {
+    if (item == null) return blankWorklogRow();
+    if (typeof item === 'string') return { text: item, ticket_id: null, ticket: null };
+    return {
+      text: String(item.text == null ? '' : item.text),
+      ticket_id: Number(item.ticket_id) || null,
+      ticket: item.ticket || null,
+    };
+  }
   // 应填日期：范围内的周一至周五，且不晚于今天
   function weekdayDates(fromIso, toIso) {
     const out = [];
@@ -75,7 +85,7 @@
         worklogDrawerOpen: false,
         worklogDrawerMode: 'edit', // edit | day
         worklogDay: '',
-        worklogForm: { username: '', date: todayISO(), content: [''], images: [] },
+        worklogForm: { username: '', date: todayISO(), content: [blankWorklogRow()], images: [] },
         // 抽屉当前载入的是哪条日志（username|date），编辑中的表单以此为准，而不是跟着输入框实时变
         worklogLoadedKey: '',
         worklogFormError: '',
@@ -83,6 +93,9 @@
         worklogUploading: 0,
         worklogPersonPickerOpen: false,
         worklogFileHover: false,
+        worklogTicketPicker: { open: false, row: 0, query: '', items: [], loading: false, error: '', active: 0, left: 0, top: 0, width: 430 },
+        worklogTicketSearchTimer: null,
+        worklogTicketSearchSeq: 0,
       };
     },
     computed: {
@@ -310,11 +323,14 @@
       // 当前表单和已保存的日志是否有差异（用来在切换日期 / 成员前提醒）
       worklogFormDirty() {
         const ex = this.worklogExisting;
-        const content = (this.worklogForm.content || []).map((x) => String(x || '').trim()).filter(Boolean);
+        const norm = (list) => (list || []).map(normalizeWorklogRow)
+          .map((row) => ({ text: String(row.text || '').trim(), ticket_id: row.ticket_id || null }))
+          .filter((row) => row.text || row.ticket_id);
+        const content = norm(this.worklogForm.content);
         const images = (this.worklogForm.images || []).slice().sort();
         if (!ex) return !!(content.length || images.length);
         const exImages = (ex.images || []).map((x) => x.path).sort();
-        return JSON.stringify(content) !== JSON.stringify(ex.content || []) || JSON.stringify(images) !== JSON.stringify(exImages);
+        return JSON.stringify(content) !== JSON.stringify(norm(ex.content || [])) || JSON.stringify(images) !== JSON.stringify(exImages);
       },
       worklogFormImages() {
         return (this.worklogForm.images || []).map((p) => ({ path: p, url: '/media/' + p }));
@@ -377,7 +393,22 @@
       worklogTime(ts) { return this.timeText(ts).slice(5); },
       worklogFirstLine(log) {
         if (!log) return '';
-        return (log.content || [])[0] || ((log.images || []).length ? '（仅图片）' : '');
+        const first = (log.content || [])[0];
+        if (!first) return (log.images || []).length ? '（仅图片）' : '';
+        if (typeof first === 'string') return first;
+        return String(first.text || '').trim() || (first.ticket && first.ticket.label) || (first.ticket_id ? '工单已删除' : '');
+      },
+      worklogLineText(line) {
+        if (line == null) return '';
+        if (typeof line === 'string') return line;
+        return String(line.text || '').trim() || (line.ticket && line.ticket.label) || (line.ticket_id ? '工单已删除' : '');
+      },
+      worklogCellLineText(line) {
+        if (line == null) return '';
+        if (typeof line === 'string') return line;
+        const text = String(line.text || '').trim();
+        if (text) return text;
+        return line.ticket_id ? '关联工单' : '';
       },
       worklogCellClass(cell, member) {
         return {
@@ -514,9 +545,10 @@
         const today = todayISO();
         const d = date && date <= today ? date : today;
         const existing = this.worklogLogFor(u, d);
+        this.worklogCloseTicketPicker();
         this.worklogForm = {
           username: u, date: d,
-          content: existing && existing.content.length ? existing.content.slice() : [''],
+          content: existing && existing.content.length ? existing.content.map(normalizeWorklogRow) : [blankWorklogRow()],
           images: existing ? existing.images.map((x) => x.path) : [],
         };
         this.worklogLoadedKey = u + '|' + d;
@@ -528,6 +560,7 @@
         this.notifOpen = false;
       },
       worklogCloseDrawer() {
+        this.worklogCloseTicketPicker();
         this.worklogDrawerOpen = false;
         this.worklogPersonPickerOpen = false;
         this.worklogFormError = '';
@@ -579,16 +612,121 @@
       },
       worklogAddWorkRow() {
         if (this.worklogForm.content.length >= MAX_ROWS) return;
-        this.worklogForm.content.push('');
+        this.worklogCloseTicketPicker();
+        this.worklogForm.content.push(blankWorklogRow());
         this.worklogFocusRow(this.worklogForm.content.length - 1);
       },
       worklogRemoveWorkRow(index) {
-        if (this.worklogForm.content.length <= 1) { this.worklogForm.content = ['']; return; }
+        this.worklogCloseTicketPicker();
+        if (this.worklogForm.content.length <= 1) { this.worklogForm.content = [blankWorklogRow()]; return; }
         this.worklogForm.content.splice(index, 1);
       },
       worklogWorkEnter(index) {
         if (index === this.worklogForm.content.length - 1) this.worklogAddWorkRow();
         else this.worklogFocusRow(index + 1);
+      },
+      // 工单关联：浮层搜索（按当前项目模板主键拼接的显示文本）
+      worklogOpenTicketPicker(index, event) {
+        if (this.worklogFormReadOnly) return;
+        const rect = event && event.currentTarget ? event.currentTarget.getBoundingClientRect() : null;
+        const width = Math.min(440, Math.max(300, window.innerWidth - 24));
+        const estimated = 400;
+        let left = rect ? rect.right - width : 24;
+        left = Math.max(12, Math.min(left, window.innerWidth - width - 12));
+        let top = rect ? rect.bottom + 8 : 120;
+        // 空间不足时往下贴边，不要翻到抽屉标题上方
+        top = Math.max(12, Math.min(top, window.innerHeight - estimated - 12));
+        this.worklogTicketSearchSeq += 1;
+        this.worklogTicketPicker = {
+          open: true, row: index, query: '', items: [], loading: true, error: '', active: 0,
+          left: Math.round(left), top: Math.round(top), width: Math.round(width),
+        };
+        this.$nextTick(() => {
+          const el = document.querySelector('.wl-ticket-search input');
+          if (el) el.focus();
+        });
+        this.worklogSearchTickets('');
+      },
+      worklogCloseTicketPicker() {
+        if (this.worklogTicketSearchTimer) {
+          clearTimeout(this.worklogTicketSearchTimer);
+          this.worklogTicketSearchTimer = null;
+        }
+        this.worklogTicketSearchSeq += 1;
+        if (this.worklogTicketPicker.open) this.worklogTicketPicker.open = false;
+      },
+      worklogTicketQueryChanged() {
+        if (this.worklogTicketSearchTimer) clearTimeout(this.worklogTicketSearchTimer);
+        this.worklogTicketSearchTimer = setTimeout(() => {
+          this.worklogTicketSearchTimer = null;
+          this.worklogSearchTickets(this.worklogTicketPicker.query);
+        }, 220);
+      },
+      async worklogSearchTickets(q) {
+        const picker = this.worklogTicketPicker;
+        if (!picker.open) return;
+        const seq = ++this.worklogTicketSearchSeq;
+        picker.loading = true;
+        picker.error = '';
+        try {
+          const params = new URLSearchParams({ q: String(q || ''), limit: '20' });
+          const res = await this.api('/api/projects/' + this.projectId + '/tickets/search?' + params.toString());
+          if (!picker.open || seq !== this.worklogTicketSearchSeq) return;
+          picker.items = res.items || [];
+          picker.active = 0;
+        } catch (e) {
+          if (picker.open && seq === this.worklogTicketSearchSeq) {
+            picker.items = [];
+            picker.error = e.message || '工单搜索失败';
+          }
+        } finally {
+          if (picker.open && seq === this.worklogTicketSearchSeq) picker.loading = false;
+        }
+      },
+      worklogTicketMove(delta) {
+        const picker = this.worklogTicketPicker;
+        if (!picker.open || !picker.items.length) return;
+        picker.active = (picker.active + delta + picker.items.length) % picker.items.length;
+        this.$nextTick(() => {
+          const el = document.querySelector('.wl-ticket-pop .wl-ticket-res.on');
+          if (el) el.scrollIntoView({ block: 'nearest' });
+        });
+      },
+      worklogTicketConfirm() {
+        const picker = this.worklogTicketPicker;
+        if (!picker.open) return;
+        const item = picker.items[picker.active];
+        if (item) this.worklogPickTicket(item);
+      },
+      worklogPickTicket(item) {
+        const picker = this.worklogTicketPicker;
+        const row = this.worklogForm.content[picker.row];
+        if (!item || !row) return;
+        row.ticket_id = item.id;
+        row.ticket = item;
+        this.worklogCloseTicketPicker();
+        this.worklogFocusRow(picker.row);
+      },
+      worklogUnlinkTicket(index) {
+        const row = this.worklogForm.content[index];
+        if (!row || this.worklogFormReadOnly) return;
+        row.ticket_id = null;
+        row.ticket = null;
+      },
+      async worklogOpenTicket(ticketId) {
+        if (!ticketId) return;
+        if (this.worklogDrawerMode === 'edit' && !this.worklogFormReadOnly && this.worklogFormDirty) {
+          const ok = await this.confirmDialog('还有未保存的内容', '打开工单会离开当前编辑，未保存的内容将丢失，确定继续？', { danger: true, okText: '继续查看' });
+          if (!ok) return;
+        }
+        try {
+          const t = await this.api('/api/tickets/' + ticketId);
+          this.worklogCloseDrawer();
+          this.view = 'tickets';
+          this.openTicketDrawer(t);
+        } catch (e) {
+          this.toastMsg(e.message || '工单不可用', true);
+        }
       },
       async worklogUploadImages(files) {
         if (this.worklogFormReadOnly || this.worklogUploading) return;
@@ -638,7 +776,13 @@
         if (this.worklogFormReadOnly) { this.worklogFormError = '你没有这条日志的编辑权限'; return; }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date || '')) { this.worklogFormError = '请选择日期'; return; }
         if (form.date > todayISO()) { this.worklogFormError = '日志日期不能晚于今天'; return; }
-        const content = (form.content || []).map((x) => String(x || '').trim()).filter(Boolean);
+        const rows = (form.content || []).map(normalizeWorklogRow);
+        const deletedLink = rows.find((row) => row.ticket_id && !row.ticket);
+        if (deletedLink) { this.worklogFormError = '有工作项关联的工单已被删除，请先移除关联再保存'; return; }
+        const content = rows.map((row) => ({
+          text: String(row.text || '').trim().slice(0, 300),
+          ticket_id: row.ticket_id || null,
+        })).filter((row) => row.text || row.ticket_id);
         const images = (form.images || []).slice();
         if (!content.length && !images.length) { this.worklogFormError = '请至少填写一条工作内容或一张图片'; return; }
         this.worklogFormError = '';
@@ -675,6 +819,7 @@
         } catch (e) { this.toastMsg(e.message, true); }
       },
       onWorklogEscape() {
+        if (this.worklogTicketPicker.open) { this.worklogCloseTicketPicker(); return true; }
         if (this.worklogPeopleOpen) { this.worklogPeopleOpen = false; return true; }
         if (this.worklogPersonPickerOpen) { this.worklogPersonPickerOpen = false; return true; }
         if (this.worklogDrawerOpen) { this.worklogTryCloseDrawer(); return true; }
