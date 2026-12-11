@@ -27,8 +27,19 @@
 .lqt-lens-label{
   position:absolute;display:flex;align-items:center;justify-content:center;
   white-space:nowrap;line-height:1;font-weight:600;color:#111214;pointer-events:none;
-  transform-origin:center;
+  gap:.22em;transform-origin:center;
   text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased;
+}
+/* cloned tab contents keep their own count badges and icons */
+.lqt-lens-label svg{width:1.05em;height:1.05em;flex:0 0 auto}
+/* counts keep their original badge styling inside the lens */
+.lqt-lens-label .tabcount,.lqt-lens-label .ptabcount,.lqt-lens-label .b-gcount{
+  margin-left:.18em;flex:0 0 auto;
+}
+/* soften the cut at the lens rim without inventing a centered label */
+.lqt-lens-inner{
+  -webkit-mask-image:radial-gradient(ellipse at center,#000 52%,rgba(0,0,0,.58) 78%,transparent 97%);
+  mask-image:radial-gradient(ellipse at center,#000 52%,rgba(0,0,0,.58) 78%,transparent 97%);
 }
 .lqt-lens-shine{
   position:absolute;inset:0;z-index:0;border-radius:inherit;pointer-events:none;

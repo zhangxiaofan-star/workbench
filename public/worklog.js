@@ -347,6 +347,7 @@
         return null;
       },
       worklogDayLabel() { return dateLabel(this.worklogDay); },
+      worklogFormDateLabel() { return dateLabel(this.worklogForm.date); },
       worklogDayRows() {
         const date = this.worklogDay;
         return this.worklogOrderedMembers.map((member) => ({ member, log: this.worklogLogFor(member.username, date) }));
@@ -584,6 +585,14 @@
         if (next > todayISO()) return;
         if (!(await this.worklogConfirmLeave())) return;
         this.worklogOpenEditor(this.worklogForm.username, next);
+      },
+      worklogOpenDatePicker() {
+        const el = this.$refs.worklogDate;
+        if (!el) return;
+        if (typeof el.showPicker === 'function') {
+          try { el.showPicker(); return; } catch {}
+        }
+        el.focus();
       },
       async worklogDateChanged() {
         if (this.worklogFormReadOnly) return;

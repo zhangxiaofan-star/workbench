@@ -28,11 +28,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
-<link rel="stylesheet" href="/liquid-lens.css?v=20261211ll5">
+<link rel="stylesheet" href="/liquid-lens.css?v=20261212ll6">
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
 <link rel="stylesheet" href="/worklog.css?v=20261211w11">
 <link rel="stylesheet" href="/model-preview.css?v=20261210m2">
 <link rel="stylesheet" href="/liquid-clear.css?v=20261211lg6">
+<link rel="stylesheet" href="/liquid-controls.css?v=20261212c2">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -658,7 +659,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <label>日期</label>
                     <div class="sd-daterow">
                       <button type="button" class="sd-navbtn" :disabled="worklogFormReadOnly" @click="worklogShiftDate(-1)">前一天</button>
-                      <label class="sd-datebox"><input type="date" v-model="worklogForm.date" :max="worklogToday" :disabled="worklogFormReadOnly" @change="worklogDateChanged"></label>
+                      <label class="sd-datebox" :class="{readonly:worklogFormReadOnly}">
+                        <span class="sd-datelabel">{{ worklogFormDateLabel }}</span>
+                        <span class="sd-dateico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M7.5 3v4M16.5 3v4M3.5 10h17"/></svg></span>
+                        <input ref="worklogDate" class="sd-dateinput" type="date" v-model="worklogForm.date" :max="worklogToday" :disabled="worklogFormReadOnly" @click="worklogOpenDatePicker" @change="worklogDateChanged">
+                      </label>
                       <button type="button" class="sd-navbtn" :disabled="worklogFormReadOnly || worklogForm.date >= worklogToday" @click="worklogShiftDate(1)">后一天</button>
                     </div>
                   </div>
@@ -1949,17 +1954,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       <div class="perm-body">
         <div class="perm-row">
           <label>项目</label>
-          <select v-model.number="permDialog.projectId" class="admin-select" @change="loadPermDialogMember">
-            <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-          </select>
+          <ui-select v-model="permDialog.projectId" class="admin-select" :options="projectOptions" :menu-min-width="220" @change="loadPermDialogMember"></ui-select>
         </div>
         <div class="perm-row">
           <label>工单角色</label>
-          <select v-model="permDialog.role" class="admin-select">
-            <option value="read">read · 只读</option>
-            <option value="write">write · 可编辑</option>
-            <option value="admin">admin · 项目管理员</option>
-          </select>
+          <ui-select v-model="permDialog.role" class="admin-select" :options="roleOptions"></ui-select>
         </div>
         <div class="perm-checks" style="grid-template-columns:1fr">
           <label><input type="checkbox" v-model="permDialog.can_manage_templates"> 工单模板管理</label>
@@ -2087,11 +2086,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261202y"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
-<script src="/worklog.js?v=20261211w7"></script>
+<script src="/worklog.js?v=20261212w8"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
 <script src="/app.js?v=20261211z86"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
-<script src="/liquid-lens.js?v=20261211ll5"></script>
+<script src="/liquid-lens.js?v=20261212ll6"></script>
 <script src="/liquid-orb.js?v=20261211o9"></script>
 </body>
 </html>

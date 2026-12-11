@@ -55,14 +55,33 @@
     }
     return lens;
   }
-  function ensureLabel(inner) {
-    let label = inner.querySelector('.lqt-lens-label');
-    if (!label) {
-      label = document.createElement('span');
+  // 把整条 Tab 的文字与图标按原始位置铺进透镜，再由缩放层做真实的光学放大。
+  // 不在透镜里另造一个居中的按钮名，这样指针在两段之间时看到的是下方真实的字。
+  function buildLensLabels(container, inner) {
+    inner.innerHTML = '';
+    const cr = container.getBoundingClientRect();
+    for (const btn of buttons(container)) {
+      const r = btn.getBoundingClientRect();
+      if (r.width < 1) continue;
+      const text = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      const cs = getComputedStyle(btn);
+      const label = document.createElement('span');
       label.className = 'lqt-lens-label';
+      label.style.left = (r.left - cr.left) + 'px';
+      label.style.top = (r.top - cr.top) + 'px';
+      label.style.width = r.width + 'px';
+      label.style.height = r.height + 'px';
+      label.style.fontFamily = cs.fontFamily;
+      label.style.fontSize = cs.fontSize;
+      label.style.fontWeight = cs.fontWeight;
+      label.style.letterSpacing = cs.letterSpacing;
+      label.style.color = cs.color;
+      const clone = btn.cloneNode(true);
+      clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      label.append(...Array.from(clone.childNodes));
       inner.appendChild(label);
     }
-    return label;
   }
   function releaseContainer(s) {
     if (st && st.container === s.container) return;
@@ -72,45 +91,23 @@
       delete s.container.dataset.lqtPosOwned;
     }
   }
-  // 只放大指针最近的那一段，避免窄 Tab 里出现被裁掉一半的文字
-  function syncLabel(s, btn) {
-    if (!btn) return;
-    if (s.labelBtn !== btn) {
-      s.labelBtn = btn;
-      const cs = getComputedStyle(btn);
-      const label = s.labelEl;
-      const weight = parseInt(cs.fontWeight, 10);
-      label.textContent = labelText(btn);
-      label.style.fontFamily = cs.fontFamily;
-      label.style.fontSize = ((parseFloat(cs.fontSize) || 13) * 1.18) + 'px';
-      label.style.fontWeight = String(Number.isFinite(weight) ? Math.max(600, weight) : 600);
-      label.style.letterSpacing = cs.letterSpacing;
-    }
-    const r = btn.getBoundingClientRect();
-    const w = s.baseW * (1 + s.stretch);
-    const h = s.baseH * (1 - s.stretch * 0.38);
-    const lw = Math.max(r.width * 1.2, 34);
-    const lh = Math.max(r.height * 1.08, 24);
-    // 以透镜中心为基准保留一点视差，但文字始终完整落在玻璃片里
-    const center = s.cx + ((r.left - s.crLeft + r.width / 2) - s.cx) * 0.16;
-    s.labelEl.style.width = lw + 'px';
-    s.labelEl.style.height = lh + 'px';
-    s.labelEl.style.left = (w / 2 + center - s.cx - lw / 2) + 'px';
-    s.labelEl.style.top = ((h - lh) / 2) + 'px';
-    s.labelEl.style.transform = 'scaleX(' + (1 + s.stretch * 0.2) + ') scaleY(' + (1 - s.stretch * 0.3) + ')';
-  }
   function render() {
     if (!st) return;
     const s = st;
     const w = s.baseW * (1 + s.stretch);
     const h = s.baseH * (1 - s.stretch * 0.38);
+    const left = s.cx - w / 2;
+    const top = s.cy - h / 2;
     s.lens.style.width = w + 'px';
     s.lens.style.height = h + 'px';
-    s.lens.style.left = (s.cx - w / 2) + 'px';
-    s.lens.style.top = (s.cy - h / 2) + 'px';
-    s.crLeft = s.container.getBoundingClientRect().left;
-    const btn = nearest(s.container, s.cx);
-    syncLabel(s, btn || s.startBtn);
+    s.lens.style.left = left + 'px';
+    s.lens.style.top = top + 'px';
+    s.inner.style.left = (-left) + 'px';
+    s.inner.style.top = (-top) + 'px';
+    s.inner.style.width = s.container.clientWidth + 'px';
+    s.inner.style.height = s.container.clientHeight + 'px';
+    s.inner.style.transformOrigin = s.cx + 'px ' + s.cy + 'px';
+    s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
   }
   function show(container, btn, e) {
     const cr = container.getBoundingClientRect();
@@ -124,15 +121,16 @@
       positionSet = true;
     }
     container.classList.add('lqt-lens-on');
+    buildLensLabels(container, inner);
     st = {
-      container, lens, inner, labelEl: ensureLabel(inner), labelBtn: null,
+      container, lens, inner,
       startBtn: btn, pointerId: e.pointerId,
-      startClientX: e.clientX, lastClientX: e.clientX, crLeft: cr.left,
+      startClientX: e.clientX, lastClientX: e.clientX,
       cx: r.left - cr.left + r.width / 2,
       cy: r.top - cr.top + r.height / 2,
-      baseW: Math.max(r.width * 1.28 + 28, 86),
+      baseW: Math.min(220, Math.max(r.width * 2.3 + 20, 120)),
       baseH: Math.max(r.height * 1.55, 42),
-      stretch: 0, moved: false, positionSet,
+      stretch: 0, sx: 1.22, sy: 1.26, moved: false, positionSet,
     };
     render();
     requestAnimationFrame(() => { if (st && st.lens) st.lens.classList.add('show'); });
@@ -183,13 +181,11 @@
     s.lens.style.height = h + 'px';
     s.lens.style.left = (cx - w / 2) + 'px';
     s.lens.style.top = (cy - h / 2) + 'px';
-    s.labelEl.style.transition = 'left .24s ' + ease + ',top .24s ' + ease;
-    s.crLeft = cr.left;
-    syncLabel(s, target);
-    const lw = s.labelEl.offsetWidth;
-    const lh = s.labelEl.offsetHeight;
-    s.labelEl.style.left = ((w - lw) / 2) + 'px';
-    s.labelEl.style.top = ((h - lh) / 2) + 'px';
+    s.inner.style.transition = 'left .24s ' + ease + ',top .24s ' + ease + ',transform-origin .24s ' + ease;
+    s.inner.style.left = (-(cx - w / 2)) + 'px';
+    s.inner.style.top = (-(cy - h / 2)) + 'px';
+    s.inner.style.transformOrigin = cx + 'px ' + cy + 'px';
+    s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
     setTimeout(() => {
       s.lens.style.transition = 'opacity .18s ease';
       s.lens.classList.remove('show');
