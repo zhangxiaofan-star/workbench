@@ -1356,7 +1356,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <tr v-for="r in adminRoles" :key="r.username">
                     <td class="mono">{{ r.username }}</td>
                     <td>{{ r.display_name || dn(r.username) }}</td>
-                    <td style="width:180px"><ui-select :model-value="r.role" :options="roleOptions" size="xs" @change="setUserRole(r, $event)"></ui-select></td>
+                    <td style="width:180px"><ui-select :model-value="r.role" :options="userRoleOptions" size="xs" @change="setUserRole(r, $event)"></ui-select></td>
                   </tr>
                   <tr v-if="!adminRoles.length"><td colspan="3" class="muted" style="font-size:10.5px">{{ adminRolesLoading ? '加载中…' : '暂无用户' }}</td></tr>
                 </tbody></table>
@@ -1990,7 +1990,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261210z79"></script>
+<script src="/app.js?v=20261211z80"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>

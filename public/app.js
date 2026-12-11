@@ -634,7 +634,7 @@ const app = createApp({
         { value: 'rework_3', label: '三级 · 轻微', desc: '轻微问题' },
       ];
     },
-    roleOptions() {
+    userRoleOptions() {
       return [
         { value: 'craft', label: '工艺' },
         { value: 'developer', label: '开发者' },
@@ -4563,7 +4563,7 @@ const app = createApp({
         });
         r.role = role;
         if (r.username === this.user) this.myRole = role;
-        const label = (this.roleOptions.find((o) => o.value === role) || {}).label || role;
+        const label = (this.userRoleOptions.find((o) => o.value === role) || {}).label || role;
         this.toastMsg('已设置 ' + (r.display_name || this.dn(r.username)) + ' 为「' + label + '」');
       } catch (e) { this.toastMsg(e.message, true); }
     },
