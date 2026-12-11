@@ -5,7 +5,8 @@
   window.__wbLiquidLens = true;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  const SEL = '[data-lqtabs]:not([data-lqtabs-v]):not([data-lqtabs-orb])';
+  // 横向 Tab、竖排项目列表、侧栏 2×2 工作区磁贴都走同一套透镜
+  const SEL = '[data-lqtabs]';
   let st = null;
   let suppressUntil = 0;
   let suppressRoot = null;
@@ -28,15 +29,18 @@
     clone.querySelectorAll('.tabcount,.badge,.pill-count,.count').forEach((n) => n.remove());
     return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
   }
-  function nearest(container, x) {
+  function nearest(container, x, y) {
+    const vertical = container.hasAttribute('data-lqtabs-v');
+    const grid = container.hasAttribute('data-lqtabs-orb');
     let best = null;
     let distance = Infinity;
     const cr = container.getBoundingClientRect();
     for (const b of buttons(container)) {
       const r = b.getBoundingClientRect();
       if (r.width < 1) continue;
-      const center = r.left - cr.left + r.width / 2;
-      const d = Math.abs(center - x);
+      const cx = r.left - cr.left + r.width / 2;
+      const cy = r.top - cr.top + r.height / 2;
+      const d = grid ? Math.hypot(cx - x, cy - y) : (vertical ? Math.abs(cy - y) : Math.abs(cx - x));
       if (d < distance) { distance = d; best = b; }
     }
     return best;
@@ -67,7 +71,7 @@
       if (!text) continue;
       const cs = getComputedStyle(btn);
       const label = document.createElement('span');
-      label.className = 'lqt-lens-label';
+      label.className = 'lqt-lens-label' + (container.hasAttribute('data-lqtabs-orb') ? ' lqt-lens-label-tile' : '');
       label.style.left = (r.left - cr.left) + 'px';
       label.style.top = (r.top - cr.top) + 'px';
       label.style.width = r.width + 'px';
@@ -77,6 +81,15 @@
       label.style.fontWeight = cs.fontWeight;
       label.style.letterSpacing = cs.letterSpacing;
       label.style.color = cs.color;
+      const tile = container.hasAttribute('data-lqtabs-orb');
+      const list = container.classList.contains('b-groupitems') || container.classList.contains('mc-rail');
+      label.style.alignItems = 'center';
+      label.style.justifyContent = list ? 'flex-start' : 'center';
+      label.style.flexDirection = tile ? 'column' : 'row';
+      label.style.textAlign = list ? 'left' : 'center';
+      label.style.gap = cs.gap;
+      label.style.padding = cs.padding;
+      label.style.boxSizing = 'border-box';
       const clone = btn.cloneNode(true);
       clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
       label.append(...Array.from(clone.childNodes));
@@ -95,12 +108,12 @@
     if (!st) return;
     const s = st;
     const cr = s.container.getBoundingClientRect();
-    const btn = nearest(s.container, s.pointerX == null ? s.cx : s.pointerX) || s.startBtn;
+    const btn = nearest(s.container, s.pointerX == null ? s.cx : s.pointerX, s.pointerY == null ? s.cy : s.pointerY) || s.startBtn;
     const r = btn.getBoundingClientRect();
     // 镜头中心吸附到最近 Tab 的中心，避免停在两段之间时把两边的字各切一半
     s.cx = r.left - cr.left + r.width / 2;
     s.cy = r.top - cr.top + r.height / 2;
-    const w = Math.max(24, r.width * 1.25);
+    const w = Math.min(Math.max(24, r.width * 1.25), Math.max(24, cr.width - 2));
     const h = Math.max(24, r.height * 1.25);
     s.baseW = w;
     s.baseH = h;
@@ -135,6 +148,7 @@
       startBtn: btn, pointerId: e.pointerId,
       startClientX: e.clientX, lastClientX: e.clientX,
       pointerX: r.left - cr.left + r.width / 2,
+      pointerY: r.top - cr.top + r.height / 2,
       cx: r.left - cr.left + r.width / 2,
       cy: r.top - cr.top + r.height / 2,
       baseW: Math.max(24, r.width * 1.25),
@@ -186,7 +200,7 @@
     const r = target.getBoundingClientRect();
     const cx = r.left - cr.left + r.width / 2;
     const cy = r.top - cr.top + r.height / 2;
-    const w = Math.max(24, r.width * 1.25);
+    const w = Math.min(Math.max(24, r.width * 1.25), Math.max(24, cr.width - 2));
     const h = Math.max(24, r.height * 1.25);
     s.baseW = w;
     s.baseH = h;
@@ -217,6 +231,7 @@
     const x = Math.max(0, Math.min(cr.width, e.clientX - cr.left));
     if (Math.abs(e.clientX - st.startClientX) > 3) st.moved = true;
     st.pointerX = x;
+    st.pointerY = Math.max(0, Math.min(cr.height, e.clientY - cr.top));
     render();
     if (st.moved) e.preventDefault();
   }
@@ -225,7 +240,8 @@
     const s = st;
     const cr = s.container.getBoundingClientRect();
     const x = Math.max(0, Math.min(cr.width, e.clientX - cr.left));
-    const target = s.moved ? nearest(s.container, x) : s.startBtn;
+    const y = Math.max(0, Math.min(cr.height, e.clientY - cr.top));
+    const target = s.moved ? nearest(s.container, x, y) : s.startBtn;
     suppressUntil = performance.now() + 220;
     suppressRoot = s.container;
     if (s.moved && target) settle(s, target);
