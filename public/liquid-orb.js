@@ -76,6 +76,8 @@
 
     // ---- 手势：按下（80ms 后武装）→ 跟随 → 松手拾取 ----
     function beginPress(e) {
+      // 横向 Tab 由液态透镜接管按压手势，保留药丸的静止跟随即可
+      if (container.classList.contains('lqt-lens-on')) return;
       updateMouse(e);
       following = true;
       const tile = tileAt(mouse.x, mouse.y);
