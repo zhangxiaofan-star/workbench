@@ -1328,6 +1328,30 @@ function touchTicket(id, at) {
   try { db.prepare('UPDATE tickets SET updated_at = ? WHERE id = ?').run(at || nowIso(), Number(id)); } catch {}
 }
 
+// 每个工单只保留最新 N 份测试结果（默认 3），旧的连同解压目录一起删除，省磁盘。
+const RUN_KEEP_LIMIT = Math.max(1, Number(process.env.RUN_KEEP_LIMIT || 3));
+function pruneTicketRuns(ticketId) {
+  try {
+    const rows = db.prepare('SELECT id, dir, tested_at FROM runs WHERE ticket_id = ? ORDER BY tested_at DESC, id DESC').all(Number(ticketId));
+    const extra = rows.slice(RUN_KEEP_LIMIT);
+    if (!extra.length) return { deleted: 0 };
+    for (const row of extra) {
+      const rel = String(row.dir || '');
+      if (rel.startsWith('tickets/' + ticketId + '/runs/')) {
+        try { fs.rmSync(path.join(DATA_DIR, rel), { recursive: true, force: true }); }
+        catch (e) { console.error('[runs prune] rm', e.message); }
+      }
+      db.prepare('DELETE FROM runs WHERE id = ?').run(row.id);
+    }
+    const latest = rows[0];
+    db.prepare('UPDATE tickets SET last_tested_at = ? WHERE id = ?').run(latest ? latest.tested_at : null, Number(ticketId));
+    return { deleted: extra.length };
+  } catch (e) {
+    console.error('[runs prune]', e.message);
+    return { deleted: 0 };
+  }
+}
+
 function ticketView(row) {
   const label = row.label_id ? db.prepare('SELECT * FROM label_defs WHERE id = ?').get(row.label_id) : null;
   const lbl = label || defaultLabel();
@@ -3654,6 +3678,8 @@ async function createOrAppendRun(req, res, projectId, fixedTicketId) {
     db.prepare('INSERT INTO runs (ticket_id, task_name, tested_at, uploaded_by, dir, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(ticket.id, parsed ? parsed.taskName : base, testedAt, req.user, relDir, nowIso());
     // 最近测试时间 = 最新一次上传的任务包时间
     db.prepare('UPDATE tickets SET last_tested_at = (SELECT tested_at FROM runs WHERE ticket_id = ? ORDER BY id DESC LIMIT 1) WHERE id = ?').run(ticket.id, ticket.id);
+    const pruned = pruneTicketRuns(ticket.id);
+    if (pruned.deleted) auditLog(req, 'ticket.run.prune', { projectId: ticket.project_id, detail: '工单 #' + ticket.id + ' 清理 ' + pruned.deleted + ' 份旧测试结果（保留最近 ' + RUN_KEEP_LIMIT + ' 份）' });
     touchTicket(ticket.id);
     auditLog(req, 'ticket.upload', { projectId: ticket.project_id, filePath: parsed ? parsed.taskName : base, size: zipSize, detail: '工单 #' + ticket.id });
     touchTicket(ticket.id);
@@ -3879,6 +3905,8 @@ app.post('/api/runs/:runId/finalize', (req, res) => {
   db.prepare('INSERT INTO runs (ticket_id, task_name, tested_at, uploaded_by, dir, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(ticket.id, taskName, testedAt, req.user, session.relDir, nowIso());
   db.prepare('UPDATE tickets SET last_tested_at = (SELECT tested_at FROM runs WHERE ticket_id = ? ORDER BY id DESC LIMIT 1) WHERE id = ?').run(ticket.id, ticket.id);
+  const pruned = pruneTicketRuns(ticket.id);
+  if (pruned.deleted) auditLog(req, 'ticket.run.prune', { projectId: ticket.project_id, detail: '工单 #' + ticket.id + ' 清理 ' + pruned.deleted + ' 份旧测试结果（保留最近 ' + RUN_KEEP_LIMIT + ' 份）' });
   touchTicket(ticket.id);
   auditLog(req, 'ticket.upload', { projectId: ticket.project_id, filePath: taskName, size: stats.size, detail: '工单 #' + ticket.id + ' · 任务文件夹' });
   try { fs.unlinkSync(folderSessionFile(runId)); } catch {}
@@ -4830,8 +4858,14 @@ function pruneOldData() {
         } catch {}
       }
     } catch (e2) { console.error('[retention] step mesh', e2.message); }
+    // 测试结果按工单只留最近 RUN_KEEP_LIMIT 份（默认 3），旧目录一起删
+    let runPurged = 0;
+    try {
+      const ticketIds = db.prepare('SELECT DISTINCT ticket_id FROM runs').all();
+      for (const row of ticketIds) runPurged += pruneTicketRuns(row.ticket_id).deleted;
+    } catch (e2) { console.error('[retention] runs', e2.message); }
     const total = r1.changes + r2.changes + r2b.changes + r3.changes + r4.changes + r5.changes;
-    if (total || journalPurged || worklogOrphans || stepMeshPurged) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged} worklogOrphanImages=${worklogOrphans} stepMesh=${stepMeshPurged}`);
+    if (total || journalPurged || worklogOrphans || stepMeshPurged || runPurged) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged} worklogOrphanImages=${worklogOrphans} stepMesh=${stepMeshPurged} runs=${runPurged}`);
   } catch (e) {
     console.error('[retention]', e.message);
   }

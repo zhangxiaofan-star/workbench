@@ -969,7 +969,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
 
               <div class="panel glass runspanel" id="detail-runs" style="flex:0 0 auto">
-                <div class="shead"><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传</div></div>
+                <div class="shead"><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传 · 仅保留最新 3 份</div></div>
                 <div class="run" v-for="r in detail.runs" :key="r.id">
                   <div class="runico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></div>
                   <div class="runmain"><div class="runt">{{ r.task_name }}</div><div class="runs">{{ r.tested_at }} · {{ r.uploaded_by }}</div></div>
@@ -1619,12 +1619,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         </div>
         <div v-if="updateMode==='zip'" class="dropzone" @click="$refs.updateFile.click()">
           <div class="dropico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V7"/><path d="M7 12l5-5 5 5"/><path d="M4 20h16"/></svg></div>
-          <div><div class="dropt">选择新的压缩包</div><div class="droph">会追加为第 {{ (updateTarget?.runs?.length || 0) + 1 }} 次测试记录</div></div>
+          <div><div class="dropt">选择新的压缩包</div><div class="droph">会追加一次测试记录（仅保留最新 3 份）</div></div>
           <input ref="updateFile" type="file" accept=".zip" class="fileup" @change="pickUpdate">
         </div>
         <div v-else class="dropzone folderdrop" :class="{ drag: folderDragging }" @click="$refs.updateFolder.click()" @dragover.prevent.stop="folderDragging=true" @dragleave.prevent="folderDragging=false" @drop.prevent.stop="dropUpdateFolder">
           <div class="dropico fold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/><path d="M12 13v6"/><path d="M9 16h6"/></svg></div>
-          <div><div class="dropt">点击选择新的任务文件夹</div><div class="droph">也可拖入 · 保留子目录 · 追加为第 {{ (updateTarget?.runs?.length || 0) + 1 }} 次测试记录</div></div>
+          <div><div class="dropt">点击选择新的任务文件夹</div><div class="droph">也可拖入 · 保留子目录 · 追加一次测试记录（仅保留最新 3 份）</div></div>
           <input ref="updateFolder" type="file" webkitdirectory directory multiple class="fileup" @change="pickUpdateFolder">
         </div>
         <div class="filechip" v-if="updateMode==='zip' && updateFile"><div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></div><div><div class="fn">{{ updateFile.name }}</div><div class="fs">{{ fmtSize(updateFile.size) }}</div></div></div>
@@ -1992,7 +1992,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261211z82"></script>
+<script src="/app.js?v=20261211z83"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>
