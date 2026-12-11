@@ -139,6 +139,10 @@ const app = createApp({
       filePath: '',
       fileEntries: [],
       fileSelected: [],
+      storageOpen: false,
+      storage: null,
+      storageLoading: false,
+      storageError: '',
       moveDialog: { open: false, entries: [], froms: [], path: '', dirs: [], loading: false, saving: false, error: '' },
       folderUpload: { active: false, total: 0, done: 0, failed: 0, name: '', current: '' },
       fileUpload: { active: false, name: '', total: 0, loaded: 0, speed: 0 },
@@ -270,6 +274,8 @@ const app = createApp({
       backupsLoading: false,
       backupBusy: false,
       backupStatus: null,
+      backupKeepDays: 3,
+      backupDisk: null,
       backupPoll: null,
       announcement: null,
       announcementQueue: [],
@@ -3842,6 +3848,8 @@ const app = createApp({
         const res = await this.api('/api/admin/system-backups');
         this.backups = res.items || [];
         this.backupStatus = res.status || null;
+        this.backupKeepDays = res.keep_days || 3;
+        this.backupDisk = res.disk || null;
         this.backupBusy = this.backupStatus?.status === 'running';
         if (this.backupBusy) {
           if (this.backupPoll) clearTimeout(this.backupPoll);
@@ -4061,6 +4069,44 @@ const app = createApp({
     },
     clearFileSelection() {
       this.fileSelected = [];
+    },
+    async openStorage() {
+      if (!this.canAccessFiles) { this.toastMsg('没有文件柜访问权限', true); return; }
+      this.storageOpen = true;
+      await this.loadStorage();
+    },
+    async loadStorage() {
+      this.storageLoading = true;
+      this.storageError = '';
+      try {
+        this.storage = await this.api('/api/files/storage');
+      } catch (e) {
+        this.storageError = e.message;
+      } finally {
+        this.storageLoading = false;
+      }
+    },
+    closeStorage() {
+      this.storageOpen = false;
+    },
+    storagePct(bytes) {
+      const total = (this.storage && this.storage.total && this.storage.total.bytes) || 0;
+      if (!total) return 0;
+      return Math.max(1, Math.min(100, Math.round((Number(bytes) || 0) / total * 100)));
+    },
+    storageGoDir(d) {
+      if (!d || !d.name) return;
+      this.storageOpen = false;
+      this.filePath = d.name;
+      this.loadFiles();
+    },
+    storageGoFile(f) {
+      if (!f || !f.path) return;
+      const segs = String(f.path).split('/');
+      segs.pop();
+      this.storageOpen = false;
+      this.filePath = segs.join('/');
+      this.loadFiles();
     },
     openMoveDialog(e) {
       if (!e || !e.is_dir) return;
@@ -4992,6 +5038,7 @@ const app = createApp({
       if (this.preview) { this.closePreview(); return; }
       if (this.onWorklogEscape && this.onWorklogEscape()) return;
       if (this.permDialog.open) { this.closePermDialog(); return; }
+      if (this.storageOpen) { this.closeStorage(); return; }
       if (this.moveDialog.open) { this.closeMoveDialog(); return; }
       if (this.assignOpen) { this.assignOpen = false; return; }
       if (this.notifOpen) { this.notifOpen = false; return; }

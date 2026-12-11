@@ -21,6 +21,8 @@ const GOGS_URL = (process.env.GOGS_URL || 'http://192.168.1.9:3000').replace(/\/
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const SYSTEM_BACKUP_DIR = path.resolve(process.env.SYSTEM_BACKUP_DIR || path.join(path.dirname(DATA_DIR), 'system-backups'));
+const SYSTEM_BACKUP_KEEP_DAYS = Math.max(1, Number(process.env.SYSTEM_BACKUP_KEEP_DAYS || 3));
+const HEALTH_DISK_PCT = Math.max(50, Math.min(99, Number(process.env.HEALTH_DISK_PCT || 80)));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -458,6 +460,19 @@ function readSystemBackupStatus() {
   try { return JSON.parse(fs.readFileSync(path.join(SYSTEM_BACKUP_DIR, 'last-status.json'), 'utf8')); }
   catch { return null; }
 }
+function pruneSystemBackups() {
+  const cutoff = Date.now() - SYSTEM_BACKUP_KEEP_DAYS * 24 * 3600 * 1000;
+  let removed = 0;
+  for (const old of listSystemBackups()) {
+    if (old.mtime >= cutoff) continue;
+    try {
+      fs.rmSync(old.dir, { recursive: true, force: true });
+      removed += 1;
+      console.log('[system-backup] expired', old.name);
+    } catch (e) { console.error('[system-backup] prune', e.message); }
+  }
+  return removed;
+}
 function writeSystemBackupStatus(info) {
   try { fs.writeFileSync(path.join(SYSTEM_BACKUP_DIR, 'last-status.json'), JSON.stringify(info, null, 2)); } catch {}
 }
@@ -532,11 +547,7 @@ async function createSystemBackup(reason = 'manual', nameOverride = '') {
       db_size: fs.statSync(dbFile).size,
     };
     fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-    const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
-    for (const old of listSystemBackups()) {
-      if (old.mtime >= cutoff || old.name === name) continue;
-      try { fs.rmSync(old.dir, { recursive: true, force: true }); console.log('[system-backup] expired', old.name); } catch {}
-    }
+    pruneSystemBackups();
     const info = { status: 'ok', name, reason, started_at: started.toISOString(), finished_at: new Date().toISOString(), db_size: manifest.db_size, schedule: '02:00 / 14:00' };
     writeSystemBackupStatus(info);
     console.log('[system-backup]', name, 'db', manifest.db_size, reason);
@@ -2165,7 +2176,17 @@ app.get('/api/admin/system-backups', (req, res) => {
   res.json({
     items: listSystemBackups().map((x) => ({ name: x.name, created_at: x.created_at, reason: x.reason, db_size: x.db_size, mtime: x.mtime })),
     status: readSystemBackupStatus(),
-    schedule: '每天 02:00 / 14:00；启动时最近超过 12 小时补一次；只保留最近 7 天',
+    schedule: `每天 02:00 / 14:00；启动时最近超过 12 小时补一次；只保留最近 ${SYSTEM_BACKUP_KEEP_DAYS} 天`,
+    keep_days: SYSTEM_BACKUP_KEEP_DAYS,
+    disk: (() => {
+      try {
+        const st = fs.statfsSync(DATA_DIR);
+        const total = st.blocks * st.bsize;
+        const free = st.bavail * st.bsize;
+        const used = (st.blocks - st.bfree) * st.bsize;
+        return { total, free, used_pct: total ? Math.round(used / total * 100) : 0 };
+      } catch { return null; }
+    })(),
     dir: SYSTEM_BACKUP_DIR,
   });
 });
@@ -4021,6 +4042,81 @@ app.get('/api/files', (req, res) => {
   res.json({ path: rel, entries, perms: fp });
 });
 
+// 文件柜占用统计：异步遍历（约 4600 个文件），结果缓存 5 分钟
+const CABINET_STORAGE_TTL = 5 * 60 * 1000;
+let cabinetStorageCache = { at: 0, data: null, scanning: null };
+function invalidateCabinetStorage() { cabinetStorageCache.at = 0; }
+
+async function scanCabinetStorage(root) {
+  const started = Date.now();
+  const total = { bytes: 0, files: 0, dirs: 0 };
+  const dirsTop = [];
+  const files = [];
+  async function walk(dir, rel) {
+    let entries = [];
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return { bytes: 0, files: 0, dirs: 0 }; }
+    const local = { bytes: 0, files: 0, dirs: 0 };
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      const childRel = rel ? rel + '/' + e.name : e.name;
+      if (e.isDirectory()) {
+        const sub = await walk(full, childRel);
+        local.bytes += sub.bytes;
+        local.files += sub.files;
+        local.dirs += 1 + sub.dirs;
+      } else if (e.isFile()) {
+        let st = null;
+        try { st = await fsp.stat(full); } catch { continue; }
+        local.bytes += st.size;
+        local.files += 1;
+        files.push({ path: childRel, name: e.name, size: st.size, mtime: st.mtime.toISOString() });
+      }
+    }
+    return local;
+  }
+  let top = [];
+  try { top = await fsp.readdir(root, { withFileTypes: true }); } catch {}
+  for (const e of top) {
+    const full = path.join(root, e.name);
+    if (e.isDirectory()) {
+      const s = await walk(full, e.name);
+      total.bytes += s.bytes;
+      total.files += s.files;
+      total.dirs += 1 + s.dirs;
+      dirsTop.push({ name: e.name, bytes: s.bytes, files: s.files, dirs: s.dirs });
+    } else if (e.isFile()) {
+      let st = null;
+      try { st = await fsp.stat(full); } catch { continue; }
+      total.bytes += st.size;
+      total.files += 1;
+      files.push({ path: e.name, name: e.name, size: st.size, mtime: st.mtime.toISOString() });
+    }
+  }
+  files.sort((a, b) => b.size - a.size);
+  dirsTop.sort((a, b) => b.bytes - a.bytes);
+  return { total, topDirs: dirsTop, topFiles: files.slice(0, 20), scanned_at: new Date().toISOString(), scan_ms: Date.now() - started };
+}
+
+app.get('/api/files/storage', async (req, res) => {
+  const fp = filePermsFor(req);
+  if (!fp.access) return deny(res, '没有文件柜访问权限');
+  const now = Date.now();
+  if (cabinetStorageCache.data && now - cabinetStorageCache.at < CABINET_STORAGE_TTL) {
+    return res.json({ ...cabinetStorageCache.data, cached: true });
+  }
+  if (!cabinetStorageCache.scanning) {
+    cabinetStorageCache.scanning = scanCabinetStorage(cabinetRoot())
+      .then((data) => { cabinetStorageCache = { at: Date.now(), data, scanning: null }; return data; })
+      .catch((e) => { cabinetStorageCache.scanning = null; throw e; });
+  }
+  try {
+    res.json({ ...(await cabinetStorageCache.scanning), cached: false });
+  } catch (e) {
+    console.error('[files storage]', e);
+    res.status(500).json({ error: '存储统计失败' });
+  }
+});
+
 app.post('/api/files/note', (req, res) => {
   const fp = filePermsFor(req);
   if (!fp.access || !fp.upload) return deny(res, '没有上传权限');
@@ -4074,6 +4170,7 @@ app.put('/api/files', async (req, res) => {
     await saveRaw(req, target);
     let size = null;
     try { size = fs.statSync(target).size; } catch {}
+    invalidateCabinetStorage();
     auditLog(req, 'file.upload', { filePath: rel, size });
     res.json({ ok: true, path: rel });
   } catch (e) {
@@ -4091,6 +4188,7 @@ app.post('/api/files/mkdir', (req, res) => {
   const target = safeJoin(root, rel);
   if (!target) return res.status(400).json({ error: '路径非法' });
   fs.mkdirSync(target, { recursive: true });
+  invalidateCabinetStorage();
   auditLog(req, 'file.mkdir', { filePath: rel });
   res.json({ ok: true });
 });
@@ -4207,6 +4305,7 @@ app.post('/api/files/move', (req, res) => {
   }
   const base = path.posix.basename(fromRel);
   const destRel = toDirRel ? toDirRel + '/' + base : base;
+  invalidateCabinetStorage();
   auditLog(req, 'file.move', {
     filePath: fromRel,
     size: chk.srcStat.isDirectory() ? null : chk.srcStat.size,
@@ -4244,6 +4343,7 @@ app.post('/api/files/move-batch', (req, res) => {
       continue;
     }
     const base = path.posix.basename(fromRel);
+    invalidateCabinetStorage();
     auditLog(req, 'file.move', {
       filePath: fromRel,
       size: chk.srcStat.isDirectory() ? null : chk.srcStat.size,
@@ -4328,6 +4428,7 @@ app.delete('/api/files', (req, res) => {
   try {
     fs.rmSync(target, { recursive: true, force: true });
     db.prepare('DELETE FROM file_descriptions WHERE path = ? OR path LIKE ?').run(rel, rel + '/%');
+    invalidateCabinetStorage();
     auditLog(req, 'file.delete', { filePath: rel, size, detail: isDir ? '目录' : null });
     res.json({ ok: true });
   } catch { res.status(500).json({ error: '删除失败' }); }
@@ -4858,6 +4959,9 @@ function pruneOldData() {
         } catch {}
       }
     } catch (e2) { console.error('[retention] step mesh', e2.message); }
+    // 系统备份按保留天数清理（默认 3 天，硬链接备份删除成本很低）
+    let backupsPurged = 0;
+    try { backupsPurged = pruneSystemBackups(); } catch (e2) { console.error('[retention] backups', e2.message); }
     // 测试结果按工单只留最近 RUN_KEEP_LIMIT 份（默认 3），旧目录一起删
     let runPurged = 0;
     try {
@@ -4865,7 +4969,7 @@ function pruneOldData() {
       for (const row of ticketIds) runPurged += pruneTicketRuns(row.ticket_id).deleted;
     } catch (e2) { console.error('[retention] runs', e2.message); }
     const total = r1.changes + r2.changes + r2b.changes + r3.changes + r4.changes + r5.changes;
-    if (total || journalPurged || worklogOrphans || stepMeshPurged || runPurged) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged} worklogOrphanImages=${worklogOrphans} stepMesh=${stepMeshPurged} runs=${runPurged}`);
+    if (total || journalPurged || worklogOrphans || stepMeshPurged || runPurged || backupsPurged) console.log(`[retention] cleaned messages=${r1.changes + r2.changes + r2b.changes} (unread ${r2b.changes}) requests=${r3.changes} audits=${r4.changes} sessions=${r5.changes} journalPurged=${journalPurged} worklogOrphanImages=${worklogOrphans} stepMesh=${stepMeshPurged} runs=${runPurged} backups=${backupsPurged}`);
   } catch (e) {
     console.error('[retention]', e.message);
   }
@@ -4893,6 +4997,60 @@ function pruneOldData() {
 
 pruneOldData();
 setInterval(pruneOldData, 24 * 3600 * 1000).unref?.();
+
+function humanBytes(n) {
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = n;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
+  return (i === 0 ? Math.round(v) : v.toFixed(v >= 10 ? 0 : 1)) + ' ' + units[i];
+}
+
+// 系统健康检查：磁盘占用、备份新鲜度/失败，问题通知管理员（同一天同类只提醒一次）
+function sendSystemNotice(title, body, sourceKey) {
+  try {
+    const r = insertMessage({
+      username: ADMIN_USER, category: 'system', actor: '系统', title, body,
+      target_type: 'system', target_id: sourceKey, created_at: nowIso(), source_key: sourceKey,
+    });
+    if (r && r.lastInsertRowid) {
+      const msg = messageById(Number(r.lastInsertRowid), ADMIN_USER);
+      if (msg) pushUserEvent(ADMIN_USER, 'message', { category: 'system', message: msg });
+    }
+  } catch (e) { console.error('[health] notify', e.message); }
+}
+function checkSystemHealth() {
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    const st = fs.statfsSync(DATA_DIR);
+    const total = st.blocks * st.bsize;
+    const free = st.bavail * st.bsize;
+    const used = (st.blocks - st.bfree) * st.bsize;
+    const usedPct = total ? Math.round(used / total * 100) : 0;
+    if (usedPct >= HEALTH_DISK_PCT) {
+      sendSystemNotice('磁盘空间告急', '数据盘已使用 ' + usedPct + '%（剩余 ' + humanBytes(free) + '），请清理文件柜或扩容。', 'health:disk:' + day);
+    }
+  } catch (e) { console.error('[health] disk', e.message); }
+  try {
+    const latest = listSystemBackups()[0] || null;
+    const latestMs = latest ? Math.max(Number(latest.mtime) || 0, Date.parse(latest.created_at) || 0) : 0;
+    const ageHours = latestMs ? (Date.now() - latestMs) / 3600000 : Infinity;
+    const status = readSystemBackupStatus();
+    if (!latest || ageHours > 26) {
+      sendSystemNotice('系统备份可能失败',
+        latest ? '最近一次成功备份是 ' + latest.name + '，距今约 ' + Math.round(ageHours) + ' 小时（应不超过 26 小时）。' : '还没有可用的系统备份，请到管理后台检查。',
+        'health:backup:missing:' + day);
+    } else if (status && status.status === 'error') {
+      const at = Date.parse(status.finished_at || status.started_at || 0);
+      if (!at || at > Date.now() - 26 * 3600000) {
+        sendSystemNotice('系统备份失败', '最近一次备份报错：' + String(status.error || '未知错误').slice(0, 300), 'health:backup:error:' + day);
+      }
+    }
+  } catch (e) { console.error('[health] backup', e.message); }
+}
+checkSystemHealth();
+setInterval(checkSystemHealth, 30 * 60 * 1000).unref?.();
 slaScan();
 setInterval(slaScan, 6 * 3600 * 1000).unref?.();
 const httpServer = app.listen(PORT, '0.0.0.0', () => {

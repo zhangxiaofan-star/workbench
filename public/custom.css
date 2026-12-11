@@ -1746,3 +1746,38 @@ html.light .batchbtn.danger:hover{background:#fef2f2;border-color:#fca5a5}
 .admin-sessions-scroll{max-height:560px;overflow-y:auto;border-radius:12px}
 .admin-sessions-scroll thead th{position:sticky;top:0;z-index:1;background:rgba(12,28,42,.94);backdrop-filter:blur(8px)}
 html.light .admin-sessions-scroll thead th{background:rgba(255,255,255,.95)}
+
+/* 文件柜：存储占用 */
+.storage-modal .mbody{max-height:70vh;overflow-y:auto}
+.storage-loading{padding:40px 0;text-align:center;font-size:12px;color:var(--ink3)}
+.storage-summary{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;padding:10px 12px;border-radius:14px;border:1px solid var(--line2);background:rgba(125,211,252,.05);margin-bottom:12px}
+.storage-summary>div{display:flex;flex-direction:column;gap:2px}
+.storage-summary span{font-size:9.5px;color:var(--ink3)}
+.storage-summary b{font-size:15px;color:var(--ink)}
+.storage-scan{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:10px;color:var(--ink3);white-space:nowrap}
+.storage-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:14px}
+.storage-colhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.storage-colhead b{font-size:11.5px;color:var(--ink)}
+.storage-colhead span{font-size:9.5px;color:var(--ink3)}
+.storage-dir{display:block;width:100%;text-align:left;padding:9px 10px;border:1px solid var(--line2);border-radius:12px;background:rgba(255,255,255,.03);margin-bottom:7px;cursor:pointer;color:var(--ink)}
+.storage-dir:hover{background:rgba(125,211,252,.09);border-color:rgba(125,211,252,.3)}
+.storage-dirline{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.storage-dirline b{font-size:11.5px}
+.storage-bar{height:4px;border-radius:99px;background:rgba(255,255,255,.08);margin:6px 0 4px;overflow:hidden}
+.storage-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#7dd3fc,#38bdf8)}
+.storage-sub{font-size:9px;color:var(--ink3)}
+.storage-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.storage-file{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;width:100%;text-align:left;padding:7px 9px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--ink);cursor:pointer;font-size:11px}
+.storage-file:hover{background:rgba(125,211,252,.08)}
+.storage-file em{grid-column:1;font-style:normal;font-size:8.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.storage-file b{grid-row:1/3;grid-column:2;align-self:center;font-size:10.5px;color:var(--ink2);white-space:nowrap}
+html.light .storage-summary{background:#f0f9ff;border-color:rgba(13,34,51,.08)}
+html.light .storage-summary b{color:#0d3047}
+html.light .storage-dir{background:#fff;border-color:rgba(13,34,51,.1);color:#0b2c40}
+html.light .storage-dir:hover{background:#f0f9ff;border-color:#7dd3fc}
+html.light .storage-bar{background:rgba(13,34,51,.08)}
+html.light .storage-file{color:#0b2c40;border-bottom-color:rgba(13,34,51,.06)}
+html.light .storage-file:hover{background:#f0f9ff}
+html.light .storage-file em{color:#5f7b91}
+html.light .storage-file b{color:#173a50}
+@media(max-width:900px){.storage-grid{grid-template-columns:1fr}}

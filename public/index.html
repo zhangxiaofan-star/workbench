@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261211y72">
+<link rel="stylesheet" href="/custom.css?v=20261211y74">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -1174,6 +1174,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
             </div>
             <div class="phead-r">
+              <button v-if="canAccessFiles" class="btn ghost" title="统计文件柜的目录占用与最大文件" @click="openStorage">存储占用</button>
               <button class="btn ghost" :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" :title="canUploadFiles ? '新建文件夹' : '没有上传权限'" @click="newFolder">新建文件夹</button>
               <label class="btn ghost" :class="{disabled:!canUploadFiles || folderUpload.active || fileUpload.active}" :title="canUploadFiles ? '上传整个文件夹（保留子目录）' : '没有上传权限'">上传文件夹<input type="file" class="fileup" webkitdirectory directory multiple :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" @change="uploadCabinetFolder"></label>
               <label class="btn primary" :class="{disabled:!canUploadFiles || folderUpload.active || fileUpload.active}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" @change="uploadCabinet"></label>
@@ -1509,7 +1510,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div v-show="adminTab==='storage'" class="admin-section admin-grid">
               <div class="panel glass" style="grid-column:1/-1"><div class="block">
                 <div class="permheadline">
-                  <div><h3>系统备份（数据库 + 文件 + 代码）</h3><div class="desc">完整快照包含数据库全部表、工单资料包、文件柜共享文件、应用代码、证书和服务配置；不含 Gogs 自身数据，但 Gogs 同步来的项目/成员在数据库中一并备份。每天 02:00 / 14:00，保留最近 7 天。</div></div>
+                  <div><h3>系统备份（数据库 + 文件 + 代码）</h3><div class="desc">完整快照包含数据库全部表、工单资料包、文件柜共享文件、应用代码、证书和服务配置；不含 Gogs 自身数据，但 Gogs 同步来的项目/成员在数据库中一并备份。每天 02:00 / 14:00，保留最近 {{ backupKeepDays }} 天。<template v-if="backupDisk">数据盘已用 {{ backupDisk.used_pct }}%，剩余 {{ fmtSize(backupDisk.free) }}。</template></div></div>
                   <div class="permheadright"><span class="membercount">{{ backups.length }} 份</span><button class="btn small ghost" :disabled="backupBusy" @click="createBackup">{{ backupBusy ? '备份中…' : '立即备份' }}</button><button class="btn small ghost" :disabled="backupsLoading" @click="loadBackups">刷新</button></div>
                 </div>
                 <div v-if="backupStatus?.status==='running'" class="backupstatus running">正在备份：{{ backupStatus.name }} · 开始于 {{ timeText(backupStatus.started_at) }} …</div>
@@ -1787,6 +1788,43 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       </div>
     </div>
   </div>
+  <div v-if="storageOpen" class="overlay on" @click.self="closeStorage">
+    <div class="modal storage-modal" style="width:800px">
+      <div class="mhead"><div class="mtitle">文件柜存储占用</div></div>
+      <div class="mbody">
+        <div v-if="storageLoading && !storage" class="storage-loading">正在统计文件柜…</div>
+        <div v-else-if="storageError" class="move-empty err">{{ storageError }}</div>
+        <template v-else-if="storage">
+          <div class="storage-summary">
+            <div><span>总占用</span><b>{{ fmtSize(storage.total.bytes) }}</b></div>
+            <div><span>文件</span><b>{{ storage.total.files }} 个</b></div>
+            <div><span>文件夹</span><b>{{ storage.total.dirs }} 个</b></div>
+            <div class="storage-scan">扫描 {{ storage.scan_ms }} ms<span v-if="storage.cached"> · 缓存</span><button type="button" class="linkbtn" @click="loadStorage">刷新</button></div>
+          </div>
+          <div class="storage-grid">
+            <div class="storage-col">
+              <div class="storage-colhead"><b>目录占用</b><span>{{ storage.topDirs.length }} 个</span></div>
+              <button v-for="d in storage.topDirs" :key="d.name" type="button" class="storage-dir" @click="storageGoDir(d)">
+                <div class="storage-dirline"><span class="storage-name" :title="d.name">{{ d.name }}</span><b>{{ fmtSize(d.bytes) }}</b></div>
+                <div class="storage-bar"><i :style="{ width: storagePct(d.bytes) + '%' }"></i></div>
+                <div class="storage-sub">{{ d.files }} 个文件 · {{ d.dirs }} 个子目录 · 点击进入</div>
+              </button>
+              <div v-if="!storage.topDirs.length" class="move-empty">根目录没有子文件夹</div>
+            </div>
+            <div class="storage-col">
+              <div class="storage-colhead"><b>最大文件 Top 20</b><span>点击跳到所在目录</span></div>
+              <button v-for="f in storage.topFiles" :key="f.path" type="button" class="storage-file" @click="storageGoFile(f)">
+                <span class="storage-name" :title="f.path">{{ f.name }}</span>
+                <em>{{ f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '/' }}</em>
+                <b>{{ fmtSize(f.size) }}</b>
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
+      <div class="mfoot"><button class="btn ghost" @click="closeStorage">关闭</button></div>
+    </div>
+  </div>
   <div v-if="ticketDrawer" class="drawer-mask" @click.self="closeTicketDrawer">
     <aside class="ticket-drawer glass" @click.stop>
       <div class="drawer-head">
@@ -1992,7 +2030,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261209w3"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261211z83"></script>
+<script src="/app.js?v=20261211z84"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-orb.js?v=20261207o8"></script>
 </body>
