@@ -395,3 +395,13 @@ html.light .uiselect-menu.lg-morph.uiselect-pop-leave-active{
   0%{opacity:1;transform:none;border-radius:16px}
   100%{opacity:0;transform:scale(.12,.20);border-radius:999px}
 }
+
+/* menus are almost opaque; backdrop blur only costs frames during the morph */
+html.light .uiselect-menu,
+html.light .wl-ticket-pop,
+html.light .assignmenu,
+html.light .sched-peoplemenu{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  background:rgba(255,255,255,.98)!important;
+}

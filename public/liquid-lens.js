@@ -29,19 +29,16 @@
     clone.querySelectorAll('.tabcount,.badge,.pill-count,.count').forEach((n) => n.remove());
     return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
   }
-  function nearest(container, x, y) {
-    const vertical = container.hasAttribute('data-lqtabs-v');
-    const grid = container.hasAttribute('data-lqtabs-orb');
+  function nearestItem(s, x, y) {
+    const vertical = s.container.hasAttribute('data-lqtabs-v');
+    const grid = s.container.hasAttribute('data-lqtabs-orb');
     let best = null;
     let distance = Infinity;
-    const cr = container.getBoundingClientRect();
-    for (const b of buttons(container)) {
-      const r = b.getBoundingClientRect();
-      if (r.width < 1) continue;
-      const cx = r.left - cr.left + r.width / 2;
-      const cy = r.top - cr.top + r.height / 2;
-      const d = grid ? Math.hypot(cx - x, cy - y) : (vertical ? Math.abs(cy - y) : Math.abs(cx - x));
-      if (d < distance) { distance = d; best = b; }
+    for (const it of s.items || []) {
+      const dx = it.cx - x;
+      const dy = it.cy - y;
+      const d = grid ? Math.hypot(dx, dy) : (vertical ? Math.abs(dy) : Math.abs(dx));
+      if (d < distance) { distance = d; best = it; }
     }
     return best;
   }
@@ -61,21 +58,21 @@
   }
   // 按原始坐标铺开整条 Tab，再由 inner 统一放大 1.25；镜头宽度=当前 Tab 宽度*1.25，
   // 因此镜片里主要只看到当前标签本身，不会被误认为另加了一个按钮名。
-  function buildLensLabels(container, inner) {
+  function buildLensLabels(container, inner, items) {
     inner.innerHTML = '';
-    const cr = container.getBoundingClientRect();
-    for (const btn of buttons(container)) {
-      const r = btn.getBoundingClientRect();
-      if (r.width < 1) continue;
+    for (const it of items) {
+      const btn = it.btn;
+      const r = it;
+      if (r.w < 1) continue;
       const text = String(btn.textContent || '').replace(/s+/g, ' ').trim();
       if (!text) continue;
       const cs = getComputedStyle(btn);
       const label = document.createElement('span');
       label.className = 'lqt-lens-label' + (container.hasAttribute('data-lqtabs-orb') ? ' lqt-lens-label-tile' : '');
-      label.style.left = (r.left - cr.left) + 'px';
-      label.style.top = (r.top - cr.top) + 'px';
-      label.style.width = r.width + 'px';
-      label.style.height = r.height + 'px';
+      label.style.left = r.left + 'px';
+      label.style.top = r.top + 'px';
+      label.style.width = r.w + 'px';
+      label.style.height = r.h + 'px';
       label.style.fontFamily = cs.fontFamily;
       label.style.fontSize = cs.fontSize;
       label.style.fontWeight = cs.fontWeight;
@@ -104,17 +101,17 @@
       delete s.container.dataset.lqtPosOwned;
     }
   }
-  function render() {
+  function render(force) {
     if (!st) return;
     const s = st;
-    const cr = s.container.getBoundingClientRect();
-    const btn = nearest(s.container, s.pointerX == null ? s.cx : s.pointerX, s.pointerY == null ? s.cy : s.pointerY) || s.startBtn;
-    const r = btn.getBoundingClientRect();
-    // 镜头中心吸附到最近 Tab 的中心，避免停在两段之间时把两边的字各切一半
-    s.cx = r.left - cr.left + r.width / 2;
-    s.cy = r.top - cr.top + r.height / 2;
-    const w = Math.min(Math.max(24, r.width * 1.25), Math.max(24, cr.width - 2));
-    const h = Math.max(24, r.height * 1.25);
+    const it = nearestItem(s, s.pointerX, s.pointerY) || s.items[0];
+    if (!it) return;
+    if (!force && it === s.activeItem) return;
+    s.activeItem = it;
+    const w = Math.min(Math.max(24, it.w * 1.25), Math.max(24, s.cw - 2));
+    const h = Math.max(24, it.h * 1.25);
+    s.cx = it.cx;
+    s.cy = it.cy;
     s.baseW = w;
     s.baseH = h;
     const left = s.cx - w / 2;
@@ -125,14 +122,13 @@
     s.lens.style.top = top + 'px';
     s.inner.style.left = (-left) + 'px';
     s.inner.style.top = (-top) + 'px';
-    s.inner.style.width = s.container.clientWidth + 'px';
-    s.inner.style.height = s.container.clientHeight + 'px';
-    s.inner.style.transformOrigin = (s.cx) + 'px ' + (s.cy) + 'px';
+    s.inner.style.width = s.cw + 'px';
+    s.inner.style.height = s.ch + 'px';
+    s.inner.style.transformOrigin = s.cx + 'px ' + s.cy + 'px';
     s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
   }
   function show(container, btn, e) {
     const cr = container.getBoundingClientRect();
-    const r = btn.getBoundingClientRect();
     const lens = ensureLens(container);
     const inner = lens.querySelector('.lqt-lens-inner');
     let positionSet = container.dataset.lqtPosOwned === '1';
@@ -141,27 +137,37 @@
       container.dataset.lqtPosOwned = '1';
       positionSet = true;
     }
+    // 每次手势只量一次布局，之后全部用缓存，pointermove 不再触发布局查询
+    const items = buttons(container).map((b) => {
+      const r = b.getBoundingClientRect();
+      return {
+        btn: b,
+        left: r.left - cr.left, top: r.top - cr.top,
+        w: r.width, h: r.height,
+        cx: r.left - cr.left + r.width / 2,
+        cy: r.top - cr.top + r.height / 2,
+      };
+    }).filter((it) => it.w > 0);
+    const start = items.find((it) => it.btn === btn) || items[0];
+    if (!start) return;
     container.classList.add('lqt-lens-on');
-    buildLensLabels(container, inner);
+    buildLensLabels(container, inner, items);
     st = {
-      container, lens, inner,
+      container, lens, inner, items, activeItem: null,
       startBtn: btn, pointerId: e.pointerId,
       startClientX: e.clientX, lastClientX: e.clientX,
-      pointerX: r.left - cr.left + r.width / 2,
-      pointerY: r.top - cr.top + r.height / 2,
-      cx: r.left - cr.left + r.width / 2,
-      cy: r.top - cr.top + r.height / 2,
-      baseW: Math.max(24, r.width * 1.25),
-      baseH: Math.max(24, r.height * 1.25),
-      stretch: 0, sx: 1.25, sy: 1.25, moved: false, positionSet,
+      pointerX: start.cx, pointerY: start.cy,
+      cx: start.cx, cy: start.cy,
+      baseW: Math.min(Math.max(24, start.w * 1.25), Math.max(24, cr.width - 2)),
+      baseH: Math.max(24, start.h * 1.25),
+      crLeft: cr.left, crTop: cr.top, cw: cr.width, ch: cr.height,
+      raf: 0, sx: 1.25, sy: 1.25, moved: false, positionSet,
     };
-    render();
+    render(true);
     requestAnimationFrame(() => {
-      if (!st || !st.lens) return;
-      st.lens.style.transition = 'opacity .12s ease,left .16s cubic-bezier(.22,.9,.28,1),top .16s cubic-bezier(.22,.9,.28,1),width .16s cubic-bezier(.22,.9,.28,1),height .16s cubic-bezier(.22,.9,.28,1)';
-      st.lens.classList.add('show');
+      if (st && st.lens) st.lens.classList.add('show');
     });
-    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('blur', onBlur);
@@ -171,6 +177,7 @@
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onCancel);
     window.removeEventListener('blur', onBlur);
+    if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
     if (st === s) st = null;
   }
   function cleanup(immediate) {
@@ -226,25 +233,28 @@
   }
   function onMove(e) {
     if (!st || e.pointerId !== st.pointerId) return;
-    const cr = st.container.getBoundingClientRect();
-    if (!cr.width) return;
-    const x = Math.max(0, Math.min(cr.width, e.clientX - cr.left));
     if (Math.abs(e.clientX - st.startClientX) > 3) st.moved = true;
-    st.pointerX = x;
-    st.pointerY = Math.max(0, Math.min(cr.height, e.clientY - cr.top));
-    render();
-    if (st.moved) e.preventDefault();
+    st.pointerX = Math.max(0, Math.min(st.cw, e.clientX - st.crLeft));
+    st.pointerY = Math.max(0, Math.min(st.ch, e.clientY - st.crTop));
+    // 合并到每帧一次；绝大多数 move 在同一个项内，render 会直接返回
+    if (!st.raf) {
+      st.raf = requestAnimationFrame(() => {
+        if (!st) return;
+        st.raf = 0;
+        render(false);
+      });
+    }
   }
   function onUp(e) {
     if (!st || e.pointerId !== st.pointerId) return;
     const s = st;
-    const cr = s.container.getBoundingClientRect();
-    const x = Math.max(0, Math.min(cr.width, e.clientX - cr.left));
-    const y = Math.max(0, Math.min(cr.height, e.clientY - cr.top));
-    const target = s.moved ? nearest(s.container, x, y) : s.startBtn;
+    const x = Math.max(0, Math.min(s.cw, e.clientX - s.crLeft));
+    const y = Math.max(0, Math.min(s.ch, e.clientY - s.crTop));
+    const hit = s.moved ? nearestItem(s, x, y) : null;
+    const target = hit ? hit.btn : s.startBtn;
     suppressUntil = performance.now() + 220;
     suppressRoot = s.container;
-    if (s.moved && target) settle(s, target);
+    if (s.moved && hit) settle(s, target);
     else cleanup(false);
     if (target) setTimeout(() => { try { target.click(); } catch {} }, 0);
   }

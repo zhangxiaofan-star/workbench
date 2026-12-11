@@ -14,13 +14,23 @@
     return target && target.closest ? target.closest(BUTTON_SEL) : null;
   }
 
+  let hoverEl = null, hoverX = 0, hoverY = 0, hoverRaf = 0;
   document.addEventListener('pointermove', (e) => {
     const el = buttonOf(e.target);
+    hoverEl = el;
     if (!el) return;
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    el.style.setProperty('--lg-mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
-    el.style.setProperty('--lg-my', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+    hoverX = e.clientX;
+    hoverY = e.clientY;
+    if (hoverRaf) return;
+    hoverRaf = requestAnimationFrame(() => {
+      hoverRaf = 0;
+      const target = hoverEl;
+      if (!target) return;
+      const r = target.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      target.style.setProperty('--lg-mx', ((hoverX - r.left) / r.width * 100).toFixed(1) + '%');
+      target.style.setProperty('--lg-my', ((hoverY - r.top) / r.height * 100).toFixed(1) + '%');
+    });
   }, { passive: true });
 
   document.addEventListener('pointerdown', (e) => {
