@@ -67,6 +67,7 @@ window.UiSelect = {
     close() {
       if (!this.open) return;
       this.open = false;
+      this.$el.classList.remove('menu-above');
       window.removeEventListener('scroll', this.position, true);
       window.removeEventListener('resize', this.position);
       document.removeEventListener('mousedown', this.onDocDown, true);
@@ -81,13 +82,18 @@ window.UiSelect = {
       let top = r.bottom + 6;
       if (top + estimated > window.innerHeight - 8 && r.top - estimated - 6 > 8) top = r.top - estimated - 6;
       const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 10));
+      const placedTop = Math.round(top);
+      const placedLeft = Math.round(left);
       this.menuStyle = {
         position: 'fixed',
-        top: Math.round(top) + 'px',
-        left: Math.round(left) + 'px',
+        top: placedTop + 'px',
+        left: placedLeft + 'px',
         width: Math.round(width) + 'px',
         maxHeight: Math.min(this.maxHeight, window.innerHeight - 16) + 'px',
+        '--lg-ox': Math.round(r.left + r.width / 2 - placedLeft) + 'px',
+        '--lg-oy': Math.round(r.top + r.height / 2 - placedTop) + 'px',
       };
+      this.$el.classList.toggle('menu-above', placedTop < r.top);
     },
     pick(item) {
       if (!item || item.disabled) return;
@@ -155,10 +161,10 @@ window.UiSelect = {
       </button>
       <teleport to="body">
         <transition name="uiselect-pop">
-          <div v-if="open" ref="menu" class="uiselect-menu" :style="menuStyle" role="listbox" @mousedown.stop>
+          <div v-if="open" ref="menu" class="uiselect-menu lg-morph" :style="menuStyle" role="listbox" @mousedown.stop>
             <button v-for="(item, i) in items" :key="String(item.value) + '-' + i" type="button"
               class="uiselect-option" :class="{ active: i === activeIndex, selected: isSelected(item), disabled: item.disabled }"
-              :disabled="item.disabled" role="option" :aria-selected="isSelected(item)"
+              :style="{ '--glass-i': i }" :disabled="item.disabled" role="option" :aria-selected="isSelected(item)"
               @click.stop="pick(item)" @mouseenter="activeIndex = i">
               <span v-if="item.dotColor || item.color" class="uiselect-dot" :style="{ background: item.dotColor || item.color, boxShadow: '0 0 8px ' + (item.dotColor || item.color) }"></span>
               <span class="uiselect-opt-text">
