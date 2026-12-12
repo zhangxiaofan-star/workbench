@@ -1,7 +1,7 @@
 /* 液态 Tab 透镜：按住拖动时出现的放大玻璃片 */
 [data-lqtabs].lqt-lens-on{overflow:visible!important;z-index:6;touch-action:none}
 .lqt-lens,[data-lqtabs]>.lqt-lens{
-  position:absolute!important;right:auto!important;bottom:auto!important;margin:0!important;
+  position:absolute!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;margin:0!important;transform:translate3d(0,0,0);
   z-index:7;pointer-events:none;overflow:hidden;border-radius:999px;
   background:
     radial-gradient(120% 150% at 28% 8%,rgba(255,255,255,.99),rgba(255,255,255,.95) 55%,rgba(244,247,251,.93));
@@ -14,12 +14,12 @@
   contain:layout paint;
   opacity:0;
   transition:opacity .12s ease;
-  will-change:left,top,width,height;
+  will-change:transform,width,height;
   isolation:isolate;
 }
 .lqt-lens.show{opacity:1}
 .lqt-lens-inner{
-  display:block;position:absolute;inset:0;z-index:1;pointer-events:none;
+  display:block;position:absolute;left:0;top:0;z-index:1;pointer-events:none;
   will-change:transform;
 }
  .lqt-lens-label{

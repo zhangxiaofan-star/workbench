@@ -127,16 +127,16 @@
       s.lens.style.width = w + 'px';
       s.lens.style.height = h + 'px';
     }
-    s.lens.style.left = left + 'px';
-    s.lens.style.top = top + 'px';
-    s.inner.style.left = (-left) + 'px';
-    s.inner.style.top = (-top) + 'px';
+    s.left = left;
+    s.top = top;
+    // 只写 transform，避免每帧触发布局；inner 反向平移保持下方内容坐标不动
+    s.lens.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)';
     if (force) {
       s.inner.style.width = s.cw + 'px';
       s.inner.style.height = s.ch + 'px';
+      s.inner.style.transformOrigin = '0 0';
     }
-    s.inner.style.transformOrigin = s.cx + 'px ' + s.cy + 'px';
-    s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
+    s.inner.style.transform = 'translate3d(' + (w / 2 - s.sx * s.cx) + 'px,' + (h / 2 - s.sy * s.cy) + 'px,0) scale(' + s.sx + ',' + s.sy + ')';
   }
   function show(container, btn, e) {
     const cr = container.getBoundingClientRect();
@@ -203,7 +203,7 @@
     }
     s.lens.classList.remove('show');
     s.lens.style.transition = 'opacity .16s ease, transform .16s ease';
-    s.lens.style.transform = 'scale(1.05)';
+    s.lens.style.transform = 'translate3d(' + (s.left || 0) + 'px,' + (s.top || 0) + 'px,0) scale(1.05)';
     setTimeout(() => {
       try { s.lens.remove(); } catch {}
       releaseContainer(s);
@@ -223,16 +223,16 @@
     s.baseW = w;
     s.baseH = h;
     const ease = 'cubic-bezier(.22,.9,.26,1)';
-    s.lens.style.transition = 'left .24s ' + ease + ',top .24s ' + ease + ',width .24s ' + ease + ',height .24s ' + ease;
+    const left = cx - w / 2;
+    const top = cy - h / 2;
+    s.left = left;
+    s.top = top;
+    s.lens.style.transition = 'transform .24s ' + ease + ',width .24s ' + ease + ',height .24s ' + ease;
     s.lens.style.width = w + 'px';
     s.lens.style.height = h + 'px';
-    s.lens.style.left = (cx - w / 2) + 'px';
-    s.lens.style.top = (cy - h / 2) + 'px';
-    s.inner.style.transition = 'left .24s ' + ease + ',top .24s ' + ease + ',transform-origin .24s ' + ease;
-    s.inner.style.left = (-(cx - w / 2)) + 'px';
-    s.inner.style.top = (-(cy - h / 2)) + 'px';
-    s.inner.style.transformOrigin = cx + 'px ' + cy + 'px';
-    s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
+    s.lens.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)';
+    s.inner.style.transition = 'transform .24s ' + ease;
+    s.inner.style.transform = 'translate3d(' + (w / 2 - s.sx * cx) + 'px,' + (h / 2 - s.sy * cy) + 'px,0) scale(' + s.sx + ',' + s.sy + ')';
     setTimeout(() => {
       s.lens.style.transition = 'opacity .18s ease';
       s.lens.classList.remove('show');
