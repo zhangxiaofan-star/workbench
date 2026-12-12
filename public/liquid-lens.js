@@ -106,24 +106,35 @@
     const s = st;
     const it = nearestItem(s, s.pointerX, s.pointerY) || s.items[0];
     if (!it) return;
-    if (!force && it === s.activeItem) return;
-    s.activeItem = it;
+    const vertical = s.container.hasAttribute('data-lqtabs-v');
+    const grid = s.container.hasAttribute('data-lqtabs-orb');
     const w = Math.min(Math.max(24, it.w * 1.25), Math.max(24, s.cw - 2));
     const h = Math.max(24, it.h * 1.25);
-    s.cx = it.cx;
-    s.cy = it.cy;
+    // 位置连续跟手；尺寸取最近项×1.25。横排只跟 x、竖排只跟 y、磁贴跟 xy。
+    const px = Math.max(0, Math.min(s.cw, s.pointerX));
+    const py = Math.max(0, Math.min(s.ch, s.pointerY));
+    // 跟手的同时带一点磁吸，靠近标签中心，滑动更顺也少露半截字
+    const pull = 0.26;
+    s.cx = grid ? px + (it.cx - px) * pull : (vertical ? it.cx : px + (it.cx - px) * pull);
+    s.cy = grid ? py + (it.cy - py) * pull : (vertical ? py + (it.cy - py) * pull : it.cy);
+    const sizeChanged = s.activeItem !== it || s.baseW !== w || s.baseH !== h;
+    s.activeItem = it;
     s.baseW = w;
     s.baseH = h;
     const left = s.cx - w / 2;
     const top = s.cy - h / 2;
-    s.lens.style.width = w + 'px';
-    s.lens.style.height = h + 'px';
+    if (sizeChanged) {
+      s.lens.style.width = w + 'px';
+      s.lens.style.height = h + 'px';
+    }
     s.lens.style.left = left + 'px';
     s.lens.style.top = top + 'px';
     s.inner.style.left = (-left) + 'px';
     s.inner.style.top = (-top) + 'px';
-    s.inner.style.width = s.cw + 'px';
-    s.inner.style.height = s.ch + 'px';
+    if (force) {
+      s.inner.style.width = s.cw + 'px';
+      s.inner.style.height = s.ch + 'px';
+    }
     s.inner.style.transformOrigin = s.cx + 'px ' + s.cy + 'px';
     s.inner.style.transform = 'scale(' + s.sx + ',' + s.sy + ')';
   }
