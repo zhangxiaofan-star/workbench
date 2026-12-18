@@ -1,0 +1,134 @@
+// AIFIX AutoTest + Jenkins 流水线示例（Windows 代理）
+//
+// 使用前：
+//   1) 在 Jenkins 新建凭据（Secret text），ID = aifix-autotest-ci-token，值 = AutoTest 的 config.json 中 ci_token；
+//   2) 把 ci/aifix_autotest_ci.py 与 ci/Jenkinsfile 放到本流水线工作区（通常即 AIFix 仓库的 ci/ 目录）；
+//   3) 部署前必须按环境填写：AUTOTEST_URL、AUTOTEST_PROJECT、AUTOTEST_SUITE、AIFIX_SERVER1_URL；
+//      Jenkins 与 AutoTest/AIFix 不在同一台机器时，不能用 127.0.0.1，要填对方可达的主机名/IP；
+//   4) 如由本流水线部署/启动 AIFix：填写 stage('Deploy AIFix') 的实际命令，并把参数 DEPLOY_AIFIX 设为 true；
+//      如果 AIFix 已由别的步骤/任务部署好，保持 DEPLOY_AIFIX=false 即可；
+//   5) AIFix Server2 健康检查地址由参数 AIFIX_SERVER2_URL 指定（可留空跳过）；
+//   6) Linux 代理请把 powershell -> sh、bat -> sh，并把 PYTHON_EXE 改为 python3 路径。
+
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+        buildDiscarder(logRotator(numToKeepStr: '50'))
+    }
+
+    parameters {
+        string(name: 'AUTOTEST_URL', defaultValue: '', description: '必填：AIFIX AutoTest 根地址，如 http://<AutoTest主机>:5200')
+        string(name: 'AUTOTEST_PROJECT', defaultValue: '', description: '必填：AutoTest 项目名称或 ID')
+        string(name: 'AUTOTEST_SUITE', defaultValue: '', description: '必填：AutoTest 测试集名称或 ID')
+        string(name: 'AUTOTEST_SCRIPT', defaultValue: 'ci/aifix_autotest_ci.py', description: '工作区中的 CI 客户端脚本路径（部署前可改）')
+        booleanParam(name: 'DEPLOY_AIFIX', defaultValue: false, description: '是否由本流水线部署/启动 AIFix Server1、Server2')
+        string(name: 'AIFIX_SERVER1_URL', defaultValue: '', description: '必填：AIFix Server1 根地址，如 http://<AIFix主机>:5000')
+        string(name: 'AIFIX_SERVER2_URL', defaultValue: '', description: '选填：AIFix Server2 根地址（留空则跳过 Server2 健康检查）')
+        string(name: 'WAIT_IDLE_SECONDS', defaultValue: '600', description: '等待 AutoTest 队列空闲的最长秒数')
+        string(name: 'TEST_TIMEOUT_SECONDS', defaultValue: '14400', description: '等待测试批次完成的最长秒数')
+        string(name: 'RETRY_ROUNDS', defaultValue: '1', description: '失败自动重试轮数（0=不重试）')
+        string(name: 'PYTHON_EXE', defaultValue: 'python', description: '运行 CI 客户端脚本的 Python（可填绝对路径）')
+    }
+
+    environment {
+        AUTOTEST_URL = "${params.AUTOTEST_URL}"
+        AUTOTEST_PROJECT = "${params.AUTOTEST_PROJECT}"
+        AUTOTEST_SUITE = "${params.AUTOTEST_SUITE}"
+        AIFIX_SERVER1_URL = "${params.AIFIX_SERVER1_URL}"
+        AIFIX_SERVER2_URL = "${params.AIFIX_SERVER2_URL}"
+        WAIT_IDLE_SECONDS = "${params.WAIT_IDLE_SECONDS}"
+        TEST_TIMEOUT_SECONDS = "${params.TEST_TIMEOUT_SECONDS}"
+        RETRY_ROUNDS = "${params.RETRY_ROUNDS}"
+        PYTHON_EXE = "${params.PYTHON_EXE}"
+        AIFIX_AUTOTEST_SCRIPT = "${params.AUTOTEST_SCRIPT}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Resolve metadata') {
+            steps {
+                script {
+                    ["AUTOTEST_URL", "AUTOTEST_PROJECT", "AUTOTEST_SUITE", "AIFIX_SERVER1_URL"].each { key ->
+                        if (!params[key]?.trim()) {
+                            error("缺少必填构建参数：${key}（请按部署环境填写）")
+                        }
+                    }
+                    env.BUILD_LABEL = "Jenkins #${env.BUILD_NUMBER}"
+                    env.BUILD_COMMIT = bat(script: '@git rev-parse --short HEAD', returnStdout: true).trim()
+                }
+            }
+        }
+
+        stage('Wait AutoTest idle') {
+            steps {
+                withCredentials([string(credentialsId: 'aifix-autotest-ci-token', variable: 'AUTOTEST_TOKEN')]) {
+                    powershell '''
+                        & "$env:PYTHON_EXE" "$env:AIFIX_AUTOTEST_SCRIPT" wait-idle --url "$env:AUTOTEST_URL" --timeout $env:WAIT_IDLE_SECONDS
+                        exit $LASTEXITCODE
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy AIFix') {
+            when { expression { return params.DEPLOY_AIFIX } }
+            steps {
+                powershell '''
+                    # TODO: 按实际部署/启动流程替换：
+                    #   停止旧进程 -> 部署目标版本 -> 启动 Server1、Server2
+                    # 可用：$env:BUILD_COMMIT、$env:AIFIX_SERVER1_URL、$env:AIFIX_SERVER2_URL
+                    Write-Error 'DEPLOY_AIFIX=true，但尚未配置 Deploy AIFix 步骤'
+                    exit 1
+                '''
+            }
+        }
+
+        stage('Wait AIFix healthy') {
+            steps {
+                powershell '''
+                    $deadline = (Get-Date).AddSeconds(900)
+                    while ((Get-Date) -lt $deadline) {
+                        try {
+                            $s1 = Invoke-RestMethod -Uri ($env:AIFIX_SERVER1_URL + '/api/tasks') -TimeoutSec 10
+                            $s2ok = $true
+                            if ($env:AIFIX_SERVER2_URL) {
+                                $s2 = Invoke-RestMethod -Uri ($env:AIFIX_SERVER2_URL + '/status') -TimeoutSec 10
+                                $s2ok = ($s2.status -eq 'healthy')
+                            }
+                            if ($s1.success -eq $true -and $null -ne $s1.data.tasks -and $s2ok) { exit 0 }
+                        } catch { }
+                        Start-Sleep -Seconds 5
+                    }
+                    Write-Error 'AIFix 未在 900 秒内就绪'
+                    exit 1
+                '''
+            }
+        }
+
+        stage('Run AutoTest suite') {
+            steps {
+                withCredentials([string(credentialsId: 'aifix-autotest-ci-token', variable: 'AUTOTEST_TOKEN')]) {
+                    powershell '''
+                        & "$env:PYTHON_EXE" "$env:AIFIX_AUTOTEST_SCRIPT" run --url "$env:AUTOTEST_URL" --project "$env:AUTOTEST_PROJECT" --suite "$env:AUTOTEST_SUITE" --label "$env:BUILD_LABEL" --build "$env:BUILD_COMMIT" --poll 15 --timeout $env:TEST_TIMEOUT_SECONDS --retry $env:RETRY_ROUNDS --result-out autotest-result.json --junit-out autotest-junit.xml
+                        exit $LASTEXITCODE
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'autotest-result.json,autotest-junit.xml', allowEmptyArchive: true
+            junit testResults: 'autotest-junit.xml', allowEmptyResults: true, skipPublishingChecks: true
+        }
+    }
+}

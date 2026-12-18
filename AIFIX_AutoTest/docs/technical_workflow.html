@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AIFIX AutoTest · 技术工作流</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef3fa;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#1b2b44}
+  .page{width:1600px;padding:34px 44px 30px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:20px}
+  h1{margin:0;font-size:30px;letter-spacing:.5px}
+  .sub{margin-top:6px;font-size:14px;color:#5e7189}
+  .badge{font-size:12px;color:#2f6fed;background:#e7f0ff;border:1px solid #c7dbfb;border-radius:999px;padding:5px 12px}
+  .entries{display:grid;grid-template-columns:0.92fr 1.45fr;gap:18px}
+  .entry{background:#fff;border:1px solid #dbe5f2;border-radius:14px;padding:16px 18px;box-shadow:0 2px 8px rgba(20,40,80,.05);position:relative}
+  .entry.manual{border-top:4px solid #2f6fed}
+  .entry.ci{border-top:4px solid #0f9b8e}
+  .entry h3{margin:0 0 12px;font-size:15px;color:#37506f}
+  .chain{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .pill{display:inline-block;border:1px solid #cfdcee;background:#f6f9ff;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+  .pill.gogs{border-color:#dccdf0;background:#f6f0fd;color:#5b2ea6}
+  .pill.jenkins{border-color:#f0d9b9;background:#fff6e8;color:#9a5b00}
+  .pill.autotest{border-color:#bcd4ff;background:#eaf2ff;color:#1552c0}
+  .arrow{color:#8498b3;font-size:16px;font-weight:700}
+  .hint{margin-top:10px;font-size:12px;color:#5e7189;line-height:1.65}
+  .down{display:flex;align-items:center;justify-content:center;gap:10px;margin:12px 0;color:#5c7394;font-size:12px}
+  .down .line{height:26px;border-left:2px dashed #9db4d6;margin-left:-4px}
+  .down .txt{background:#e8f0fb;border:1px solid #c9dbf5;border-radius:999px;padding:3px 12px;color:#2d5da8;font-weight:600}
+  .section{background:#fff;border:1px solid #dbe5f2;border-radius:14px;padding:16px 18px 14px;box-shadow:0 2px 8px rgba(20,40,80,.05)}
+  .section-title{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;margin-bottom:12px}
+  .section-title small{font-size:12px;font-weight:400;color:#70839b;margin-left:4px}
+  .dot{width:10px;height:10px;border-radius:50%;background:#2f6fed;display:inline-block}
+  .dot.green{background:#0f9b8e}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .mod{background:#f7faff;border:1px solid #dce7f5;border-radius:10px;padding:11px 13px;font-size:12px;line-height:1.65;color:#3f5572}
+  .mod h4{margin:0 0 5px;font-size:13px;color:#1f4f96}
+  .mod strong{color:#1b2b44}
+  .mod small{color:#7387a0;font-weight:400}
+  .ci-client{margin-top:11px;background:#f2f8f7;border:1px dashed #b6d9d3;border-radius:8px;padding:8px 11px;font-size:12px;color:#26655d}
+  .aifix-row{display:grid;grid-template-columns:1.1fr 1fr 1.1fr;gap:12px}
+  .aifix-row .mod{background:#f6fbf4;border-color:#cfe4c8}
+  .aifix-row .mod h4{color:#2c6a2a}
+  .aifix-row .mod.output{background:#f3fbf3;border-color:#bfe0b7}
+  .note{margin-top:9px;font-size:11.5px;color:#70839b}
+  .aifix .section-title .dot{background:#3b8f3a}
+  .results .section-title .dot{background:#6b58c9}
+  .results .mod{background:#faf8ff;border-color:#e2dbf6;color:#4b4270}
+  .results .mod h4{color:#4f3ba8}
+  .timeline{margin-top:14px;background:#fff;border:1px solid #dbe5f2;border-radius:12px;padding:12px 16px}
+  .timeline-title{font-size:12px;font-weight:700;color:#37506f;margin-bottom:8px;letter-spacing:.3px}
+  .steps{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:11.5px;color:#36516f}
+  .steps span{background:#f1f6fe;border:1px solid #d4e2f5;border-radius:7px;padding:5px 9px;white-space:nowrap}
+  .steps .step-arrow{color:#8298b6;font-weight:700;border:0;background:transparent;padding:0 1px}
+  footer{margin-top:12px;font-size:11.5px;color:#6d819a;text-align:center;line-height:1.6}
+  footer b{color:#37506f}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>AIFIX AutoTest · 技术工作流</h1>
+      <div class="sub">测试平台 / Gogs / Jenkins / AIFix_Liande 协作关系</div>
+    </div>
+    <div class="badge">独立测试平台 · 不修改交付项目 · 跨机仅走 HTTP</div>
+  </header>
+
+  <div class="entries">
+    <div class="entry manual">
+      <h3>人工测试入口</h3>
+      <div class="chain">
+        <span class="pill">测试人员</span><span class="arrow">→</span>
+        <span class="pill">浏览器</span><span class="arrow">→</span>
+        <span class="pill autotest">AutoTest Web UI</span>
+      </div>
+      <div class="hint">上传 STP + task_input.json（用例版本）· 维护测试集 · 点击运行 · 查看运行/日志 · 工艺验收</div>
+    </div>
+
+    <div class="entry ci">
+      <h3>CI 自动化入口</h3>
+      <div class="chain">
+        <span class="pill">开发 Push</span><span class="arrow">→</span>
+        <span class="pill gogs">Gogs</span><span class="arrow">→</span>
+        <span class="pill jenkins">Jenkins Pipeline</span><span class="arrow">→</span>
+        <span class="pill autotest">AutoTest /api/ci/*</span>
+      </div>
+      <div class="hint">Jenkins：等待平台 idle → 部署/启动 AIFix Server1/2 → 健康检查 → 提交测试集批次 → 轮询 result/junit → 判定构建</div>
+    </div>
+  </div>
+
+  <div class="down"><div class="line"></div><div class="txt">▼ HTTP（页面 / CI Token）</div><div class="line"></div></div>
+
+  <section class="section">
+    <div class="section-title"><span class="dot"></span>AIFIX_AutoTest · 独立测试平台<small>Flask + Waitress · SQLite · 单 worker 串行队列（不运行 FreeCAD）</small></div>
+    <div class="grid4">
+      <div class="mod"><h4>接入层</h4>Web UI（index.html）<br>CI 接口 /api/ci/*（Token）</div>
+      <div class="mod"><h4>测试资产</h4>项目（AIFix Server1 地址）<br>用例：STP + task_input 版本<br>测试集：命名集合 + revision</div>
+      <div class="mod"><h4>执行与记录</h4>批次 / 运行状态机<br>checks · events · batches<br>工艺验收 reviews</div>
+      <div class="mod"><h4>存储</h4>SQLite：data/platform.db<br>models/&lt;sha256&gt;.stp</div>
+    </div>
+    <div class="ci-client">CI 客户端：ci/aifix_autotest_ci.py（list / wait-idle / run；自动重试；输出 result.json + junit.xml）</div>
+  </section>
+
+  <div class="down"><div class="line"></div><div class="txt">▼ HTTP API（requests，无共享目录）</div><div class="line"></div></div>
+
+  <section class="section aifix">
+    <div class="section-title"><span class="dot"></span>AIFIX_Liande · 交付项目（被测系统）<small>实际执行代码 + FreeCAD 运行时</small></div>
+    <div class="aifix-row">
+      <div class="mod"><h4>Server1 :5000（Flask+Gevent）</h4>upload/workpiece · ai/solution/generate<br>task_status · assembly/start<br>complete-model</div>
+      <div class="mod"><h4>FreeCAD 子进程</h4>Server1 自带运行时<br>规划 / 装配计算<br>（代码版本由 Jenkins 部署）</div>
+      <div class="mod output"><h4>运行时产物</h4>AI_Result/&lt;新 task_id&gt;/<br><strong>complete/complete.stp</strong><br>（只读/下载，平台不落盘）</div>
+    </div>
+    <div class="note">Server2 :5001 可选（NX 参数服务，仅 /status 健康检查）· 任务产物始终留在 AIFix 机器</div>
+  </section>
+
+  <div class="down"><div class="line"></div><div class="txt">▼ 结果（GET /api/ci/runs/{batch}/result · /junit）</div><div class="line"></div></div>
+
+  <section class="section results">
+    <div class="section-title"><span class="dot"></span>结果与判定</div>
+    <div class="grid3">
+      <div class="mod"><h4>AutoTest 记录</h4>runs / events / checks<br>批次 summary（passed / failed / skipped）</div>
+      <div class="mod"><h4>Jenkins 构建结果</h4>result.json + junit.xml<br>failed/skipped → 红/绿；自动重试</div>
+      <div class="mod"><h4>测试人员</h4>运行详情 · 接口检查<br>工艺验收（通过 / 不通过）</div>
+    </div>
+  </section>
+
+  <div class="timeline">
+    <div class="timeline-title">一次运行的处理时序（runner.py）</div>
+    <div class="steps">
+      <span>1 upload/workpiece</span><span class="step-arrow">→</span>
+      <span>2 ai/solution/generate</span><span class="step-arrow">→</span>
+      <span>3 task_status 轮询(3s)</span><span class="step-arrow">→</span>
+      <span>4 assembly/start</span><span class="step-arrow">→</span>
+      <span>5 task_status 轮询</span><span class="step-arrow">→</span>
+      <span>6 complete-model 校验 STEP 首尾</span><span class="step-arrow">→</span>
+      <span>7 completed → checks / events</span>
+    </div>
+  </div>
+
+  <footer>
+    <b>Gogs</b> 管代码与触发 · <b>Jenkins</b> 管版本/部署/构建判定 · <b>AutoTest</b> 管用例/测试集/执行记录/验收 · <b>AIFIX_Liande</b> 负责实际计算（FreeCAD）<br>
+    核心边界：AutoTest 不启动/部署 AIFix；Jenkins 不管理用例与选面输入；两者仅通过 AutoTest CI 接口 + HTTP 协作
+  </footer>
+</div>
+</body>
+</html>

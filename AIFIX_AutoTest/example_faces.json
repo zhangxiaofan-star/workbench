@@ -1,0 +1,24 @@
+{
+  "ui_base_plane_faces": [
+    124
+  ],
+  "ui_base_cylinder_faces": [
+    71,
+    123,
+    122
+  ],
+  "ui_candidate_faces": [
+    72,
+    84,
+    105,
+    93,
+    134,
+    133,
+    163
+  ],
+  "ui_specified_locating_faces": [],
+  "positioning_reference_faces": [],
+  "boss_support_faces": [],
+  "ui_candidate_points": [],
+  "ui_base_position_points": []
+}

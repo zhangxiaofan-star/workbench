@@ -1,0 +1,7 @@
+{
+  "host": "0.0.0.0",
+  "port": 5200,
+  "trusted_hosts": [],
+  "ci_token": "",
+  "manual_suite_run": false
+}

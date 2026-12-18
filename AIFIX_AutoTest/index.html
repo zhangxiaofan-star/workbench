@@ -1,0 +1,794 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIFIX · 自动化测试中心</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.65 "Microsoft YaHei",sans-serif;background:#f4f7fb;color:#172d48}header,main>div,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#112b4b;color:white;height:64px;padding:0 26px;position:sticky;top:0;z-index:4}header b{font:italic 900 23px Arial;letter-spacing:1px}header select{background:#203f64;border-color:#476587;color:white;min-width:150px;max-width:38vw}.push{margin-left:auto}
+aside{position:fixed;top:64px;bottom:0;width:212px;padding:18px 14px;background:white;border-right:1px solid #dde6ee;overflow:auto}aside small{margin:17px 12px 5px;letter-spacing:1px}aside button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:none;color:#415773;margin:2px 0}aside button.active{background:#e7f0ff;color:#155bce;font-weight:bold}aside svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+main{margin-left:212px;padding:30px 3%}h1,h2,p{margin:0}h1{font-size:24px}h2{font-size:17px}small,p{color:#62758b}small{font-size:12px;display:block}button,input,select,textarea,a{font:inherit;color:inherit;background:white;border:1px solid #d5dfeb;border-radius:7px;padding:8px 13px;max-width:100%}button,a,select{cursor:pointer}a{text-decoration:none}button:hover,a:hover{color:#175bc6;border-color:#76a5ef;background:#eff6ff}.primary{background:#185ed6;color:white;border-color:#185ed6}.primary:hover{background:#144bad;color:white}button:disabled{opacity:.5;cursor:default}.bad{color:#af3434}
+section,dialog{background:white;padding:23px;border:1px solid #dfe6ef;border-radius:12px;margin-top:22px;box-shadow:0 3px 14px #09254d05;overflow-wrap:anywhere}dialog{margin:auto;max-height:90vh;width:min(680px,94%);color:inherit}dialog::backdrop{background:#12264569}dialog.wide{width:min(1040px,95%)}footer{justify-content:flex-end;margin-top:20px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;margin-top:14px}.scroll{overflow:auto}th{white-space:nowrap;background:#f3f7fc;color:#49617e;font-weight:500}th,td{padding:13px 10px;border-bottom:1px solid #e6edf4}td{min-width:85px;max-width:320px}td:first-child{min-width:34px}td:last-child{min-width:150px}td button,td a,.link{border:none;padding:5px 7px;color:#155dcc;white-space:nowrap;background:transparent}td button.bad{color:#b43535}tr:hover{background:#f9fbff}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}label{display:block;font-size:13px;margin-top:9px}label input,label select,label textarea{display:block;width:100%;margin-top:4px}input[type=checkbox]{accent-color:#155bcc;width:16px;height:16px}input[type=file]{background:#f7faff;padding:10px}::file-selector-button{background:#e4eeff;color:#155bcc;border:0;border-radius:4px;padding:6px;margin-right:10px}pre{background:#f2f6fc;white-space:pre-wrap;padding:12px;max-height:340px;overflow:auto;border-radius:6px;overflow-wrap:anywhere}summary{cursor:pointer;color:#175bc6;margin:12px 0}
+.tag{display:inline-block;color:#195dc4;background:#eaf2ff;border-radius:6px;padding:3px 9px;white-space:nowrap}.completed,.pass{color:#06714f;background:#e0f5ee}.failed,.reject,.timeout,.interrupted{color:#af3434;background:#ffeded}.pending{color:#975610;background:#fff2da}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:26px}.stats button{text-align:left;border:1px solid transparent;padding:16px;border-radius:8px;background:#f4f8ff}.stats button:hover{border-color:#bdd5fc;background:#edf4ff}.views{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #e6edf4}.batchGroup{border-top:1px solid #e6edf4;margin-top:14px;padding:3px 0}.batchGroup summary{font-size:13px}.stats b{display:block;font-size:28px;color:#17487d}
+#msg:not(:empty),#err:not(:empty){margin:14px 0;padding:10px;background:#fff2ea;color:#9d4226;border-radius:6px}#msg.ok:not(:empty){background:#dcf6f0;color:#066044}.blank{text-align:center;padding:55px 0}.blank svg{width:100px;margin-bottom:14px}.blank p{margin:8px 0 20px}.info{background:#f1f6ff;padding:12px;border-radius:7px;margin:14px 0}.shut aside{display:none}.shut main{margin:0}#toggle{background:none;color:white;border:none;padding:4px;font-size:20px}
+@media(max-width:860px){.stats{grid-template-columns:1fr 1fr}aside{z-index:3;box-shadow:4px 0 16px #132a4414}main{margin:0;padding:18px}header{padding:0 12px}header span{display:none}section{padding:14px}.grid{grid-template-columns:1fr}}
+#catalog{display:grid;grid-template-columns:202px minmax(0,1fr);gap:22px;min-height:350px}
+#categories{border-right:1px solid #e1e8f1;padding-right:16px}
+#categories .row{margin-bottom:12px}#categories .row button{font-size:20px;padding:2px 8px}
+.cat{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;background:none;border:none;margin-bottom:5px;text-align:left;overflow-wrap:anywhere;padding:10px}
+.cat.selected{background:#e8f2ff;color:#155bcc;font-weight:600}
+.cat span{min-width:0}.cat small{color:inherit;opacity:.8;font-variant-numeric:tabular-nums}
+#caseList{min-width:0}#caseList>.row{margin-bottom:12px}#caseList input[type=search]{width:210px}#caseList small{overflow-wrap:anywhere}
+#caseName{background:#f2f5f9;color:#324c6c}
+.branch{display:flex;align-items:center;margin:3px 0;border-radius:7px}.branch.active{background:#e8f2ff}.branch .cat{flex:1;min-width:0;margin:0;padding:9px 7px}.child{padding-left:23px}.trash{opacity:0;color:#bd3434;display:flex;padding:7px}.branch:hover .trash,.branch:focus-within .trash{opacity:1}
+@media(hover:none){.trash{opacity:1}}
+#caseList .row{gap:8px}#caseList td:last-child{min-width:155px}#categoryTree{margin-left:9px;border-left:1px solid #e2eaf4;padding-left:5px}
+#caseList input[type=checkbox]{accent-color:#185ed6}.branch .cat span{white-space:normal}.branch .cat small{flex-shrink:0}
+
+@media(max-width:1080px){#catalog{display:block}#categories{border:0;border-bottom:1px solid #e1e8f1;padding:0 0 10px;margin-bottom:14px}.cat{display:inline-flex;width:auto;max-width:100%;margin-right:4px}}
+.filters{gap:6px}.filters b{margin-right:8px}.filters button{border:1px solid transparent;color:#506581;padding:6px 12px}.filters button:hover{background:#f2f6fc}.filters button[aria-pressed=true]{background:#e8f1ff;border-color:#bdd5fc;color:#155ac8;font-weight:600}.filters span{margin-left:5px;font-variant-numeric:tabular-nums}.reviewTitle{margin-top:20px;padding-top:16px;border-top:1px solid #dfe6ef}
+</style>
+<style>
+.filepick{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #d5dfeb;border-radius:7px;padding:8px 10px;background:#f7faff;min-height:46px;margin-top:4px}
+.filepick .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#324c6c}
+.filepick .name.empty{color:#8a9ab0}
+.filepick .mini{border:0;background:#e4eeff;color:#155bcc;border-radius:4px;padding:6px 9px;font-size:12px;white-space:nowrap;cursor:pointer}
+.filepick input[type=file]{display:none}
+#body.board{padding:0;background:none;border:0;box-shadow:none;margin-top:18px}
+.board .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:0 0 16px}
+.board .stats button,.panel,.services{background:white;border:1px solid #dfe6ef;border-radius:12px;padding:18px 20px;min-width:0}
+.board .stats button:hover{border-color:#90baf6;box-shadow:0 3px 12px #1c60c50c}
+.board .stats b{font:600 30px/1.5 Arial,sans-serif;font-variant-numeric:tabular-nums;color:#16375c}
+.board .stats button:nth-child(2) b{color:#1c5fd1}
+.board .stats button:nth-child(3) b,.board .stats button:last-child b{color:#078167}
+.board .stats button:nth-child(4) b{color:#ad650e}
+.chartGrid{display:grid;grid-template-columns:minmax(0,1.33fr) minmax(0,1fr);gap:16px}
+.panel h2{font-size:16px}.panel>.row{margin-bottom:12px}.panel small{margin:3px 0}
+.chartKey{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px;color:#536b87}
+.keyDot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.trend{display:block;width:100%;max-height:250px;margin-top:10px;font:12px Arial,sans-serif}
+.ringWrap{display:flex;align-items:center;justify-content:space-evenly;gap:24px;flex-wrap:wrap;min-height:218px}
+.ring{width:156px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+.ring>div{width:112px;height:112px;border-radius:50%;background:white;display:grid;align-content:center;text-align:center}
+.ring b{font:600 27px Arial,sans-serif}.distribution{min-width:165px;flex:1;max-width:310px}
+.distribution div,.hbar{display:flex;gap:12px;align-items:center;font-size:13px;min-height:35px}
+.distribution b{margin-left:auto;min-width:20px;text-align:right}.distribution small{width:45px;text-align:right}
+.barArea{max-height:254px;overflow:auto;margin-top:12px}
+.hbar>span:first-child{width:25%;overflow-wrap:anywhere}.rail{background:#edf2f8;height:12px;border-radius:4px;flex:1;overflow:hidden;display:flex}.rail i{height:100%}
+.hbar b{min-width:46px;text-align:right;font-weight:500}.emptyChart{display:grid;place-items:center;min-height:145px;color:#708399}
+.services{display:flex;align-items:center;gap:18px 32px;flex-wrap:wrap;margin-top:16px}.services h2{font-size:15px}
+.liveLog{max-height:45vh;overflow:auto}.liveLog td:first-child{white-space:nowrap}
+#body .queueView td:last-child{min-width:94px}
+@media(max-width:1200px){.board .stats{grid-template-columns:repeat(3,1fr)}.chartGrid{grid-template-columns:1fr 1fr}.ringWrap{gap:12px}}
+@media(max-width:980px){.chartGrid{grid-template-columns:1fr}.board .stats{grid-template-columns:repeat(2,1fr)}.board .stats button{padding:12px}}
+#suiteRows{max-height:40vh;overflow:auto;border-top:1px solid #dde7f3}
+#suiteRows .suiteRow{display:flex;align-items:center;gap:12px;border-bottom:1px solid #edf2f8;margin:0;padding:12px 6px;cursor:pointer}
+.suiteRow:hover{background:#f3f8ff}.suiteRow span{overflow-wrap:anywhere}.suiteRow small{margin-left:auto;white-space:nowrap}
+#suiteFilters{display:grid;grid-template-columns:2fr 1fr;margin:14px 0}
+#fields label:has(#suiteOnly){display:flex;align-items:center;gap:6px;margin:0 0 0 auto}
+</style>
+<header><button id="toggle" aria-label="切换侧栏" onclick="document.body.classList.toggle('shut')">☰</button><b>AIFIX</b><span>自动化测试中心</span><div class="push"></div><span>当前项目</span><select id="switcher" aria-label="选择项目"></select></header>
+<aside id="nav"></aside><main><div><div><small id="crumb"></small><h1 id="heading"></h1></div><div class="push row" id="actions"></div></div><p id="msg" role="status"></p><section id="body"></section></main>
+<dialog id="dialog"><form id="form"><div class="row"><h2 id="title"></h2><button class="push link" type="button" onclick="$('dialog').close()">关闭 ×</button></div><div id="fields"></div><p id="err" role="alert"></p><footer><button class="primary" id="save">保存</button></footer></form></dialog>
+
+<script>
+const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const menu=[
+['','home','工作台','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
+['项目管理','projects','项目列表','M2 5h8l3 3h9v12H2z M2 11h20'],
+['测试管理','cases','测试用例','M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3'],
+['','suites','测试集管理','M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5'],
+['','queue','运行队列','M5 3l15 9-15 9z'],
+['','runs','运行记录','M3 12a9 9 0 1 0 2-6 M3 3v5h5 M12 7v6l4 2'],
+['系统管理','audit','操作日志','M5 4h14v17H5z M9 2h6v4H9z M9 11h6 M9 15h6']]
+$('nav').innerHTML=menu.map(([g,k,t,d])=>(g?'<small>'+g+'</small>':'')+'<button id="nav-'+k+'" onclick="go(\''+k+'\')"><svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>'+t+'</button>').join('')
+const statuses={queued:'排队中',uploading:'上传中',planning:'规划中',assembling:'装配中',checking:'校验工装',completed:'导出成功',failed:'失败',timeout:'超时',interrupted:'跟踪中断',cancelled:'已取消',pass:'通过',reject:'不通过',pending:'待验收',ci:'CI',manual:'手动'}
+const live=r=>['queued','uploading','planning','assembling','checking'].includes(r.status)
+const ciBusy=()=>data.runs.some(r=>r.trigger==='ci'&&live(r))
+const tag=k=>'<span class="tag '+esc(k)+'">'+esc(statuses[k]||k)+'</span>'
+const btn=(text,fn,cls='')=>'<button type="button" class="'+cls+'" onclick="'+esc(fn)+'">'+esc(text)+'</button>'
+const tbl=(head,lines)=>lines.length?'<div class="scroll"><table><thead><tr>'+head.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+lines.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<div class="blank"><p>暂无记录</p></div>'
+const opts=(obj,v)=>Object.entries(obj).map(([key,name])=>'<option value="'+esc(key)+'" '+(v===key?'selected':'')+'>'+esc(name)+'</option>').join('')
+const input=(label,key,v='',required=true,placeholder='')=>'<label>'+label+'<input name="'+key+'" value="'+esc(v)+'" '+(required?'required':'')+(placeholder?' placeholder="'+esc(placeholder)+'"':'')+'></label>'
+const select=(label,key,values,v)=>'<label>'+label+'<select required name="'+key+'"><option value="">请选择</option>'+opts(values,v)+'</select></label>'
+const blank=(title,desc,action)=>'<div class="blank"><svg viewBox="0 0 100 76" stroke="#377ce1" stroke-width="2" stroke-linejoin="round"><path fill="#d6e7ff" d="M10 65V12H41L50 21H88V65Z"/><path fill="#eff6ff" d="M10 65L20 30H96L86 65Z"/><path d="M46 48h16M54 40v16"/></svg><h2>'+title+'</h2><p>'+desc+'</p>'+action+'</div>'
+let reviewFilter='all', recordView='cases', caseFilter=null, sourceFilter='all'
+let submitting=false, polling=false, loading=false
+let category=0,expanded=true
+function remember(id){category=id;localStorage.setItem("category-"+pid,String(id));selected.clear()}
+let meta,pid='',page='projects',data={},selected=new Set(),generation=0
+function msg(text,ok=false){$('msg').className=ok?'ok':'';$('msg').textContent=text}
+async function api(url,body){
+ const args=body?{method:'POST',headers:{'X-AutoTest':'__TOKEN__'},body}:{}
+ if(body&&!(body instanceof FormData)){args.headers['Content-Type']='application/json';args.body=JSON.stringify(body)}
+ const res=await fetch(url,args),d=await res.json();if(!res.ok)throw Error(d.error||res.status);return d
+}
+window.onunhandledrejection=e=>msg(e.reason.message)
+function modal(title,html,save,submit,wide=false){
+ $('dialog').className=wide?'wide':'';$('title').textContent=title;$('fields').innerHTML=html;$('err').textContent='';$('save').hidden=!save;$('save').textContent=save||'';$('save').disabled=false
+ $('form').onsubmit=async e=>{
+  e.preventDefault()
+  if(!submit||$('save').disabled)return
+  $('save').disabled=true
+  try{
+   const f=new FormData(e.target)
+   await submit(Object.fromEntries(f),f)
+   $('dialog').close()
+  }catch(e){$('err').textContent=e.message}
+  finally{$('save').disabled=false}
+ }
+ $('dialog').showModal()
+}
+const path=()=>'/p/'+pid
+async function init(id){
+ category=0;meta=await api('/init')
+ $('switcher').innerHTML='<option value="">请选择项目</option>'+opts(Object.fromEntries(meta.projects.map(p=>[p.id,p.name])),String(id))
+ pid=$('switcher').value;localStorage.setItem('auto-pid',pid);expanded=true;category=Number(localStorage.getItem('category-'+pid));await go(pid?'cases':'projects')
+}
+$('switcher').onchange=e=>init(e.target.value)
+async function go(k,options={}){
+ if(innerWidth<860)document.body.classList.add('shut')
+ page=k
+ reviewFilter=options.review||'all'
+ sourceFilter='all'
+ reportDays=options.days||0
+ recordView='cases'
+ caseFilter=options.caseId??null
+ selected.clear();msg('');$('body').innerHTML='正在读取…';$('actions').innerHTML=''
+ for(const [,id,title] of menu){$('nav-'+id).classList.toggle('active',k===id);if(k===id)$('heading').textContent=k==='home'?'测试数据看板':title}
+ await refresh()
+}
+async function refresh(background=false){
+ const requestId=background?generation:++generation
+ if(!background)loading=true
+ let next
+ try{next=pid?await api(path()):{}}
+ finally{if(!background&&requestId===generation)loading=false}
+ if(requestId!==generation)return
+ if(background&&($('dialog').open||JSON.stringify(data)===JSON.stringify(next)))return
+ const search=$('search')
+ const query=search?.value||''
+ const focused=search&&document.activeElement===search
+ const start=search?.selectionStart,end=search?.selectionEnd
+ if(page==='cases'&&selected.size){
+  const available=new Map(next.cases.map(c=>[c.id,c]))
+  const active=new Set(next.runs.filter(live).map(r=>r.cid))
+  const previous=selected.size
+  for(const id of selected){
+   const current=available.get(id)
+   if(!current||current.rev!==item(id)?.rev||current.category!==item(id)?.category||active.has(id))selected.delete(id)
+  }
+  if(previous!==selected.size)msg('部分用例已变更或进入队列，已取消相应勾选。')
+ }
+ data=next
+ $('crumb').textContent=page==='projects'?'平台管理':data.project?.name||'未选择项目'
+ render()
+ if(page==='cases'&&$('search')){
+  if(query){$('search').value=query;drawCases()}
+  if(focused){$('search').focus({preventScroll:true});$('search').setSelectionRange(start,end)}
+ }
+}
+async function syncPage(){
+ if(!document.hidden&&tracking)return updateProgress()
+ if(!document.hidden&&pid&&page==='home'&&data.project&&!loading)probe()
+ if(loading||polling||!data.project||!pid||document.hidden||$('dialog').open||!['cases','suites','runs','queue','home'].includes(page))return
+ polling=true
+ try{await refresh(true)}finally{polling=false}
+}
+function projectForm(i=-1){
+ const p=meta.projects[i]||{}
+ modal(i<0?'添加项目':'项目配置',input('项目名称','name',p.name)+input('Server1 主服务地址','server',p.server||'',true,'http://<AIFix主机>:5000')+input('Server2 健康检查地址（选填）','nx',p.nx,false),'保存项目',async d=>{let r=await api('/projects',{...d,id:p.id});await init(r.id)})
+}
+function removeProject(i){
+ const p=meta.projects[i]
+ modal('删除项目','<p class="info">将隐藏项目「'+esc(p.name)+'」及其测试记录，原项目工装不受影响。</p>','删除项目',async()=>{await api('/projects',{id:p.id,name:p.name,delete:true});await init(String(p.id)===pid?'':pid)})
+}
+async function check(id){msg('检查中…',true);const r=await api('/p/'+id+'/check',{});msg(r.message,true)}
+function item(id){return data.cases.find(c=>c.id===id)}
+function categoryOptions(){return {0:'未分类',...Object.fromEntries(data.categories.map(c=>[c.id,c.name]))}}
+function categoryName(id){return id===0?'全部工件':data.categories.find(c=>c.id===id)?.name||'未分类'}
+function members(){return data.cases.filter(c=>category===0||(c.category??-1)===category)}
+function chooseCategory(id){remember(id);msg('');render()}
+function toggleTree(){
+ expanded=!expanded
+ $('categoryTree').hidden=!expanded
+ $('fold').setAttribute('aria-expanded',String(expanded))
+ $('fold').textContent=expanded?'▾':'▸'
+}
+function manageCategory(id){
+ const count=data.cases.filter(c=>c.category===id).length
+ modal(id?'删除分类':'新建工件分类',
+ id?'<p class="info">确定删除「'+esc(categoryName(id))+'」？其中 '+count+' 个用例将移至未分类，历史记录保留。</p>':input('分类名称','name'),
+ id?'确认删除':'创建',async d=>{
+  const result=await api(path()+'/categories',{id,name:d.name,delete:!!id})
+  if(!id||category===id)remember(id?-1:result.id)
+  expanded=true
+  await refresh()
+ })
+}
+function bulk(action,ids=[...selected]){
+ const deleting=action==='delete',group=ids.map(item)
+ const names=group.slice(0,4).map(c=>esc(c.name)).join('、')+(ids.length>4?' 等':'')
+ const versions=Object.fromEntries(group.map(c=>[c.id,c.rev]))
+ modal(deleting?'删除用例':'移动分类','<p class="info">'+names+' · 共 '+ids.length+' 个用例</p>'+
+ (deleting?(!meta.canDeleteRuns?'<p>历史记录将保留。</p>':'<label class="row"><input type="checkbox" name="deleteRuns">同时删除这些用例的全部运行记录</label><small>勾选后，关联验收和日志也将从平台隐藏。原项目工装保留。</small>'):select('目标分类','category',categoryOptions(),'')),
+ deleting?'确认删除':'移动',async d=>{
+  await api(path()+'/cases/bulk',{action,ids,versions,category:Number(d.category)||null,delete_runs:d.deleteRuns==='on'})
+  selected.clear();await refresh();msg('已'+(deleting?'删除':'移动')+ids.length+' 个用例',true)
+ })
+}
+function processText(c){
+ const has=c&&(c.drive||c.plan||c.machine||c.material)
+ if(!has)return '选择 task_input.json 后自动识别导入模式、工件材料、夹具方案和加工设备。'
+ return '导入模式：'+(meta.drives[c.drive]||c.drive||'—')+' · 工件材料：'+(c.material||'未提供')+' · 夹具方案：'+(c.plan?'方案 '+c.plan:'—')+' · 加工设备：'+(meta.machines[c.machine]||c.machine||'—')
+}
+function caseForm(id){
+ const c=item(id)||{}
+ const current=id?(c.category??-1):category
+ const field=(!id&&current===0)?select('工件分类','category',categoryOptions(),'0'):
+  '<label>工件分类<input readonly value="'+esc(categoryName(current))+'"></label>'
+
+ const file=(k,label,ext,current)=>'<label>'+label+'<div class="filepick"><span class="name'+(current?'':' empty')+'" id="'+k+'Name">'+esc(current||'未选择任何文件')+'</span><button type="button" class="mini" onclick="$(\''+k+'File\').click()">'+(current?'更新':'选择文件')+'</button><input type="file" id="'+k+'File" name="'+k+'" accept="'+ext+'" hidden style="display:none"></div></label>'
+ const stpField=id?'<label>原始工件 STP / STEP<div class="filepick"><span class="name">'+esc(c.filename||'—')+'</span></div></label>':file('model','原始工件 STP / STEP','.stp,.step','')
+ modal(id?'编辑用例 · V'+c.rev:'导入工件','<div class="grid">'+stpField+file('faces','选面/输入 JSON（task_input.json）','.json',id?c.faceFile:'')+'</div><div class="grid"><label>用例名称 · 自动生成<input id="caseName" readonly placeholder="选择 STP 后自动填写" value="'+esc(c.name)+'"></label>'+field+'</div><small>'+(id?'只更新 task_input.json：点击「更新」选择新的 JSON 并保存；STP、用例名称、分类不受影响。':'新建用例需同时选择 STP 与 task_input.json；选面与工艺参数全部自动取自 JSON。')+'</small><p class="info" id="processPreview">'+esc(processText(c))+'</p>','保存用例',async(d,f)=>{
+  if(id){f.set('id',id);f.set('rev',c.rev)}
+  else if(current!==0)f.set('category',Math.max(0,current))
+  const el=$('form').elements
+  if(id&&!el.faces.files.length)throw Error('请选择要更新的 task_input.json')
+  if(!id&&(!el.model.files.length||!el.faces.files.length))throw Error('请选择原始工件 STP/STEP 和 task_input.json')
+  await api(path()+'/cases',f)
+  await go('cases')
+  msg('用例已保存',true)
+ })
+ const pickName=(input,el,fallback)=>{const f=input.files[0],node=$(el);if(node){node.textContent=f?f.name:(fallback||'未选择任何文件');node.className='name'+((f||fallback)?'':' empty')}}
+ const picker=$('form').elements.model
+ if(picker)picker.onchange=()=>{
+  pickName(picker,'modelName',c.filename)
+  $('caseName').value=picker.files[0]?.name.replace(/\.ste?p$/i,'')||c.name||''
+ }
+ const facesPicker=$('form').elements.faces
+ facesPicker.onchange=async()=>{
+  pickName(facesPicker,'facesName',c.faceFile)
+  const file=facesPicker.files[0];if(!file)return
+  try{
+   const raw=JSON.parse((await file.text()).replace(/^\uFEFF/,''))
+   const pick=(...keys)=>{for(const k of keys){if(raw[k]!==undefined&&raw[k]!==null&&raw[k]!=='')return raw[k]}return ''}
+   const values={drive:pick('clamping_fixture_type','drive_mode'),plan:pick('plan_code','fixture_plan'),machine:pick('machining_mode'),material:pick('material','workpiece_material','材料')}
+   const merged={drive:c.drive,plan:c.plan,machine:c.machine,material:c.material}
+   for(const [name,v0] of Object.entries(values)){
+    const v=typeof v0==='string'?v0.trim():v0
+    if(v)merged[name]=v
+   }
+   const box=$('processPreview')
+   if(box)box.textContent=processText(merged)
+  }catch(e){}
+ }
+}
+
+function faceTable(c){return tbl(['选面 / 选点','数量','编号或点信息'],Object.entries(meta.fields).map(([key,title])=>[title,c.faces[key].length,esc(JSON.stringify(c.faces[key]))]))}
+const paramTitles={z_min_clamp_face:'z_min_clamp_face',ai_generate_support:'ai_generate_support',workpiece_tilted:'workpiece_tilted',need_vacuum:'need_vacuum',input_vacuum:'input_vacuum',enable_bottom_up_machining:'enable_bottom_up_machining',clamp_type:'clamp_type',workpiece_top_z:'workpiece_top_z'}
+function paramTable(c){const p=c.params||{};const rows=Object.keys(paramTitles).filter(k=>k in p).map(k=>[paramTitles[k],esc(JSON.stringify(p[k]))]);return rows.length?tbl(['其余 task_input 输入','值'],rows):''}
+function info(id){
+ const c=item(id)
+ const desc=[categoryName(c.category),c.filename,c.faceFile,meta.drives[c.drive],c.material,'方案 '+c.plan,meta.machines[c.machine]].join(' · ')
+ const history=data.runs.filter(r=>r.cid===id&&!live(r))
+ const link=history.length?btn('查看运行记录 ('+history.length+')',"$('dialog').close();go('runs',{caseId:"+id+"})"):''
+ modal(c.name+' · V'+c.rev,'<p class="info">'+esc(desc)+'</p>'+faceTable(c)+paramTable(c)+link,null,null,true)
+}
+function suiteList(){return data.suites||[]}
+function findSuite(id){return suiteList().find(s=>s.id===id)}
+function drawSuites(host,tools){
+ const liveRuns=data.runs.filter(live)
+ const busy=new Set(liveRuns.map(r=>r.cid))
+ const busyState=new Map(liveRuns.map(r=>[r.cid,r.status]))
+ const all=data.cases
+ const allBusy=all.some(c=>busy.has(c.id))
+ const ciActive=ciBusy()
+ const manualSuite=meta.manual_suite_run===true
+ tools.innerHTML=(manualSuite&&all.length?'<button type="button" id="runAll" '+(allBusy||ciActive?'disabled title="'+(ciActive?'CI 测试进行中，手动运行已暂停':'全部用例中有成员正在排队或运行')+'"':'')+' onclick="runAllCases()">手动全量运行（'+all.length+'）</button>':'')+btn('＋ 新建测试集','suiteForm()','primary')
+ const suites=suiteList()
+ host.innerHTML='<div class="row"><h2>项目测试集</h2><small>'+(manualSuite?'运行时使用用例最新版本，提交后版本固定；只有排队/运行中的成员会暂时阻止运行，历史运行不阻塞。自动化回归由 Gogs→Jenkins 调用 CI 接口触发；本页按钮为手动运行。':'测试集仅供 CI 触发（Gogs→Jenkins 调用 /api/ci/runs）；临时验证请使用「测试用例」页的「快速运行」。')+'</small></div>'+
+  (manualSuite&&ciActive?'<p class="info">CI 测试进行中：手动运行已暂停，请等待 CI 批次结束。</p>':'')+
+  (suites.length?tbl(['测试集名称','用例数','包含工件','操作'],suites.map(s=>{
+   const names=s.ids.map(id=>item(id)?.name||'').filter(Boolean)
+   const blocked=s.ids.filter(id=>busy.has(id))
+   const blockedText=blocked.slice(0,2).map(id=>esc(item(id)?.name||('#'+id))+'（'+esc(statuses[busyState.get(id)]||busyState.get(id))+'）').join('、')+(blocked.length>2?' 等':'')
+   const run=!manualSuite?'':ciActive?'<small>CI 测试进行中</small>':blocked.length?'<small>成员在队列：'+blockedText+'</small>':names.length?btn('手动运行','runSuite('+s.id+')','link'):''
+   return ['<b>'+esc(s.name)+'</b><small>手动维护</small>',names.length,
+    esc(names.slice(0,2).join('、')||'暂无用例')+(names.length>2?' 等':''),run+btn('编辑','suiteForm('+s.id+')','link')+btn('删除','deleteSuite('+s.id+')','bad')]
+  })):'<div class="blank"><p>暂无自定义测试集，点击右上角「＋ 新建测试集」创建。</p></div>')
+}
+function suiteForm(id){
+ const s=findSuite(id),readOnly=id===0
+ const chosen=new Set(s?.ids||[])
+ const html=(readOnly?'':'<label>测试集名称<input required maxlength="80" name="name" placeholder="例如：核心回归" value="'+esc(s?.name)+'"></label>')+
+  '<div class="row" id="suiteFilters"><input id="suiteSearch" type="search" placeholder="搜索工件名称" aria-label="搜索工件名称"><select id="suiteCategory" aria-label="筛选工件分类"><option value="">全部分类</option>'+opts(categoryOptions(),'')+'</select></div>'+
+  '<div class="row"><strong id="suiteCount"></strong>'+(readOnly?'':'<label class="push"><input type="checkbox" id="suiteOnly"> 仅看已选</label><button type="button" class="link" id="chooseAll">全选当前结果</button><button type="button" class="link" id="clearAll">取消当前结果</button>')+'</div><div id="suiteRows"></div>'
+ modal(readOnly?'全部用例':s?'编辑测试集':'新建测试集',html,readOnly?null:'保存测试集',async f=>{
+  await api(path()+'/suites',{...(s?{id:s.id,revision:s.revision}:{}),name:f.name,ids:[...chosen]})
+  await refresh();msg('测试集已保存',true)
+ },true)
+ const visible=()=>data.cases.filter(c=>
+  c.name.toLowerCase().includes($('suiteSearch').value.trim().toLowerCase())&&
+  (!$('suiteCategory').value||Number($('suiteCategory').value)===(c.category||0))&&
+  (!$('suiteOnly')?.checked||chosen.has(c.id)))
+ function count(n){
+  $('suiteCount').textContent=(readOnly?'共 '+data.cases.length:'已选 '+chosen.size)+' 个用例 · 当前显示 '+n+' 个'
+ }
+ function draw(){
+  const rows=visible()
+  count(rows.length)
+  $('suiteRows').innerHTML=rows.map(c=>'<label class="suiteRow">'+
+   (readOnly?'':'<input type="checkbox" value="'+c.id+'" '+(chosen.has(c.id)?'checked':'')+'>')+
+   '<span>'+esc(c.name)+'</span><small>'+esc(categoryName(c.category||-1))+' · V'+c.rev+'</small></label>').join('')||'<p>没有匹配的用例</p>'
+ }
+ $('suiteSearch').oninput=draw
+ $('suiteCategory').onchange=draw
+ if(!readOnly){
+  $('suiteOnly').onchange=draw
+  $('suiteRows').onchange=e=>{
+   const id=Number(e.target.value)
+   if(e.target.checked)chosen.add(id);else chosen.delete(id)
+   if($('suiteOnly').checked)draw();else count(visible().length)
+  }
+  for(const key of ['chooseAll','clearAll'])$(key).onclick=()=>{
+   for(const c of visible())if(key==='chooseAll')chosen.add(c.id);else chosen.delete(c.id)
+   draw()
+  }
+ }
+ draw()
+}
+function deleteSuite(id){
+ const s=findSuite(id)
+ modal('删除测试集','<p>删除「'+esc(s.name)+'」？原用例、STP、选面 JSON 和运行记录都会保留。</p>','确认删除',async()=>{
+  await api(path()+'/suites',{id,revision:s.revision,delete:true});await refresh()
+ })
+}
+function runSuite(id){
+ if(ciBusy())return msg('CI 测试进行中，手动运行已暂停')
+ const s=findSuite(id)
+ return submit(s.ids,s)
+}
+function runAllCases(){
+ if(ciBusy())return msg('CI 测试进行中，手动运行已暂停')
+ const ids=data.cases.map(c=>c.id)
+ if(!ids.length)return
+ const busy=new Set(data.runs.filter(live).map(r=>r.cid))
+ if(ids.some(id=>busy.has(id)))return msg('全部用例中有成员正在排队或运行')
+ return submit(ids,{id:0,name:'全部用例',revision:null})
+}
+async function submit(ids,suite,preset={}){
+ if(!ids.length||submitting)return
+ const versions=Object.fromEntries(ids.map(id=>[id,item(id).rev]))
+ const server=data.project.server
+ const projectPath=path()
+ async function enqueue(fields){
+  if(submitting)return
+  submitting=true
+  try{
+   await api(projectPath+'/runs',{...preset,...fields,ids,server,versions,suite:suite?{id:suite.id,revision:suite.revision}:undefined})
+   if(projectPath===path())await go('queue')
+  }finally{submitting=false}
+ }
+ if(!suite&&ids.length===1)return enqueue(preset)
+ const allRun=suite&&suite.id===0
+ modal(allRun?'手动全量运行（全部有效用例）':suite?'手动运行测试集 · '+suite.name:'创建测试批次','<p class="info">'+esc(data.project.name)+' · '+esc(server)+'</p>'+
+ (allRun?'<p class="info">临时全量运行：包含当前项目全部有效用例（不受分类/搜索筛选影响），不保存为测试集。</p>':'')+
+ input('批次名称（选填）','label','',false)+input('代码版本（选填）','build','',false)+
+ '<p>将提交 '+ids.length+' 个用例，按列表顺序逐个运行。</p>','开始运行',enqueue)
+}
+
+async function cancel(id){await api(path()+'/runs/'+id,{cancel:true});await refresh()}
+const stamp=s=>esc(s?.slice(0,19).replace('T',' '))
+const modelLink=id=>'<a download href="'+path()+'/runs/'+id+'/model">下载工装</a>'
+function duration(seconds){
+ if(seconds==null||!Number.isFinite(Number(seconds)))return '—'
+ const n=Math.max(0,Math.floor(seconds))
+ return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':')
+}
+function elapsed(r){
+ if(!live(r)||!r.started)return duration(r.elapsed)
+ return '<time data-start="'+esc(r.started)+'">'+duration(Math.max(r.elapsed||0,(Date.now()-Date.parse(r.started))/1000))+'</time>'
+}
+setInterval(()=>{
+ if(page!=='queue'||document.hidden)return
+ for(const el of document.querySelectorAll('time[data-start]')){
+  el.textContent=duration((Date.now()-Date.parse(el.dataset.start))/1000)
+ }
+},1000)
+function queueTable(rows){
+ const ordered=[...rows].sort((a,b)=>Number(a.status==='queued')-Number(b.status==='queued')||a.id-b.id)
+ return '<div class="queueView">'+tbl(['顺序','工件 / 版本','所属批次','运行状态','当前阶段','已运行时间','操作'],ordered.map((r,i)=>[
+  i+1,'<b>'+esc(r.name)+'</b> · V'+r.rev+'<small>#'+r.id+'</small>',esc(r.label),tag(r.status),
+  r.status==='queued'?'等待执行':esc(r.step||statuses[r.status]),elapsed(r),
+  r.status==='queued'?btn('取消排队','cancel('+r.id+')'):btn('查看进度','progress('+r.id+')')
+ ]))+'</div>'
+}
+let tracking=null
+$('dialog').addEventListener('close',()=>{tracking=null})
+function progress(id){
+ const r=data.runs.find(row=>row.id===id)
+ if(!r||!live(r))return refresh()
+ modal('执行进度 · '+r.name+' · V'+r.rev,'<div id="progressInfo">正在读取进度…</div>',null,null,true)
+ tracking={id,project:pid,busy:false}
+ updateProgress()
+}
+async function updateProgress(){
+ const watch=tracking
+ if(!watch||watch.busy||!$('dialog').open||!$('progressInfo'))return
+ watch.busy=true
+ try{
+  const latest=await api(path()+'/runs/'+watch.id+'?progress=1')
+  if(watch!==tracking||watch.project!==pid||!$('progressInfo'))return
+  const r=latest.run
+  if(!live(r)){
+   tracking=null
+   $('dialog').close()
+   await refresh()
+   msg('任务 #'+r.id+' 已结束，可在运行记录中查看结果。',true)
+   return
+  }
+  r.started=r.started||latest.events[0]?.created
+  const entries=latest.events.slice().reverse().map(e=>[stamp(e.created),esc(e.message)])
+  $('progressInfo').innerHTML='<div class="row info">'+tag(r.status)+'<b>'+esc(r.step||statuses[r.status])+'</b><span class="push">已运行 '+elapsed(r)+'</span></div>'+
+   '<p>任务 ID　'+esc(r.task||'等待分配')+'</p><h2>实时日志</h2><div class="liveLog">'+tbl(['时间','执行事件'],entries)+'</div>'
+ }catch(e){
+  if(tracking===watch&&$('progressInfo'))$('progressInfo').textContent='读取进度失败，将自动重试。'+e.message
+ }finally{watch.busy=false}
+}
+
+async function detail(id,recheck=false){
+ const target=path()+'/runs/'+id,d=await api(target),r=d.run,c=d.body
+ const title='#'+id+' · '+c.caseName+' · V'+r.rev
+ const log=tbl(['时间','事件'],d.events.map(e=>[stamp(e.created),esc(e.message)]))
+ const checks=tbl(['接口','HTTP','耗时','检查','信息'],d.checks.map(x=>[esc(x.route),x.http,x.ms+' ms',tag(x.passed?'pass':'reject'),esc(x.detail)]))
+ const result=r.status==='completed'
+ const editing=result&&(!r.verdict||recheck)
+ let html='<p class="info">'+esc([meta.drives[c.drive],c.material,'方案 '+c.plan,meta.machines[c.machine],c.filename].join(' · '))+'</p>'
+ html+='<div class="row">'+tag(r.status)+(result?modelLink(id):'')+esc(r.error||'')+'</div>'
+ html+='<p>任务 ID　'+esc(r.task||'—')+'　提交时间　'+stamp(r.created)+'</p>'
+ html+='<details><summary>本次选面信息</summary>'+faceTable(c)+'</details><details><summary>其余 task_input 输入</summary>'+paramTable(c)+'</details><details><summary>接口检查 · '+d.checks.length+'</summary>'+checks+'</details><details><summary>运行日志</summary>'+log+'</details>'
+ if(result)html+='<div class="row reviewTitle"><h2>工艺验收</h2>'+tag(r.verdict||'pending')+'</div>'
+ if(d.reviews.length)html+=tbl(['验收时间','验收人','验收结论','问题描述 / 备注'],d.reviews.map(x=>[stamp(x.created),esc(x.reviewer),tag(x.verdict),esc(x.note)]))
+ if(result&&!editing)html+=btn('重新验收','detail('+id+',true)')
+ if(editing)html+='<div class="grid">'+input('工艺验收人','reviewer')+select('验收结论','verdict',{pass:'通过',reject:'不通过'})+'</div><label>问题描述或验收备注（不通过时必填）<textarea name="note" maxlength="500"></textarea></label>'
+ modal(title,html,editing?'保存验收':null,editing?async d=>{await api(target,d);await refresh();msg('验收记录已保存',true)}:null,true)
+}
+const reviewStates={all:'全部',pending:'待验收',pass:'通过',reject:'不通过',na:'无需验收'}
+function reviewState(r){return r.status==='completed'?(r.verdict||'pending'):'na'}
+function chooseReview(key){reviewFilter=key;render()}
+function chooseSource(key){sourceFilter=key;render()}
+function changeView(view){
+ recordView=view
+ render()
+}
+function batchGroups(rows,allRuns){
+ const groups=new Map()
+ for(const r of rows){
+  if(!groups.has(r.batch))groups.set(r.batch,[])
+  groups.get(r.batch).push(r)
+ }
+ return [...groups.values()].map(group=>{
+  const first=group[0]
+  const success=group.filter(r=>r.status==='completed').length
+  const failed=group.filter(r=>['failed','timeout','interrupted'].includes(r.status)).length
+  const cancelled=group.filter(r=>r.status==='cancelled').length
+  const full=allRuns.filter(r=>r.batch===first.batch)
+  const ended=full.filter(r=>!live(r)).length
+  return '<details class="batchGroup" data-batch="'+esc(first.batch)+'"><summary>'+tag(first.trigger||'manual')+' <b>'+esc(first.label)+'</b> · '+stamp(first.created)+
+   ' · '+esc(first.build||'版本未标注')+' · 已结束 '+ended+'/'+full.length+' · 当前筛选 '+group.length+' 项'+
+   ' · 已导出 '+success+' · 失败或中断 '+failed+' · 已取消 '+cancelled+'</summary>'+runsTable(group)+'</details>'
+ }).join('')
+}
+function runRecords(runs){
+ const scoped=caseFilter===null?runs:runs.filter(r=>r.cid===caseFilter)
+ const rows=inPeriod(scoped.filter(r=>!live(r)),reportDays)
+ const counts={all:rows.length,pending:0,pass:0,reject:0,na:0}
+ for(const r of rows)counts[reviewState(r)]++
+ const sourceCounts={all:rows.length,ci:0,manual:0}
+ for(const r of rows)sourceCounts[(r.trigger==='ci')?'ci':'manual']++
+ const grouped=recordView==='batch'
+ const visible=rows.filter(r=>(reviewFilter==='all'||(reviewFilter==='reviewed'?!!r.verdict:reviewState(r)===reviewFilter))&&(sourceFilter==='all'||(r.trigger==='ci'?'ci':'manual')===sourceFilter))
+ const period=reportDays?btn((reportDays===1?'今日':'近'+reportDays+'天')+' ×','reportDays=0;render()'):''
+ const reviewed=reviewFilter==='reviewed'?btn('已验收 ×',"chooseReview('all')"):''
+ const sourceFilters=[['all','全部来源'],['ci','CI'],['manual','手动']].map(([key,label])=>
+  '<button type="button" aria-pressed="'+(key===sourceFilter)+'" onclick="chooseSource(\''+key+'\')">'+label+' <span>'+sourceCounts[key]+'</span></button>'
+ ).join('')
+ const filters=Object.entries(reviewStates).map(([key,label])=>
+  '<button type="button" aria-pressed="'+(key===reviewFilter)+'" onclick="chooseReview(\''+key+'\')">'+label+' <span>'+counts[key]+'</span></button>'
+ ).join('')
+ const scope=caseFilter===null?'':'<b>'+esc(item(caseFilter)?.name||scoped[0]?.name||'已删除用例')+'</b>'+btn('清除用例筛选',"go('runs')",'link')
+ const views=`<div class="row filters views"><button aria-pressed="${!grouped}" onclick="changeView('cases')">按用例</button>
+  <button aria-pressed="${grouped}" onclick="changeView('batch')">按批次</button>${scope}${period}${reviewed}</div>`
+ const content=visible.length?(grouped?batchGroups(visible,runs):runsTable(visible)):'<div class="blank"><p>暂无符合条件的运行记录</p></div>'
+ return views+'<div class="row filters" role="group" aria-label="按来源筛选"><b>来源</b>'+sourceFilters+'</div>'+'<div class="row filters" role="group" aria-label="按验收状态筛选"><b>验收状态</b>'+filters+'</div>'+content
+}
+function removeRun(id){
+ const record=data.runs.find(r=>r.id===id)
+ if(!record||live(record))return
+ const target=path()+'/runs/'+id+'/delete'
+ const summary='#'+id+' · '+esc(record.name)+' · V'+record.rev+'<br>'+stamp(record.created)+' · '+tag(record.status)
+ modal('删除运行记录','<p class="info">'+summary+'</p><p>该记录及其验收、日志将从平台隐藏。用例和原项目工装保留。</p>',
+ '确认删除',async()=>{
+  await api(target,{})
+  await refresh()
+  msg('已删除运行记录 #'+id,true)
+ })
+}
+function runsTable(rows){
+ return tbl(['工件 / 版本','批次 / 任务 ID','开始时间','结束时间','总耗时','执行结果','工艺验收','操作'],rows.map(r=>{
+  const accepted=r.status==='completed'
+  const actions=btn(accepted&&!r.verdict?'详情与验收':'详情','detail('+r.id+')')+
+   (accepted?modelLink(r.id):'')+
+   (item(r.cid)&&!ciBusy()?btn('重跑最新版','quickRun('+r.cid+')'):'')+
+   (meta.canDeleteRuns?btn('删除','removeRun('+r.id+')','bad'):'')
+  return [
+   '<b>'+esc(r.name)+'</b> · V'+r.rev+'<small>#'+r.id+(item(r.cid)?'':' · 用例已删除')+'</small>',
+   tag(r.trigger||'manual')+' '+esc(r.label)+'<small>'+esc(r.task||'—')+'</small>',stamp(r.started)||'—',stamp(r.finished)||'—',duration(r.elapsed),
+   tag(r.status)+'<small>'+esc(r.error||'')+'</small>',
+   accepted?tag(r.verdict||'pending')+'<small>'+esc([r.reviewer,r.note].filter(Boolean).join(' · '))+'</small>':'无需验收',actions
+  ]
+ }))
+}
+function pick(id,checked){if(checked)selected.add(id);else selected.delete(id);updateSelection()}
+function updateSelection(){
+ const n=selected.size
+ for(const key of ['saveSuite','move','remove']){const el=$(key);if(el)el.disabled=!n}
+ const save=$('saveSuite')
+ if(save)save.textContent=n?'保存为测试集 ('+n+')':'保存为测试集'
+ const all=$('all')
+ if(all){
+  const count=document.querySelectorAll('.pick:enabled').length
+  all.disabled=!count;all.checked=count>0&&n===count;all.indeterminate=n>0&&n<count
+ }
+}
+function pickAll(checked){
+ for(const box of document.querySelectorAll('.pick:enabled')){
+  box.checked=checked
+  if(checked)selected.add(Number(box.value));else selected.delete(Number(box.value))
+ }
+ updateSelection()
+}
+function saveSelectionAsSuite(){
+ const ids=data.cases.filter(c=>selected.has(c.id)).map(c=>c.id)
+ if(!ids.length||submitting)return
+ modal('保存为测试集','<p class="info">将把已选的 '+ids.length+' 个用例保存为新的测试集；之后可在「测试集管理」运行，也可供 CI 使用。</p>'+input('测试集名称','name','',true),'保存测试集',async d=>{
+  await api(path()+'/suites',{name:d.name,ids})
+  selected.clear()
+  await go('suites')
+  msg('测试集已创建：'+d.name,true)
+ })
+}
+function quickRun(id){
+ if(ciBusy())return msg('CI 测试进行中，手动运行已暂停')
+ if(!item(id))return
+ if(data.runs.some(r=>r.cid===id&&live(r)))return msg('该用例正在排队或运行')
+ return submit([id],null,{label:'临时运行'})
+}
+function drawCases(){
+ const q=$('search').value.toLowerCase()
+ const ciActive=ciBusy()
+ const rows=members().filter(c=>(c.name+' '+c.filename).toLowerCase().includes(q))
+ $('table').innerHTML=tbl(['<input id="all" type="checkbox" aria-label="全选当前可运行用例" onchange="pickAll(this.checked)">','用例 / 版本','工件 / 选面','工艺参数','最近运行','操作'],rows.map(c=>{
+ const last=data.runs.find(r=>r.cid===c.id),active=last&&live(last)
+ return ['<input aria-label="选择用例" type="checkbox" class="pick" value="'+c.id+'" '+(active?'disabled title="该用例正在排队或运行"':selected.has(c.id)?'checked':'')+' onchange="pick('+c.id+',this.checked)">','<b>'+esc(c.name)+'</b> · V'+c.rev+'<small>'+esc(categoryName(c.category))+'</small>',esc(c.filename)+'<small>'+esc(c.faceFile)+'</small>',esc(meta.drives[c.drive]+' · '+c.material+' · '+c.plan)+'<small>'+esc(meta.machines[c.machine])+'</small>',last?tag(last.status):'未执行',btn('详情','info('+c.id+')')+btn('编辑','caseForm('+c.id+')')+((active||ciActive)?'':btn('快速运行','quickRun('+c.id+')'))+(active?'':btn('删除','bulk("delete",['+c.id+'])','bad'))]
+ }))
+ updateSelection()
+}
+const resultTypes=[
+ ['completed','导出成功','#0e9b80'],['failed','执行失败','#de5362'],['timeout','超时','#e59a38'],
+ ['interrupted','跟踪中断','#816dce'],['cancelled','已取消','#a8b8cb']
+]
+const failedRun=r=>['failed','timeout','interrupted'].includes(r.status)
+const percent=(value,total)=>total?(100*value/total).toFixed(1).replace(/\.0$/,'')+'%':'—'
+let days=7, reportDays=0, health=null, healthRequest=0, probingProject=null
+function finishDate(r){return (r.finished||r.created||'').slice(0,10)}
+function dateRange(n){
+ const today=data.server_time||new Date().toLocaleDateString('sv-SE')
+ const date=Date.parse(today+'T00:00:00Z')
+ return Array.from({length:n},(_,i)=>new Date(date-(n-1-i)*86400000).toISOString().slice(0,10))
+}
+function inPeriod(rows,n){
+ if(!n)return rows
+ const dates=new Set(dateRange(n))
+ return rows.filter(r=>dates.has(finishDate(r)))
+}
+function failureReason(r){
+ if(r.status==='timeout')return '执行超时'
+ if(r.status==='interrupted')return '跟踪中断'
+ const message=r.error||r.step||''
+ const rules=[
+  [/nx_batch|modify_parameter|\bNX\b|NX参数|NX 参数/i,'NX 参数修改'],
+  [/task_input|invalid.input|输入参数|参数校验|参数无效/i,'输入参数'],
+  [/upload|上传|哈希/i,'工件上传'],
+  [/export_stp|complete-model|STEP 文件|工装文件|导出/i,'导出与校验'],
+  [/assembl|装配|打孔|干涉|drill_hole/i,'夹具装配'],
+  [/plan|规划|选点|定位策略/i,'夹具规划']
+ ]
+ for(const text of [message,r.previous_step||'']){
+  for(const [pattern,label] of rules)if(pattern.test(text))return label
+ }
+ return '其他或原因未知'
+}
+function key(label,color){
+ return '<span><i class="keyDot" style="background:'+color+'"></i>'+esc(label)+'</span>'
+}
+function trendChart(rows){
+ const hourly=days===1
+ const buckets=hourly?Array.from({length:24},(_,i)=>String(i).padStart(2,'0')):dateRange(days)
+ const series=[['结束总数','#2767d7'],['成功','#0e9b80'],['失败、超时或中断','#de5362']]
+ const points=buckets.map(k=>{
+  const set=rows.filter(r=>(hourly?(r.finished||r.created).slice(11,13):finishDate(r))===k)
+  return [set.length,set.filter(r=>r.status==='completed').length,set.filter(failedRun).length]
+ })
+ const max=Math.max(4,...points.map(p=>p[0]))
+ const step=Math.ceil(max/4)
+ const x=i=>35+535*i/(buckets.length-1),y=v=>183-39*v/step
+ let svg=''
+ for(let i=0;i<=4;i++){
+  const h=y(i*step)
+  svg+='<path d="M35 '+h+' H570" stroke="#e4ebf3"/><text x="25" y="'+(h+4)+'" text-anchor="end">'+i*step+'</text>'
+ }
+ buckets.forEach((k,i)=>{
+  if(i%Math.ceil(buckets.length/8)===0||i===buckets.length-1&&i%Math.ceil(buckets.length/8)>1){
+   svg+='<text x="'+x(i)+'" y="205" text-anchor="middle">'+(hourly?k+'时':k.slice(5).replace('-','/'))+'</text>'
+  }
+ })
+ series.forEach(([label,color],j)=>{
+  svg+='<polyline fill="none" stroke="'+color+'" stroke-width="2.4" stroke-linejoin="round" points="'+points.map((p,i)=>x(i)+','+y(p[j])).join(' ')+'"/>'
+  points.forEach((p,i)=>{if(p[j])svg+='<circle cx="'+x(i)+'" cy="'+y(p[j])+'" r="3" fill="'+color+'"/>'})
+ })
+ buckets.forEach((k,i)=>{
+  const width=535/(buckets.length-1)
+  const title=(hourly?k+'时':k)+' · '+series.map(([label],j)=>label+' '+points[i][j]).join('，')
+  svg+='<rect x="'+(x(i)-width/2)+'" y="8" width="'+width+'" height="180" fill="transparent"><title>'+title+'</title></rect>'
+ })
+ return '<div class="chartKey">'+series.map(v=>key(...v)).join('')+'</div><svg role="img" aria-label="测试执行趋势" class="trend" viewBox="0 0 600 220" fill="#60778e">'+svg+'</svg>'
+}
+function distribution(rows){
+ let angle=0
+ const stops=[],items=[]
+ for(const [status,label,color] of resultTypes){
+  const count=rows.filter(r=>r.status===status).length
+  const end=angle+360*count/(rows.length||1)
+  if(count)stops.push(color+' '+angle+'deg '+end+'deg')
+  angle=end
+  items.push('<div>'+key(label,color)+'<b>'+count+'</b><small>'+percent(count,rows.length)+'</small></div>')
+ }
+ const bg=rows.length?'conic-gradient('+stops.join(',')+')':'#edf2f8'
+ return '<div class="ringWrap"><div class="ring" style="background:'+bg+'"><div><b>'+rows.length+'</b><small>已结束</small></div></div><div class="distribution">'+items.join('')+'</div></div>'
+}
+function bar(label,segments,scale,value,title){
+ const bars=segments.map(([v,color])=>'<i style="background:'+color+';width:'+100*v/(scale||1)+'%"></i>').join('')
+ return '<div class="hbar" title="'+esc(title)+'"><span>'+esc(label)+'</span><div class="rail">'+bars+'</div><b>'+esc(value)+'</b></div>'
+}
+function coverage(rows){
+ const latest=new Map()
+ for(const r of rows){
+  if(r.status==='cancelled')continue
+  const prior=latest.get(r.cid)
+  if(!prior||(r.finished||r.created)>(prior.finished||prior.created))latest.set(r.cid,r)
+ }
+ const groups=[...data.categories,{id:null,name:'未分类'}].map(cat=>{
+  const cases=data.cases.filter(c=>c.category===cat.id)
+  const tested=cases.filter(c=>latest.has(c.id))
+  const success=tested.filter(c=>latest.get(c.id).status==='completed').length
+  return {name:cat.name,total:cases.length,tested:tested.length,success}
+ })
+ const scale=Math.max(...groups.map(g=>g.total))
+ return '<div class="chartKey">'+key('成功','#0e9b80')+key('失败或中断','#de5362')+key('未测','#cedbec')+'<span>已测 / 总数</span></div><div class="barArea">'+groups.map(g=>
+  bar(g.name,[[g.success,'#0e9b80'],[g.tested-g.success,'#de5362'],[g.total-g.tested,'#cedbec']],scale,g.tested+' / '+g.total,
+   '成功 '+g.success+'，失败或中断 '+(g.tested-g.success)+'，未测 '+(g.total-g.tested))
+ ).join('')+'</div>'
+}
+function failures(rows){
+ const counts=new Map()
+ for(const r of rows.filter(failedRun)){
+  const reason=failureReason(r)
+  counts.set(reason,(counts.get(reason)||0)+1)
+ }
+ if(!counts.size)return '<div class="emptyChart">所选时段暂无失败、超时或中断</div>'
+ const sorted=[...counts].sort((a,b)=>b[1]-a[1])
+ return '<div class="barArea">'+sorted.map(([name,n])=>bar(name,[[n,'#df6870']],sorted[0][1],n+' 次',name)).join('')+'</div>'
+}
+function showHealth(){
+ const el=$('serviceStatus')
+ if(!el)return
+ const state=health?.project===pid?health:null
+ const badge=value=>'<span class="tag '+(value==='正常'?'pass':value&&value!=='未配置'?'reject':'')+'">'+esc(value||'检查中')+'</span>'
+ el.innerHTML='<h2>服务状态</h2><span>Server1 主服务　'+badge(state?.main)+'</span><span>Server2 NX 服务　'+badge(state?.nx)+'</span><small class="push">'+(state?'检查于 '+esc(state.time):'')+'</small>'
+}
+async function probe(force=false){
+ if(page!=='home'||!pid||!data.project||probingProject===pid)return
+ if(!force&&health?.project===pid&&Date.now()-health.checked<60000)return
+ const id=++healthRequest,project=pid
+ probingProject=project
+ let result
+ try{result=await api(path()+'/check',{dashboard:true})}
+ catch{result={main:'检查失败',nx:data.project?.nx?'检查失败':'未配置'}}
+ if(id!==healthRequest)return
+ probingProject=null
+ if(pid!==project)return
+ health={...result,project,checked:Date.now(),time:new Date().toLocaleTimeString('zh-CN')}
+ showHealth()
+}
+function dashboard(host,tools,runs){
+ const rows=inPeriod(runs.filter(r=>!live(r)),days)
+ const valid=rows.filter(r=>r.status!=='cancelled').length
+ const success=rows.filter(r=>r.status==='completed').length
+ const pending=rows.filter(r=>reviewState(r)==='pending').length
+ const passed=rows.filter(r=>reviewState(r)==='pass').length
+ const rejected=rows.filter(r=>reviewState(r)==='reject').length
+ const queue=runs.filter(live)
+ const choices=[[1,'今日'],[7,'近7天'],[30,'近30天']]
+ tools.innerHTML='<div class="row filters">'+choices.map(([n,label])=>'<button aria-pressed="'+(days===n)+'" onclick="days='+n+';render()">'+label+'</button>').join('')+'</div>'+btn('刷新','refresh();probe(true)')
+ const cards=[
+  ['测试用例',data.cases.length,'当前项目有效用例',"remember(0);go('cases')"],
+  ['执行及排队',queue.length,'运行中 '+queue.filter(r=>r.status!=='queued').length+' · 排队 '+queue.filter(r=>r.status==='queued').length,"go('queue')"],
+  ['执行成功率',percent(success,valid),'导出成功 '+success+' / 有效结束 '+valid,"go('runs',{days})"],
+  ['待工艺验收',pending,'尚未填写验收结论',"go('runs',{review:'pending',days})"],
+  ['验收通过率',percent(passed,passed+rejected),'通过 '+passed+' · 不通过 '+rejected,"go('runs',{days,review:'reviewed'})"]
+ ]
+ const cardHtml=cards.map(([label,value,desc,action])=>'<button onclick="'+esc(action)+'">'+label+'<b>'+value+'</b><small>'+desc+'</small></button>').join('')
+ const panel=(title,sub,chart)=>'<div class="panel"><div class="row"><h2>'+title+'</h2><small class="push">'+sub+'</small></div>'+chart+'</div>'
+ host.innerHTML='<div class="stats">'+cardHtml+'</div><div class="chartGrid">'+
+  panel('测试执行趋势',days===1?'按结束小时':'按结束日期',trendChart(rows))+
+  panel('执行结果分布','含主动取消',distribution(rows))+
+  panel('工件分类覆盖','每个用例取最近一次有效结果',coverage(rows))+
+  panel('失败原因统计','按错误信息和执行阶段归类',failures(rows))+
+  '</div><div id="serviceStatus" class="services"></div>'
+ showHealth()
+ probe()
+}
+
+function render(){
+ $('body').classList.toggle('board',page==='home'&&!!pid)
+ const host=$('body'),tools=$('actions'),add=btn('＋ 添加项目','projectForm()','primary'),newCase=btn('＋ 导入工件','caseForm()','primary')
+ tools.innerHTML=''
+ if(!meta.projects.length){host.innerHTML=blank('添加第一个测试项目','配置主服务地址，开始维护测试用例。',add);return}
+ if(page==='projects'){
+ tools.innerHTML=add;host.innerHTML='<h2>项目列表 · '+meta.projects.length+'</h2>'+tbl(['项目','Server1','Server2','操作'],meta.projects.map((p,i)=>[esc(p.name),esc(p.server),esc(p.nx||'—'),btn('配置','projectForm('+i+')')+btn('检查服务','check('+p.id+')')+btn('删除','removeProject('+i+')','bad')]));return
+ }
+ if(!pid){host.innerHTML=blank('请选择项目','请从右上角切换到要测试的项目。',btn('项目列表',"go('projects')"));return}
+ const runs=data.runs
+ if(page==='suites')return drawSuites(host,tools)
+ if(page==='cases'){
+ if(category!==0&&category!==-1&&!data.categories.some(c=>c.id===category))remember(0)
+ const list=members(),counts=new Map()
+ for(const c of data.cases)counts.set(c.category??-1,(counts.get(c.category??-1)||0)+1)
+ const groups=[...data.categories.map(c=>c.id),-1]
+ const branch=id=>{
+  const trash=id>0?'<button class="link trash" title="删除分类" aria-label="删除分类 '+esc(categoryName(id))+'" onclick="manageCategory('+id+')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button>':''
+  const fold=id===0?'<button id="fold" class="link" aria-label="展开或收起工件分类" aria-expanded="'+expanded+'" onclick="toggleTree()">'+(expanded?'▾':'▸')+'</button>':''
+  return '<div class="branch '+(category===id?'active':'')+'">'+fold+'<button class="cat '+(category===id?'selected':'')+'" onclick="chooseCategory('+id+')"><span>'+esc(categoryName(id))+'</span><small>'+(id===0?data.cases.length:counts.get(id)||0)+'</small></button>'+trash+'</div>'
+ }
+ tools.innerHTML=newCase
+ const side='<div id="categories"><div class="row"><h2>工件分类</h2><button class="push link" title="新建工件分类" aria-label="新建工件分类" onclick="manageCategory()">＋</button></div>'+branch(0)+'<div id="categoryTree" '+(expanded?'':'hidden')+'>'+groups.map(branch).join('')+'</div></div>'
+ host.innerHTML='<div id="catalog">'+side+'<div id="caseList"><div class="row"><h2>'+esc(categoryName(category))+'</h2><small>'+list.length+' 个用例</small></div><div id="caseArea"></div></div></div>'
+ if(!list.length){$('caseArea').innerHTML=blank('暂无工件','点击右上角「导入工件」，用例将按 STP 或 STEP 文件名自动命名。','');return}
+ $('caseArea').innerHTML=`<div class="row"><input type="search" placeholder="搜索工件或用例" id="search" oninput="selected.clear();drawCases()">
+ <button id="move" class="push" onclick="bulk('move')">移动分类</button>
+ <button id="remove" class="bad" onclick="bulk('delete')">批量删除</button>
+ <button id="saveSuite" onclick="saveSelectionAsSuite()">保存为测试集</button>${ciBusy()?'<small>CI 测试进行中：快速运行已暂停</small>':''}</div><div id="table"></div>`
+ drawCases();return
+
+ }
+ tools.innerHTML=btn('刷新','refresh()')
+ if(page==='home'){dashboard(host,tools,runs);return}
+ if(page==='audit'){host.innerHTML=tbl(['时间','操作'],data.audit.map(a=>[stamp(a.created),esc(a.message)]));return}
+ if(page==='queue'){
+  const pending=runs.filter(live)
+  const waiting=pending.filter(r=>r.status==='queued').length
+  host.innerHTML='<div class="row"><h2>串行执行</h2><span class="tag">运行中 '+(pending.length-waiting)+'</span><small>排队中 '+waiting+'</small>'+btn('查看运行记录',"go('runs')",'push link')+'</div>'+
+   (pending.length?queueTable(pending):blank('队列为空','在测试用例中勾选工件，点击运行。',btn('前往测试用例',"go('cases')")))
+  return
+ }
+ if(page==='runs'){
+  const open=new Set([...host.querySelectorAll('.batchGroup[open]')].map(el=>el.dataset.batch))
+  host.innerHTML=runRecords(runs)
+  for(const el of host.querySelectorAll('.batchGroup'))el.open=open.has(el.dataset.batch)
+ }
+}
+init(localStorage.getItem('auto-pid')||'')
+setInterval(syncPage,4000)
+document.addEventListener('visibilitychange',syncPage)
+</script></html>
